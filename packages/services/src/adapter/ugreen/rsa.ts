@@ -91,14 +91,38 @@ const readDerElement = (
 };
 
 /**
- * 解析 SubjectPublicKeyInfo / RSAPublicKey PEM，取出 modulus 和 exponent。
- * 绿联返回的是 `-----BEGIN RSA PUBLIC KEY-----`（PKCS#1），
- * 但也兼容 `-----BEGIN PUBLIC KEY-----`（X.509 SPKI，套一层 BIT STRING）。
+ * 解析公钥 PEM，取出 modulus 和 exponent。
+ *
+ * 绿联 `X-Rsa-Token` 的坑：它是「base64 编码的 PEM 文本」，不是 DER，
+ * 而且 PEM 标签写的是 `RSA PUBLIC KEY`（PKCS#1），内容实际上是
+ * X.509 SubjectPublicKeyInfo（`MIIBIjANBgkqhkiG9w0B...`）。
+ * 所以这里依次处理：剥 PEM 头 → 解内层 base64 → SPKI 里套一层 BIT STRING。
+ * 同时兼容直接传 DER base64 的形态。
  */
-export const parseRsaPublicKey = (pemBase64: string): { n: bigint; e: bigint } => {
-  const der = base64ToBytes(pemBase64);
-  let top = readDerElement(der, 0);
-  let seq = top;
+export const parseRsaPublicKey = (input: string): { n: bigint; e: bigint } => {
+  let der: Uint8Array;
+  const text = input.trim();
+  if (text.includes("-----BEGIN")) {
+    // 已经是 PEM 文本
+    const inner = text
+      .replace(/-----BEGIN [A-Z ]+-----/g, "")
+      .replace(/-----END [A-Z ]+-----/g, "");
+    der = base64ToBytes(inner);
+  } else {
+    // base64：解一次，若解出来还是 PEM 文本（绿联的实际形态），再剥头解内层
+    const first = base64ToBytes(text);
+    const asText = new TextDecoder().decode(first);
+    if (asText.includes("-----BEGIN")) {
+      const inner = asText
+        .replace(/-----BEGIN [A-Z ]+-----/g, "")
+        .replace(/-----END [A-Z ]+-----/g, "");
+      der = base64ToBytes(inner);
+    } else {
+      der = first;
+    }
+  }
+
+  let seq = readDerElement(der, 0);
   // X.509 SPKI：SEQUENCE { SEQUENCE { OID... }, BIT STRING { RSAPublicKey } }
   const first = readDerElement(der, seq.start);
   if (first.tag === 0x30) {

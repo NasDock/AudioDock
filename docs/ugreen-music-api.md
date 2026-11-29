@@ -26,6 +26,7 @@ POST /ugreen/v1/verify/login
 ```
 
 - 密码用 check 返回的公钥做 **RSA PKCS#1 v1.5** 加密后 base64。
+- **坑（2026-11-29 实测修复）**：`X-Rsa-Token` 是「base64 编码的 PEM 文本」而非 DER，且 PEM 标签写 `RSA PUBLIC KEY` 内容实为 X.509 SPKI（`MIIBIjANBgkqhkiG9w0B...`）。正确密文长度 344 字符（2048 位）；服务端对「解密失败」和「密码错误」都返回 1003，无法用错误码区分——验证 RSA 实现正确性的唯一办法是真实密码登录成功。
 - 官方前端每次登录都重新 check 拿公钥（公钥会轮换），不要缓存。
 - 登录失败返回非 200 code + msg（如账号或密码错误）。
 
