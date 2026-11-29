@@ -11,6 +11,21 @@
 - **token 走 query 参数**：登录拿到 `data.token`（api_token），之后所有 API 与媒体地址都拼 `?token=<api_token>`。媒体地址自带凭据，**不需要媒体代理**（与 Subsonic 同构）。
 - 音频直链支持 `Range`（实测 206），可直接给 `<audio>` / AVPlayer / RNTP 用。
 
+### 1.1.1 地址填写
+
+登录页的「外网/内网地址」请填写**完整地址**：远程填完整 uglink（含区域码），内网填 NAS 地址。`https://` 可省略（ug.link 域名会自动补），但**不能只填 UGREENlink ID**。
+
+| 用户输入 | 归一化结果 | 说明 |
+|---|---|---|
+| `mmdctjj.cn22.ug.link` | `https://mmdctjj.cn22.ug.link` | 三段式 uglink（含区域码），自动补 `https://`、不补 9999 |
+| `abc.ug.link` | `https://abc.ug.link` | 两段式远程域名同样补 `https://` |
+| `https://xxx.ug.link` / 带 `/ugreen/v1` | `https://xxx.ug.link` | 完整地址仍可用，误粘路径会被剥掉 |
+| `192.168.1.10` | `http://192.168.1.10:9999` | 内网 IP 仍按裸地址补默认端口 |
+
+归一化统一走 `packages/services/src/adapter/ugreen/client.ts` 的 `resolveUgreenServer()`（各端经 `normalizeMusicSourceAddress("ugreen", raw)` 调用）。远程域名正则 `/\.(ug\.link|ugapp\.link|ugdocker\.link)$/i` 命中即走 https。
+
+> **区域码注意**：绿联远程域名格式是 `<ID>.<区域码>.ug.link`，区域码（`cn22` / `cn33` …）随设备/区域变化，**无法从 ID 推导**，必须填完整域名（含真实区域码）。只填 ID 会被当成内网裸地址补成 `http://<ID>:9999`，无法连接。
+
 ### 1.2 登录流程
 
 ```

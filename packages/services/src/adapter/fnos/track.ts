@@ -97,9 +97,9 @@ export class FnosTrackAdapter implements ITrackAdapter {
     throw new Error("飞牛音乐数据源不支持批量删除曲目");
   }
 
-  async getLatestTracks(type?: string, random?: boolean, pageSize?: number) {
+  async getLatestTracks(type?: string, random?: boolean, pageSize?: number, page?: number) {
     const { tracks } = await this.fetchTracks({
-      page: 1,
+      page: Math.max(1, page || 1),
       size: Math.max(1, pageSize || 20),
       sort: "createdAt,desc",
     });

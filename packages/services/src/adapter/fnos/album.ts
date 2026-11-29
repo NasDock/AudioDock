@@ -86,17 +86,17 @@ export class FnosAlbumAdapter implements IAlbumAdapter {
     throw new Error(NOT_SUPPORTED);
   }
 
-  async getRecommendedAlbums(type?: string, random?: boolean, pageSize?: number) {
+  async getRecommendedAlbums(type?: string, random?: boolean, pageSize?: number, _likeRatio?: number, page?: number) {
     const { list } = await this.fetchAlbums({
-      page: 1,
+      page: Math.max(1, page || 1),
       size: Math.max(1, pageSize || 10),
       sort: "createdAt,desc",
     });
     return this.response(list);
   }
 
-  async getRecentAlbums(type?: string, random?: boolean, pageSize?: number) {
-    return this.getRecommendedAlbums(type, random, pageSize);
+  async getRecentAlbums(type?: string, random?: boolean, pageSize?: number, page?: number) {
+    return this.getRecommendedAlbums(type, random, pageSize, undefined, page);
   }
 
   async getAlbumById(id: number | string) {

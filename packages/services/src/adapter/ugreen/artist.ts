@@ -102,10 +102,10 @@ export class UgreenArtistAdapter implements IArtistAdapter {
     return this.response(artist);
   }
 
-  async getLatestArtists(_type: string, _random?: boolean, pageSize?: number) {
-    // 歌手列表一次拉全：数量级通常不大，端侧还要做字母索引
+  async getLatestArtists(_type: string, _random?: boolean, pageSize?: number, page?: number) {
+    // 歌手列表默认一次拉全（端侧要做字母索引）；显式传 pageSize/page 时按页取，供「换一批」用
     const { list } = await this.fetchArtists({
-      page: 1,
+      page: Math.max(1, page || 1),
       page_size: pageSize && pageSize > 0 ? pageSize : UGREEN_ALL,
       sort_type: UGREEN_SORT.name,
       asc: 1,

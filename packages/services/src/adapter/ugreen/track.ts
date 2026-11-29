@@ -119,9 +119,9 @@ export class UgreenTrackAdapter implements ITrackAdapter {
     throw new Error(NOT_SUPPORTED);
   }
 
-  async getLatestTracks(_type?: string, _random?: boolean, pageSize?: number) {
+  async getLatestTracks(_type?: string, _random?: boolean, pageSize?: number, page?: number) {
     const { tracks } = await this.fetchTracks({
-      page: 1,
+      page: Math.max(1, page || 1),
       page_size: Math.max(1, pageSize || 20),
       sort_type: UGREEN_SORT.addTime,
       asc: 0,

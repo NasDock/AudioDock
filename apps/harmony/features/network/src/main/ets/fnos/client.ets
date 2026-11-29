@@ -143,15 +143,23 @@ function firstIndexOfAny(value: string, chars: string[]): number {
 
 /**
  * 归一化用户输入的地址（对齐 desktop 的 resolveFnosServer）：
+ * - 只填 FN Connect ID（`mmdctjj`）时补成 https://<id>.fnos.net 中继域名
  * - 缺协议补 http://
  * - 去掉尾部斜杠，并把误粘的 `/music`、`/api/v1`、`/music/api/v1` 去掉
  * - 没有显式端口时：https 用 443（不写），显式 http:// 用 80（不写），裸地址用 5666
  * - host 是 fnos.net / 5ddd.com 时判定为中继模式
+ *
+ * 纯 ID 判定：不含点号/协议/端口/路径的字母数字串；带点的 IP/域名仍走裸地址补 5666。
  */
 export function resolveFnosServer(raw: string): FnosResolvedServer {
-  const value: string = (raw || '').trim();
+  let value: string = (raw || '').trim();
   if (value.length === 0) {
     throw new Error('飞牛音乐未配置服务器地址');
+  }
+
+  // 只填 FN Connect ID → 补成官方中继域名（与 desktop 一致）
+  if (/^[A-Za-z0-9_-]+$/.test(value) && value.toLowerCase() !== 'localhost') {
+    value = `https://${value}.fnos.net`;
   }
 
   const schemeMatch: RegExpMatchArray | null = value.match(/^([A-Za-z][A-Za-z0-9+.-]*):\/\//);

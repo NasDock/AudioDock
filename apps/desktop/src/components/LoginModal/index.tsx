@@ -9,6 +9,7 @@ import {
 import {
   check,
   login,
+  normalizeMusicSourceAddress,
   register,
   setServiceConfig,
   useAudiobookshelfAdapter,
@@ -203,6 +204,9 @@ const LoginModal: React.FC = () => {
   const handleFinish = async (values: any) => {
     setLoading(true);
     const type = sourceType;
+    // 飞牛只填 ID 时归一化成完整 URL；绿联填完整地址。探测/存储/适配器用同一个地址
+    const mappedType = SOURCEMAP[type as keyof typeof SOURCEMAP] || "audiodock";
+    values.serverAddress = normalizeMusicSourceAddress(mappedType, values.serverAddress);
     const addressKey = getSourceAddressKey(type);
 
     localStorage.setItem(addressKey, values.serverAddress);
@@ -377,9 +381,12 @@ const LoginModal: React.FC = () => {
             {
               validator: (_, value) => {
                 if (!value) return Promise.resolve();
+                // 飞牛允许只填 FN Connect ID；绿联填完整地址。归一化后再校验
+                const mappedType = SOURCEMAP[sourceType as keyof typeof SOURCEMAP] || "audiodock";
+                const normalized = normalizeMusicSourceAddress(mappedType, value);
                 if (
-                  value.startsWith("http://") ||
-                  value.startsWith("https://")
+                  normalized.startsWith("http://") ||
+                  normalized.startsWith("https://")
                 ) {
                   return Promise.resolve();
                 }

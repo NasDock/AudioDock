@@ -21,6 +21,19 @@
 | 时长 | `duration` 为**毫秒**（如 `138623`），注意与 AudioDock 的秒制换算 |
 | 封面 id | 形如 `track_<32hex>` / `album_<32hex>` / `artist_<32hex>`，前缀决定资源类型 |
 
+### 地址填写（2026-11-29 起支持简写）
+
+登录页的「外网/内网地址」现在支持只填 **FN Connect ID**，不必手输完整 URL：
+
+| 用户输入 | 归一化结果 | 说明 |
+|---|---|---|
+| `mmdctjj` | `https://mmdctjj.fnos.net` | 纯 ID → 官方中继域名，自动判定为中继模式（带 `Cookie: mode=relay`） |
+| `https://mmdctjj.fnos.net` / 带 `/music/api/v1` | `https://mmdctjj.fnos.net` | 完整地址仍可用，误粘的路径会被剥掉 |
+| `192.168.1.10` | `http://192.168.1.10:5666` | 内网 IP 仍按裸地址补默认端口（不受 ID 规则影响） |
+| `localhost` | `http://localhost:5666` | 保留字，不当中继 ID |
+
+归一化统一走 `packages/services/src/adapter/fnos/client.ts` 的 `resolveFnosServer()`（各端经 `normalizeMusicSourceAddress("fnos", raw)` 调用，harmony 有等价 ArkTS 镜像 `features/network/.../fnos/client.ets`）。**注意**：纯 ID 拼接基于「`<id>.fnos.net` 即为中继域名」这一实测事实；社区资料里的 `5ddd.com/api/v1/fn/con` 解析需要 AES 密钥，本项目未采用。
+
 实测结论：
 
 - `authx` 逐请求签名是**另一套东西**，和 FN Connect 的 fnId 解析不是一回事：fnId 那条（`https://5ddd.com/api/v1/fn/con`，`FnConnectSigner.authx()`）确实只在解析连接地址时用；但飞牛前端**每个业务请求也会带一个 `authx` 头**，算法见 1.2，常量由前端内置。实测 1.1.19 的服务端**不校验**它（伪造/缺失都返回同样的结果），所以在拿不到两个常量的情况下可以先不签名跑通。

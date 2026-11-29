@@ -51,7 +51,7 @@ export const SOURCETIPSMAP = {
     AudioDock: "所有支持 AudioDock 官方服务端",
     Subsonic: "所有支持 Subsonic 协议的服务端，例如：Navidrome、Gonic 等",
     Emby: "所有支持 Emby 协议的服务端",
-    Feiniu: "飞牛 fnOS 自带的音乐应用（trim.music），地址填 NAS，如 http://192.168.1.10:5666",
-    UGreen: "绿联 UGOS Pro 自带的音乐应用，地址填 NAS，如 http://192.168.1.10:9999 或 https://xxx.ug.link",
+    Feiniu: "飞牛 fnOS 自带的音乐应用（trim.music），远程填 FN Connect ID（如 mmdctjj），内网填 NAS 地址如 http://192.168.1.10:5666",
+    UGreen: "绿联 UGOS Pro 自带的音乐应用，远程填完整 uglink（如 xxx.cn22.ug.link），内网填 NAS 地址如 http://192.168.1.10:9999",
     Audiobookshelf: "Audiobookshelf 有声书服务，地址填服务域名（支持 /audiobookshelf 子路径）",
 }

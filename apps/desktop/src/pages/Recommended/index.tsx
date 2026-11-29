@@ -66,6 +66,8 @@ const Recommended: React.FC = () => {
   const [sections, setSections] = useState<RecommendedSection[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState<string | null>(null);
+  // 每个板块「换一批」独立维护页码：飞牛/绿联的推荐接口写死第 1 页会导致点按钮拿到同一批数据
+  const batchPageRef = React.useRef<Record<string, number>>({});
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
   // 容器实测宽度（clientWidth 不含纵向滚动条），由 ResizeObserver 持续同步；
   // 不能用 ref 在渲染期读——loading 切换会卸载/重挂容器，渲染时 ref 可能还是 null
@@ -310,6 +312,8 @@ const Recommended: React.FC = () => {
   const loadSections = async (forceRefresh = false) => {
     try {
       setLoading(true);
+      // 首屏 / Header 全局刷新回到第一批，「换一批」从此重新计数
+      batchPageRef.current = {};
 
       // 本次拉取使用的数量，供 resize 后判断数量是否变化、是否需要重拉
       const albumSize = getPageSize("album");
@@ -511,38 +515,57 @@ const Recommended: React.FC = () => {
         track: trackSize,
       };
 
+      // 「换一批」= 取下一页；翻到头（空数据）自动回到第 1 页，避免按钮点了没反应。
+      // 页码按 section 独立计数，板块之间互不影响。
+      const fetchBatch = async <T,>(fetcher: (page: number) => Promise<T[]>) => {
+        const nextPage = (batchPageRef.current[sectionId] || 1) + 1;
+        let data = await fetcher(nextPage);
+        if (data.length === 0 && nextPage > 1) {
+          batchPageRef.current[sectionId] = 1;
+          data = await fetcher(1);
+        } else {
+          batchPageRef.current[sectionId] = nextPage;
+        }
+        return data;
+      };
+
       if (sectionId === "recommended") {
-        const res = await getRecommendedAlbums(
-          type,
-          true,
-          albumSize,
-          recommendationLikeRatio,
+        const data = await fetchBatch((page) =>
+          getRecommendedAlbums(type, true, albumSize, recommendationLikeRatio, page).then(
+            (res) => res.data || [],
+          ),
         );
-        const data = res.data || [];
         updateSection(sectionId, data);
         cacheUtils.set(getCacheKey(CACHE_KEY_RECOMMENDED), data);
       } else if (sectionId === "recent") {
-        const res = await getRecentAlbums(type, true, albumSize);
-        const data = res.data || [];
+        const data = await fetchBatch((page) =>
+          getRecentAlbums(type, true, albumSize, page).then((res) => res.data || []),
+        );
         updateSection(sectionId, data);
         cacheUtils.set(getCacheKey(CACHE_KEY_RECENT), data);
       } else if (sectionId === "artists") {
-        const res = await getLatestArtists(type, true, artistSize);
-        const data = res.data || [];
+        const data = await fetchBatch((page) =>
+          getLatestArtists(type, true, artistSize, page).then((res) => res.data || []),
+        );
         updateSection(sectionId, data);
         cacheUtils.set(getCacheKey(CACHE_KEY_ARTISTS), data);
       } else if (sectionId === "tracks") {
-        const res = await getLatestTracks("MUSIC", true, trackSize);
-        const data = res.data || [];
+        const data = await fetchBatch((page) =>
+          getLatestTracks("MUSIC", true, trackSize, page).then((res) => res.data || []),
+        );
         updateSection(sectionId, data);
         cacheUtils.set(getCacheKey(CACHE_KEY_TRACKS), data);
       } else if (sectionId === "history" && user) {
-        const res = await getAlbumHistory(user.id, 0, albumSize, "AUDIOBOOK");
-        const data = res.data?.list?.map((item: any) => ({
-          ...item.album,
-          resumeTrackId: item.trackId,
-          resumeProgress: item.progress,
-        })) || [];
+        const data = await fetchBatch((page) =>
+          getAlbumHistory(user.id, (page - 1) * albumSize, albumSize, "AUDIOBOOK").then(
+            (res) =>
+              res.data?.list?.map((item: any) => ({
+                ...item.album,
+                resumeTrackId: item.trackId,
+                resumeProgress: item.progress,
+              })) || [],
+          ),
+        );
         updateSection(sectionId, data);
         cacheUtils.set(getCacheKey(CACHE_KEY_HISTORY), data);
       }

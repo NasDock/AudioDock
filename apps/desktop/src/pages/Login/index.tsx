@@ -18,6 +18,7 @@ import {
   createScanLoginSession,
   getScanLoginSession,
   login,
+  normalizeMusicSourceAddress,
   register,
   reportScanLoginResult,
   reportScanLoginResultViaSocket,
@@ -475,14 +476,20 @@ const Login: React.FC = () => {
       },
     });
     const type = sourceType;
+    const mappedType = SOURCEMAP[type as keyof typeof SOURCEMAP] || "audiodock";
     let internalAddress = values.internalAddress || "";
-    const externalAddress = values.externalAddress || "";
+    let externalAddress = values.externalAddress || "";
     const username = values.username || "";
     const password = values.password || "";
 
     if (isWeb() && type === "AudioDock" && !internalAddress && !externalAddress) {
       internalAddress = "/api";
     }
+
+    // 飞牛支持只填 FN Connect ID；绿联需填完整地址。先归一化成完整 URL，
+    // 让「连通性探测」「存储」和「适配器实际请求」用同一个地址口径。
+    internalAddress = normalizeMusicSourceAddress(mappedType, internalAddress);
+    externalAddress = normalizeMusicSourceAddress(mappedType, externalAddress);
 
     if (!internalAddress && !externalAddress) {
       messageApi.error(t("login.enterAddress"));
@@ -713,9 +720,9 @@ const Login: React.FC = () => {
                     isAudiobookshelf
                       ? "https://your-audiobookshelf.example.com"
                       : isFnos
-                        ? "http://192.168.1.10:5666"
+                        ? "FN Connect ID（如 mmdctjj）或 http://192.168.1.10:5666"
                         : isUgreen
-                          ? "http://192.168.1.10:9999"
+                          ? "uglink（如 xxx.cn22.ug.link）或 http://192.168.1.10:9999"
                           : isWeb()
                             ? "/api"
                             : "http://192.168.x.x"
@@ -743,7 +750,17 @@ const Login: React.FC = () => {
                 }))}
                 onSelect={(val) => restoreCredentials(val, sourceType)}
               >
-                <Input prefix={<HddOutlined />} placeholder="http://example.com..." autoCapitalize="off" />
+                <Input
+                  prefix={<HddOutlined />}
+                  placeholder={
+                    isFnos
+                      ? "FN Connect ID（如 mmdctjj）或 https://xxx.fnos.net"
+                      : isUgreen
+                        ? "uglink（如 xxx.cn22.ug.link）或 https://xxx.ug.link"
+                        : "http://example.com..."
+                  }
+                  autoCapitalize="off"
+                />
               </AutoComplete>
             </Form.Item>
 

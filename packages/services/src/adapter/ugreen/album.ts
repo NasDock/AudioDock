@@ -97,10 +97,19 @@ export class UgreenAlbumAdapter implements IAlbumAdapter {
     throw new Error(NOT_SUPPORTED);
   }
 
-  /** 绿联没有推荐接口，「最近添加」是最接近的口径（同飞牛策略） */
-  async getRecommendedAlbums(_type?: string, _random?: boolean, pageSize?: number) {
+  /**
+   * 绿联没有推荐接口，「最近添加」是最接近的口径（同飞牛策略）。
+   * page 由首页「换一批」递增传入，翻页拿到不同批次；默认第 1 页保持首屏口径。
+   */
+  async getRecommendedAlbums(
+    _type?: string,
+    _random?: boolean,
+    pageSize?: number,
+    _likeRatio?: number,
+    page?: number,
+  ) {
     const { list } = await this.fetchAlbums({
-      page: 1,
+      page: Math.max(1, page || 1),
       page_size: Math.max(1, pageSize || 10),
       sort_type: UGREEN_SORT.addTime,
       asc: 0,
@@ -108,8 +117,8 @@ export class UgreenAlbumAdapter implements IAlbumAdapter {
     return this.response(list);
   }
 
-  async getRecentAlbums(type?: string, random?: boolean, pageSize?: number) {
-    return this.getRecommendedAlbums(type, random, pageSize);
+  async getRecentAlbums(type?: string, random?: boolean, pageSize?: number, page?: number) {
+    return this.getRecommendedAlbums(type, random, pageSize, undefined, page);
   }
 
   async getAlbumById(id: number | string) {
