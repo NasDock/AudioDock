@@ -5,6 +5,7 @@ const audiobookshelfLogo = require("../../assets/images/audiobookshelf.webp");
 const subsonicLogo = require("../../assets/images/subsonic.webp");
 const embyLogo = require("../../assets/images/emby.webp");
 const fnosLogo = require("../../assets/images/fnos.png");
+const ugreenLogo = require("../../assets/images/ugreen.png");
 
 /**
  * 数据源展示名。
@@ -16,11 +17,15 @@ export const SOURCE_LABELS: Record<string, string> = {
   Subsonic: "Subsonic",
   Emby: "Emby",
   Feiniu: "飞牛",
+  UGreen: "绿联",
   Audiobookshelf: "Audiobookshelf",
 };
 
 /** 飞牛音乐 logo（128×128 官方图标：深底 + 红色圆 + 白色音符） */
 export const FNOS_LOGO = fnosLogo;
+
+/** 绿联音乐 logo（UGOS 音乐应用官方图标） */
+export const UGREEN_LOGO = ugreenLogo;
 
 /** 按数据源 key 取 logo（找不到时回落到 AudioDock logo） */
 export const getSourceLogo = (key: string) => {
@@ -31,6 +36,8 @@ export const getSourceLogo = (key: string) => {
       return subsonicLogo;
     case "Feiniu":
       return fnosLogo;
+    case "UGreen":
+      return ugreenLogo;
     case "Audiobookshelf":
       return audiobookshelfLogo;
     default:

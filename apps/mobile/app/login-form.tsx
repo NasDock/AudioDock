@@ -368,6 +368,9 @@ export default function LoginFormScreen() {
         if (mappedType === "fnos") {
           throw new Error("飞牛音乐账号请在 fnOS 系统里创建，不能在这里注册");
         }
+        if (mappedType === "ugreen") {
+          throw new Error("绿联音乐账号请在 UGOS 系统里创建，不能在这里注册");
+        }
         await register({ username, password });
       }
 
@@ -454,9 +457,9 @@ export default function LoginFormScreen() {
         style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.card }]}
         placeholder={
           isFnos
-            ? "FN Connect ID（如 mmdctjj）或 https://xxx.fnos.net"
+            ? "FN Connect ID（如 mmdctjj）"
             : isUgreen
-              ? "uglink（如 xxx.cn22.ug.link）或 https://xxx.ug.link"
+              ? "https://xxx.cn22.ug.link"
               : "http://music.example.com"
         }
         placeholderTextColor={colors.secondary}
@@ -470,9 +473,9 @@ export default function LoginFormScreen() {
         style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.card }]}
         placeholder={
           isFnos
-            ? "FN Connect ID（如 mmdctjj）或 http://192.168.1.10:5666"
+            ? "FN Connect ID（如 mmdctjj）"
             : isUgreen
-              ? "uglink（如 xxx.cn22.ug.link）或 http://192.168.1.10:9999"
+              ? "http://192.168.1.10:9999"
               : "http://192.168.x.x:3000"
         }
         placeholderTextColor={colors.secondary}

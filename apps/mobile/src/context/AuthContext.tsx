@@ -12,7 +12,8 @@ import {
     useEmbyAdapter as activateEmbyAdapter,
     useFnosAdapter as activateFnosAdapter,
     useNativeAdapter as activateNativeAdapter,
-    useSubsonicAdapter as activateSubsonicAdapter
+    useSubsonicAdapter as activateSubsonicAdapter,
+    useUgreenAdapter as activateUgreenAdapter
 } from "@soundx/services";
 import * as Device from 'expo-device';
 import { addNetworkStateListener } from 'expo-network';
@@ -409,6 +410,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         activateEmbyAdapter();
       } else if (mappedType === "fnos") {
         activateFnosAdapter({ baseUrl: url, username, password });
+      } else if (mappedType === "ugreen") {
+        activateUgreenAdapter({ baseUrl: url, username, password });
       } else {
         activateNativeAdapter();
       }

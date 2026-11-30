@@ -333,7 +333,7 @@ struct LoginPage {
           this.FieldLabel(t('loginForm.externalAddress'));
           TextInput({
             placeholder: SOURCEMAP[this.sourceType] === 'fnos'
-              ? 'FN Connect ID（如 mmdctjj）或 https://xxx.fnos.net'
+              ? 'FN Connect ID（如 mmdctjj）'
               : 'http://music.example.com',
             text: this.externalAddress,
           })
@@ -352,7 +352,7 @@ struct LoginPage {
           this.FieldLabel(t('loginForm.internalAddress'));
           TextInput({
             placeholder: SOURCEMAP[this.sourceType] === 'fnos'
-              ? 'FN Connect ID（如 mmdctjj）或 http://192.168.1.10:5666'
+              ? 'FN Connect ID（如 mmdctjj）'
               : 'http://192.168.x.x:3000',
             text: this.internalAddress,
           })

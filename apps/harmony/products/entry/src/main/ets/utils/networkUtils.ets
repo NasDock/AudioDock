@@ -17,7 +17,7 @@ export const SOURCETIPSMAP: Record<string, string> = {
   'AudioDock': '所有支持 AudioDock 官方服务端',
   'Subsonic': '所有支持 Subsonic 协议的服务端，例如：Navidrome、Gonic 等',
   'Emby': '所有支持 Emby 协议的服务端',
-  'Feiniu': '飞牛 fnOS 自带的音乐应用（trim.music），填 FN Connect ID（如 mmdctjj）或 NAS 地址 http://192.168.1.10:5666',
+  'Feiniu': '飞牛 fnOS 自带的音乐应用（trim.music），填 FN Connect ID（如 mmdctjj）即可',
 };
 
 /** 数据源展示名（SOURCEMAP 的 key 是技术标识，这里负责本地化） */

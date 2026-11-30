@@ -720,7 +720,7 @@ const Login: React.FC = () => {
                     isAudiobookshelf
                       ? "https://your-audiobookshelf.example.com"
                       : isFnos
-                        ? "FN Connect ID（如 mmdctjj）或 http://192.168.1.10:5666"
+                        ? "FN Connect ID（如 mmdctjj）"
                         : isUgreen
                           ? "uglink（如 xxx.cn22.ug.link）或 http://192.168.1.10:9999"
                           : isWeb()
@@ -754,7 +754,7 @@ const Login: React.FC = () => {
                   prefix={<HddOutlined />}
                   placeholder={
                     isFnos
-                      ? "FN Connect ID（如 mmdctjj）或 https://xxx.fnos.net"
+                      ? "FN Connect ID（如 mmdctjj）"
                       : isUgreen
                         ? "uglink（如 xxx.cn22.ug.link）或 https://xxx.ug.link"
                         : "http://example.com..."
