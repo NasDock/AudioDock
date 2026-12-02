@@ -12,11 +12,13 @@ import {
   useFnosAdapter as activateFnosAdapter,
   useNativeAdapter as activateNativeAdapter,
   useSubsonicAdapter as activateSubsonicAdapter,
+  useUgreenAdapter as activateUgreenAdapter,
   check,
   consumeScanLoginSession,
   createScanLoginSession,
   getScanLoginSession,
   login,
+  normalizeMusicSourceAddress,
   register,
   reportScanLoginResult,
   reportScanLoginResultViaSocket,
@@ -41,7 +43,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import emby from "../../assets/emby.png";
 import logo from "../../assets/logo.png";
 import subsonic from "../../assets/subsonic.png";
-import { AUDIOBOOKSHELF_LOGO, FNOS_LOGO, SOURCE_LABELS, SOURCEMAP, SOURCETIPSMAP } from "../../constants/sources";
+import { AUDIOBOOKSHELF_LOGO, FNOS_LOGO, SOURCE_LABELS, SOURCEMAP, SOURCETIPSMAP, UGREEN_LOGO } from "../../constants/sources";
 import { useTheme } from "../../context/ThemeContext";
 import { useAuthStore } from "../../store/auth";
 import { trackEvent } from "../../services/tracking";
@@ -97,6 +99,8 @@ const Login: React.FC = () => {
   // 飞牛音乐：没有扫码登录、也不能自助注册（账号在 fnOS 里建）
   const mappedSourceType = SOURCEMAP[sourceType as keyof typeof SOURCEMAP] || "audiodock";
   const isFnos = mappedSourceType === "fnos";
+  // 绿联音乐：同样没有扫码登录、账号在 UGOS 系统里创建
+  const isUgreen = mappedSourceType === "ugreen";
   const isAudiobookshelf = mappedSourceType === "audiobookshelf";
   const supportsScanLogin = mappedSourceType === "audiodock";
 
@@ -133,6 +137,8 @@ const Login: React.FC = () => {
         return subsonic;
       case "Feiniu":
         return FNOS_LOGO;
+      case "UGreen":
+        return UGREEN_LOGO;
       case "Audiobookshelf":
         return AUDIOBOOKSHELF_LOGO;
       default:
@@ -398,6 +404,7 @@ const Login: React.FC = () => {
     else if (mappedType === "audiobookshelf") activateAudiobookshelfAdapter();
     else if (mappedType === "emby") activateEmbyAdapter();
     else if (mappedType === "fnos") activateFnosAdapter({ baseUrl: address, username, password });
+    else if (mappedType === "ugreen") activateUgreenAdapter({ baseUrl: address, username, password });
     else activateNativeAdapter();
   };
 
@@ -469,14 +476,20 @@ const Login: React.FC = () => {
       },
     });
     const type = sourceType;
+    const mappedType = SOURCEMAP[type as keyof typeof SOURCEMAP] || "audiodock";
     let internalAddress = values.internalAddress || "";
-    const externalAddress = values.externalAddress || "";
+    let externalAddress = values.externalAddress || "";
     const username = values.username || "";
     const password = values.password || "";
 
     if (isWeb() && type === "AudioDock" && !internalAddress && !externalAddress) {
       internalAddress = "/api";
     }
+
+    // 飞牛支持只填 FN Connect ID；绿联需填完整地址。先归一化成完整 URL，
+    // 让「连通性探测」「存储」和「适配器实际请求」用同一个地址口径。
+    internalAddress = normalizeMusicSourceAddress(mappedType, internalAddress);
+    externalAddress = normalizeMusicSourceAddress(mappedType, externalAddress);
 
     if (!internalAddress && !externalAddress) {
       messageApi.error(t("login.enterAddress"));
@@ -707,10 +720,12 @@ const Login: React.FC = () => {
                     isAudiobookshelf
                       ? "https://your-audiobookshelf.example.com"
                       : isFnos
-                        ? "http://192.168.1.10:5666"
-                        : isWeb()
-                          ? "/api"
-                          : "http://192.168.x.x"
+                        ? "FN Connect ID（如 mmdctjj）"
+                        : isUgreen
+                          ? "uglink（如 xxx.cn22.ug.link）或 http://192.168.1.10:9999"
+                          : isWeb()
+                            ? "/api"
+                            : "http://192.168.x.x"
                   }
                   autoCapitalize="off"
                 />
@@ -735,7 +750,17 @@ const Login: React.FC = () => {
                 }))}
                 onSelect={(val) => restoreCredentials(val, sourceType)}
               >
-                <Input prefix={<HddOutlined />} placeholder="http://example.com..." autoCapitalize="off" />
+                <Input
+                  prefix={<HddOutlined />}
+                  placeholder={
+                    isFnos
+                      ? "FN Connect ID（如 mmdctjj）"
+                      : isUgreen
+                        ? "uglink（如 xxx.cn22.ug.link）或 https://xxx.ug.link"
+                        : "http://example.com..."
+                  }
+                  autoCapitalize="off"
+                />
               </AutoComplete>
             </Form.Item>
 
@@ -797,7 +822,7 @@ const Login: React.FC = () => {
               </Button>
             )}
 
-            {!isFnos && !isAudiobookshelf && (
+            {!isFnos && !isUgreen && !isAudiobookshelf && (
               <Button
                 type="link"
                 block

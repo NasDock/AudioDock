@@ -50,13 +50,14 @@ import type {
     random?: boolean,
     pageSize?: number,
     likeRatio?: number,
+    page?: number,
   ) => {
-    return getAdapter().album.getRecommendedAlbums(type, random, pageSize, likeRatio);
+    return getAdapter().album.getRecommendedAlbums(type, random, pageSize, likeRatio, page);
   };
-  
+
   // Get recent albums (8 latest albums)
-  export const getRecentAlbums = (type?: string, random?: boolean, pageSize?: number) => {
-    return getAdapter().album.getRecentAlbums(type, random, pageSize);
+  export const getRecentAlbums = (type?: string, random?: boolean, pageSize?: number, page?: number) => {
+    return getAdapter().album.getRecentAlbums(type, random, pageSize, page);
   };
   
   // Get album details by ID

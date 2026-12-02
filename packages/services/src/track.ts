@@ -47,8 +47,8 @@ import type {
     return getAdapter().track.batchDeleteTracks(ids);
   };
   
-  export const getLatestTracks = (type?: string, random?: boolean, pageSize?: number) => {
-    return getAdapter().track.getLatestTracks(type, random, pageSize);
+  export const getLatestTracks = (type?: string, random?: boolean, pageSize?: number, page?: number) => {
+    return getAdapter().track.getLatestTracks(type, random, pageSize, page);
   };
 
   export const getRecommendedTracks = (type?: string, pageSize?: number, likeRatio?: number) => {

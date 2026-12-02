@@ -199,10 +199,14 @@ export interface FnosResolvedServer {
 
 /**
  * 归一化用户输入的地址（对齐官方 ServerUrlNormalizer）：
+ * - 只填 FN Connect ID（`mmdctjj`）时补成 `https://<id>.fnos.net` 中继域名
  * - 缺协议补 http://
  * - 去掉尾部斜杠，并把误粘的 `/music`、`/api/v1`、`/music/api/v1` 去掉
  * - 没有显式端口时：https 用 443，显式 http:// 用 80，裸地址用 5666
  * - host 是 fnos.net / 5ddd.com 时判定为中继模式
+ *
+ * 纯 ID 判定：不含协议、不含点号、不含端口、不含路径的字母数字串。
+ * 带点的 IP / 域名（192.168.1.10、nas.local）仍按裸地址补 5666，不走中继。
  *
  * 这里**不用 `new URL()`**：React Native 的全局 `URL` 是 `Libraries/Blob/URL`
  * 存根，`protocol` / `port` 只有 getter 没有 setter，赋值会直接抛 TypeError
@@ -210,8 +214,15 @@ export interface FnosResolvedServer {
  * Node）行为一致。
  */
 export const resolveFnosServer = (raw: string, apiPath?: string): FnosResolvedServer => {
-  const value = String(raw || "").trim();
+  let value = String(raw || "").trim();
   if (!value) throw new Error("飞牛音乐未配置服务器地址");
+
+  // 只填 FN Connect ID（如 `mmdctjj`）→ 补成官方中继域名 https://<id>.fnos.net。
+  // 判定收窄到「纯字母数字/下划线/连字符，且不含点号」：
+  // 带点的 IP（192.168.1.10）或域名（nas.local）仍走下面的裸地址补 5666 逻辑。
+  if (/^[A-Za-z0-9_-]+$/.test(value) && value.toLowerCase() !== "localhost") {
+    value = `https://${value}.fnos.net`;
+  }
 
   const schemeMatch = /^([A-Za-z][A-Za-z0-9+.-]*):\/\//.exec(value);
   const explicitScheme = schemeMatch?.[1]?.toLowerCase();

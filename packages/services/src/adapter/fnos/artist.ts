@@ -77,10 +77,10 @@ export class FnosArtistAdapter implements IArtistAdapter {
     return this.response(artist);
   }
 
-  async getLatestArtists(type: string, random?: boolean, pageSize?: number) {
-    // 歌手列表用 size=-1 一次拉全：飞牛歌手数量级通常不大，端侧还要做字母索引
+  async getLatestArtists(type: string, random?: boolean, pageSize?: number, page?: number) {
+    // 歌手列表默认一次拉全（端侧要做字母索引）；显式传 pageSize/page 时按页取，供「换一批」用
     const { list } = await this.fetchArtists({
-      page: 1,
+      page: Math.max(1, page || 1),
       size: pageSize && pageSize > 0 ? pageSize : FNOS_ALL,
       sort: "name,asc",
     });

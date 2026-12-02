@@ -1,6 +1,6 @@
 import http from '@ohos.net.http';
 import { Logger } from 'audiodock_common';
-import { probeFnos } from 'features_network';
+import { probeFnos, resolveFnosAddress } from 'features_network';
 
 const TAG = 'LoginDiag';
 
@@ -17,7 +17,7 @@ export const SOURCETIPSMAP: Record<string, string> = {
   'AudioDock': '所有支持 AudioDock 官方服务端',
   'Subsonic': '所有支持 Subsonic 协议的服务端，例如：Navidrome、Gonic 等',
   'Emby': '所有支持 Emby 协议的服务端',
-  'Feiniu': '飞牛 fnOS 自带的音乐应用（trim.music），地址填 NAS，如 http://192.168.1.10:5666',
+  'Feiniu': '飞牛 fnOS 自带的音乐应用（trim.music），填 FN Connect ID（如 mmdctjj）即可',
 };
 
 /** 数据源展示名（SOURCEMAP 的 key 是技术标识，这里负责本地化） */
@@ -33,18 +33,27 @@ export async function checkServerConnectivity(address: string, sourceType: strin
   if (!address) {
     return false;
   }
-  if (!address.startsWith('http://') && !address.startsWith('https://')) {
-    return false;
-  }
 
   const mappedType: string = SOURCEMAP[sourceType] || 'audiodock';
 
   // 飞牛音乐：`/sys/config` 免登录且必定返回服务器身份，能拿到 serverGUID 即视为存活。
-  // 地址归一化（补协议/端口、去 /music 尾巴）在 fnos 客户端里做，这里直接交给它。
+  // 先归一化地址：支持只填 FN Connect ID（mmdctjj → https://mmdctjj.fnos.net），
+  // 同时补协议/端口、去 /music 尾巴；归一化在协议校验之前，裸 ID 才不会被挡掉。
   if (mappedType === 'fnos') {
-    const alive: boolean = await probeFnos(address);
-    Logger.i(TAG, `fnos probe url=${address} alive=${alive}`);
+    let normalized: string = address;
+    try {
+      normalized = resolveFnosAddress(address).origin;
+    } catch (e) {
+      Logger.w(TAG, `fnos normalize failed: ${String(e)}`);
+      return false;
+    }
+    const alive: boolean = await probeFnos(normalized);
+    Logger.i(TAG, `fnos probe url=${normalized} alive=${alive}`);
     return alive;
+  }
+
+  if (!address.startsWith('http://') && !address.startsWith('https://')) {
+    return false;
   }
 
   const base: string = address.replace(/\/+$/, '');
@@ -88,16 +97,18 @@ export async function selectBestServer(
   externalAddress: string,
   sourceType: string,
 ): Promise<string | null> {
+  const mapped: string = SOURCEMAP[sourceType] || 'audiodock';
   if (internalAddress) {
     const internalAlive: boolean = await checkServerConnectivity(internalAddress, sourceType);
     if (internalAlive) {
-      return internalAddress;
+      // 飞牛返回归一化后的地址（纯 ID → https://<id>.fnos.net），保证存储口径一致
+      return mapped === 'fnos' ? resolveFnosAddress(internalAddress).origin : internalAddress;
     }
   }
   if (externalAddress) {
     const externalAlive: boolean = await checkServerConnectivity(externalAddress, sourceType);
     if (externalAlive) {
-      return externalAddress;
+      return mapped === 'fnos' ? resolveFnosAddress(externalAddress).origin : externalAddress;
     }
   }
   return null;

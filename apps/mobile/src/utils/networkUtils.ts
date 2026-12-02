@@ -1,9 +1,8 @@
-import { SOURCEMAP } from "@soundx/services";
+import { normalizeMusicSourceAddress, SOURCEMAP } from "@soundx/services";
 import * as Network from 'expo-network';
 import {
   getMappedSourceType,
   isFnosRelayAddress,
-  normalizeFnosAddress,
 } from "../constants/sources";
 
 export async function checkServerConnectivity(address: string, sourceType: string): Promise<boolean> {
@@ -11,13 +10,39 @@ export async function checkServerConnectivity(address: string, sourceType: strin
 
   const mappedType = SOURCEMAP[sourceType as keyof typeof SOURCEMAP] || "audiodock";
 
-  // 飞牛地址先归一化（补协议 / 默认端口 5666 / 去 /music 尾巴），
-  // 保证「探测地址」和「适配器实际请求地址」一致
-  const target = mappedType === "fnos" ? normalizeFnosAddress(address) : address;
+  // 地址先归一化（飞牛补 .fnos.net / 5666、绿联补 https / 9999），
+  // 保证「探测地址」和「适配器实际请求地址」一致。
+  // 注意这里用统一的归一化入口：selectBestServer 的另外两个调用点（源管理、
+  // 自动切服）传的是存储里的原始地址，不保证已归一化。
+  const target = normalizeMusicSourceAddress(mappedType, address);
 
   // Simple URL validation
   if (!target.startsWith("http://") && !target.startsWith("https://")) {
     return false;
+  }
+
+  // 绿联 UGOS：没有 /hello 端点，必须走免登录的 verify/check。
+  // POST {username} 会返回 JSON 信封 + X-Rsa-Token 公钥头，能拿到 code=200 即说明网关活着。
+  // username 这里只用于取公钥（接口不校验真实用户），用占位值即可。
+  if (mappedType === "ugreen") {
+    const clean = target.replace(/\/+$/, "");
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const response = await fetch(`${clean}/ugreen/v1/verify/check`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: "audiodock" }),
+        signal: controller.signal as any,
+        credentials: "omit",
+      });
+      clearTimeout(timeoutId);
+      if (!response.ok) return false;
+      const payload = (await response.json()) as { code?: number };
+      return payload?.code === 200;
+    } catch {
+      return false;
+    }
   }
 
   // Audiobookshelf 的 /api/authorize 需要 token，未登录时返回 401；
@@ -63,7 +88,7 @@ export async function checkServerConnectivity(address: string, sourceType: strin
             : `${target.replace(/\/+$/, "")}/hello`;
 
     const response = await fetch(pingUrl, {
-      signal: controller.signal,
+      signal: controller.signal as any,
       headers,
       // 必须 omit：RN 的 XHR 默认 withCredentials=true，
       // Android 侧 OkHttp 会用平台 cookie jar 里的 cookie **覆盖**我们手动设的
@@ -111,9 +136,9 @@ export async function selectBestServer(
   const isWifi = networkState.type === Network.NetworkStateType.WIFI;
 
   const mappedType = getMappedSourceType(sourceType);
-  // 飞牛地址先归一化再探测，返回值也是归一化后的地址（存下来就是适配器要用的地址）
-  const internal = mappedType === "fnos" ? normalizeFnosAddress(internalAddress) : internalAddress;
-  const external = mappedType === "fnos" ? normalizeFnosAddress(externalAddress) : externalAddress;
+  // 地址先归一化再探测，返回值也是归一化后的地址（存下来就是适配器要用的地址）
+  const internal = normalizeMusicSourceAddress(mappedType, internalAddress);
+  const external = normalizeMusicSourceAddress(mappedType, externalAddress);
 
   console.log('Network State:', networkState.type, 'Is WiFi:', isWifi);
   console.log('Candidates:', { internalAddress: internal, externalAddress: external });

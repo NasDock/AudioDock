@@ -20,7 +20,7 @@ export interface ITrackAdapter {
   getDeletionImpact(id: number | string): Promise<ISuccessResponse<{ isLastTrackInAlbum: boolean; albumName: string | null }>>;
   batchCreateTracks(data: Omit<Track, "id">[]): Promise<ISuccessResponse<boolean>>;
   batchDeleteTracks(ids: (number | string)[]): Promise<ISuccessResponse<boolean>>;
-  getLatestTracks(type?: string, random?: boolean, pageSize?: number): Promise<ISuccessResponse<Track[]>>;
+  getLatestTracks(type?: string, random?: boolean, pageSize?: number, page?: number): Promise<ISuccessResponse<Track[]>>;
   getRecommendedTracks(type?: string, pageSize?: number, likeRatio?: number): Promise<ISuccessResponse<Track[]>>;
   /**
    * 不传 skip/pageSize 时返回全量 Track[]（向后兼容）；
@@ -44,8 +44,8 @@ export interface IAlbumAdapter {
   deleteAlbum(id: number | string): Promise<ISuccessResponse<boolean>>;
   batchCreateAlbums(data: Omit<Album, "id">[]): Promise<ISuccessResponse<boolean>>;
   batchDeleteAlbums(ids: (number | string)[]): Promise<ISuccessResponse<boolean>>;
-  getRecommendedAlbums(type?: string, random?: boolean, pageSize?: number, likeRatio?: number): Promise<ISuccessResponse<Album[]>>;
-  getRecentAlbums(type?: string, random?: boolean, pageSize?: number): Promise<ISuccessResponse<Album[]>>;
+  getRecommendedAlbums(type?: string, random?: boolean, pageSize?: number, likeRatio?: number, page?: number): Promise<ISuccessResponse<Album[]>>;
+  getRecentAlbums(type?: string, random?: boolean, pageSize?: number, page?: number): Promise<ISuccessResponse<Album[]>>;
   getAlbumById(id: number | string): Promise<ISuccessResponse<Album>>;
   getAlbumTracks(id: number | string, pageSize: number, skip: number, sort?: "asc" | "desc", keyword?: string, userId?: number | string, sortBy?: AlbumTrackSortBy): Promise<ISuccessResponse<{ list: any[]; total: number }>>;
   getAlbumsByArtist(artist: string): Promise<ISuccessResponse<Album[]>>;
@@ -66,7 +66,7 @@ export interface IArtistAdapter {
   batchCreateArtists(data: Omit<Artist, "id">[]): Promise<ISuccessResponse<boolean>>;
   batchDeleteArtists(ids: (number | string)[]): Promise<ISuccessResponse<boolean>>;
   getArtistById(id: number | string): Promise<ISuccessResponse<Artist>>;
-  getLatestArtists(type: string, random?: boolean, pageSize?: number): Promise<ISuccessResponse<Artist[]>>;
+  getLatestArtists(type: string, random?: boolean, pageSize?: number, page?: number): Promise<ISuccessResponse<Artist[]>>;
   uploadArtistAvatar(id: number | string, file: any): Promise<ISuccessResponse<Artist>>;
 }
 

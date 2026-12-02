@@ -9,6 +9,7 @@ import {
 import {
   check,
   login,
+  normalizeMusicSourceAddress,
   register,
   setServiceConfig,
   useAudiobookshelfAdapter,
@@ -16,6 +17,7 @@ import {
   useFnosAdapter,
   useNativeAdapter,
   useSubsonicAdapter,
+  useUgreenAdapter,
 } from "@soundx/services";
 import {
   AutoComplete,
@@ -33,7 +35,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import emby from "../../assets/emby.png";
 import logo from "../../assets/logo.png";
-import { AUDIOBOOKSHELF_LOGO, FNOS_LOGO, SOURCE_LABELS, SOURCEMAP, SOURCETIPSMAP } from "../../constants/sources";
+import { AUDIOBOOKSHELF_LOGO, FNOS_LOGO, SOURCE_LABELS, SOURCEMAP, SOURCETIPSMAP, UGREEN_LOGO } from "../../constants/sources";
 import subsonic from "../../assets/subsonic.png";
 import { useMessage } from "../../context/MessageContext";
 import { useAuthStore } from "../../store/auth";
@@ -192,6 +194,8 @@ const LoginModal: React.FC = () => {
       useEmbyAdapter();
     } else if (mappedType === "fnos") {
       useFnosAdapter({ baseUrl: address, username, password });
+    } else if (mappedType === "ugreen") {
+      useUgreenAdapter({ baseUrl: address, username, password });
     } else {
       useNativeAdapter();
     }
@@ -200,6 +204,9 @@ const LoginModal: React.FC = () => {
   const handleFinish = async (values: any) => {
     setLoading(true);
     const type = sourceType;
+    // 飞牛只填 ID 时归一化成完整 URL；绿联填完整地址。探测/存储/适配器用同一个地址
+    const mappedType = SOURCEMAP[type as keyof typeof SOURCEMAP] || "audiodock";
+    values.serverAddress = normalizeMusicSourceAddress(mappedType, values.serverAddress);
     const addressKey = getSourceAddressKey(type);
 
     localStorage.setItem(addressKey, values.serverAddress);
@@ -289,6 +296,7 @@ const LoginModal: React.FC = () => {
     if (key === "Emby") return <img style={{ width: 24 }} src={emby} />;
     if (key === "Subsonic") return <img style={{ width: 24 }} src={subsonic} />;
     if (key === "Feiniu") return <img style={{ width: 24 }} src={FNOS_LOGO} />;
+    if (key === "UGreen") return <img style={{ width: 24 }} src={UGREEN_LOGO} />;
     if (key === "Audiobookshelf") return <img style={{ width: 24 }} src={AUDIOBOOKSHELF_LOGO} />;
     return <img style={{ width: 24 }} src={logo} />;
   };
@@ -373,9 +381,12 @@ const LoginModal: React.FC = () => {
             {
               validator: (_, value) => {
                 if (!value) return Promise.resolve();
+                // 飞牛允许只填 FN Connect ID；绿联填完整地址。归一化后再校验
+                const mappedType = SOURCEMAP[sourceType as keyof typeof SOURCEMAP] || "audiodock";
+                const normalized = normalizeMusicSourceAddress(mappedType, value);
                 if (
-                  value.startsWith("http://") ||
-                  value.startsWith("https://")
+                  normalized.startsWith("http://") ||
+                  normalized.startsWith("https://")
                 ) {
                   return Promise.resolve();
                 }

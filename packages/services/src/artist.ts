@@ -52,8 +52,8 @@ export const getArtistList = (
     return getAdapter().artist.getArtistById(id);
   };
   
-  export const getLatestArtists = (type: string, random?: boolean, pageSize?: number) => {
-    return getAdapter().artist.getLatestArtists(type, random, pageSize);
+  export const getLatestArtists = (type: string, random?: boolean, pageSize?: number, page?: number) => {
+    return getAdapter().artist.getLatestArtists(type, random, pageSize, page);
   };
 
   export const uploadArtistAvatar = (id: number | string, file: any) => {

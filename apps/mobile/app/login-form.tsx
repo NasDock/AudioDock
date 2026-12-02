@@ -5,6 +5,7 @@ import {
   consumeScanLoginSession,
   createScanLoginSession,
   getScanLoginSession,
+  normalizeMusicSourceAddress,
   reportScanLoginResult,
   reportScanLoginResultViaSocket,
   type ScanLoginSession,
@@ -40,7 +41,6 @@ import {
   getSourceLogo,
   isFnosRelayAddress,
   isFnosSource,
-  normalizeFnosAddress,
   SOURCE_LABELS,
 } from "../src/constants/sources";
 import { selectBestServer } from "../src/utils/networkUtils";
@@ -67,8 +67,10 @@ export default function LoginFormScreen() {
   const sourceType = (params.type as string) || "AudioDock";
   /** 飞牛：账号在 fnOS 里创建，不能自助注册；也没有扫码登录（那是 AudioDock 服务端的能力） */
   const isFnos = isFnosSource(sourceType);
-  const isAudiobookshelf = getMappedSourceType(sourceType) === "audiobookshelf";
-  const supportsScanLogin = !isFnos && !isAudiobookshelf;
+  const mappedType = getMappedSourceType(sourceType);
+  const isUgreen = mappedType === "ugreen";
+  const isAudiobookshelf = mappedType === "audiobookshelf";
+  const supportsScanLogin = !isFnos && !isUgreen && !isAudiobookshelf;
 
   const [isLogin, setIsLogin] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -279,14 +281,13 @@ export default function LoginFormScreen() {
       metadata: { mode: isLogin ? "login" : "register", sourceType },
     });
 
-    // 飞牛地址先归一化（补协议 / 默认端口 5666 / 去掉误粘的 /music 路径），
+    // 地址先归一化：
+    // - 飞牛纯 FN Connect ID（mmdctjj）→ https://mmdctjj.fnos.net
+    // - 绿联需填完整地址（uglink 补 https://，内网 IP 补默认端口）
+    // - 内网 IP 仍按各自默认端口补齐
     // 否则「探测用的地址」和「适配器实际请求的地址」会对不上。
-    const normalizedInternal = isFnos
-      ? normalizeFnosAddress(internalAddress)
-      : internalAddress;
-    const normalizedExternal = isFnos
-      ? normalizeFnosAddress(externalAddress)
-      : externalAddress;
+    const normalizedInternal = normalizeMusicSourceAddress(mappedType, internalAddress);
+    const normalizedExternal = normalizeMusicSourceAddress(mappedType, externalAddress);
 
     try {
       setLoading(true);
@@ -366,6 +367,9 @@ export default function LoginFormScreen() {
         }
         if (mappedType === "fnos") {
           throw new Error("飞牛音乐账号请在 fnOS 系统里创建，不能在这里注册");
+        }
+        if (mappedType === "ugreen") {
+          throw new Error("绿联音乐账号请在 UGOS 系统里创建，不能在这里注册");
         }
         await register({ username, password });
       }
@@ -451,7 +455,13 @@ export default function LoginFormScreen() {
       <Text style={[styles.label, { color: colors.text }]}>外网地址 (External)</Text>
       <TextInput
         style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.card }]}
-        placeholder="http://music.example.com"
+        placeholder={
+          isFnos
+            ? "FN Connect ID（如 mmdctjj）"
+            : isUgreen
+              ? "https://xxx.cn22.ug.link"
+              : "http://music.example.com"
+        }
         placeholderTextColor={colors.secondary}
         value={externalAddress}
         onChangeText={setExternalAddress}
@@ -461,7 +471,13 @@ export default function LoginFormScreen() {
       <Text style={[styles.label, { color: colors.text }]}>内网地址 (Internal)</Text>
       <TextInput
         style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.card }]}
-        placeholder="http://192.168.x.x:3000"
+        placeholder={
+          isFnos
+            ? "FN Connect ID（如 mmdctjj）"
+            : isUgreen
+              ? "http://192.168.1.10:9999"
+              : "http://192.168.x.x:3000"
+        }
         placeholderTextColor={colors.secondary}
         value={internalAddress}
         onChangeText={setInternalAddress}
