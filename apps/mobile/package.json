@@ -77,6 +77,7 @@
     "react-native-web": "~0.21.0",
     "react-native-wechat-lib": "1.1.27",
     "react-native-worklets": "0.5.1",
+    "@react-native-community/javascriptcore": "0.2.0",
     "upng-js": "^2.1.0"
   },
   "devDependencies": {
