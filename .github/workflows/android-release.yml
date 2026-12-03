@@ -117,23 +117,45 @@ jobs:
 
       - name: Build Android APK
         run: |
+          set -e
           cd apps/mobile/android
           chmod +x gradlew
           # kotlin-compiler-embeddable 等依赖经 Maven Central 重定向到 github.com 下载，
           # GitHub 偶发 504（tag 构建是冷缓存，必走全量下载），失败时重试最多 3 次。
+          # 必须显式汇总重试结果：否则 3 次都失败时循环最后一条命令是 sleep，step 仍以
+          # exit 0 结束，后续只表现为 "mv: cannot stat ...app-release.apk" 的误导性报错。
+          success=0
           for i in 1 2 3; do
-            ./gradlew assembleRelease && break
+            if ./gradlew assembleRelease; then
+              success=1
+              break
+            fi
             echo "Gradle build attempt $i failed, retrying in 20s..."
             sleep 20
           done
+          if [ "$success" != "1" ]; then
+            echo "Gradle assembleRelease failed after 3 attempts"
+            exit 1
+          fi
 
       - name: Rename and Prepare APK
         id: prepare_apk
         run: |
           VERSION=$(node -p "require('./apps/mobile/app.json').expo.version")
-          OLD_PATH="apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
+          APK_DIR="apps/mobile/android/app/build/outputs/apk/release"
+          # 不写死 app-release.apk：签名/ABI 配置变化时产物可能叫
+          # app-release-unsigned.apk 或带 ABI 后缀，优先取标准名，否则取第一个 apk。
+          OLD_PATH="$APK_DIR/app-release.apk"
+          if [ ! -f "$OLD_PATH" ]; then
+            OLD_PATH=$(find "$APK_DIR" -maxdepth 1 -type f -name "*.apk" | sort | head -1)
+          fi
+          if [ -z "$OLD_PATH" ] || [ ! -f "$OLD_PATH" ]; then
+            echo "No APK found in $APK_DIR"
+            ls -laR "$APK_DIR" 2>/dev/null || true
+            exit 1
+          fi
           NEW_NAME="AudioDock-${VERSION}.apk"
-          NEW_PATH="apps/mobile/android/app/build/outputs/apk/release/${NEW_NAME}"
+          NEW_PATH="$APK_DIR/${NEW_NAME}"
           mv "$OLD_PATH" "$NEW_PATH"
           echo "apk_path=$NEW_PATH" >> $GITHUB_OUTPUT
           echo "apk_name=$NEW_NAME" >> $GITHUB_OUTPUT
