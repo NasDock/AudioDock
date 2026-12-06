@@ -1,6 +1,7 @@
 import Expo
 import React
 import ReactAppDependencyProvider
+import ReactJSC
 import Foundation
 
 private let widgetSuiteName = "group.com.audiodock.app"
@@ -67,6 +68,11 @@ class ReactNativeDelegate: ExpoReactNativeFactoryDelegate {
 #else
     return Bundle.main.url(forResource: "main", withExtension: "jsbundle")
 #endif
+  }
+
+  // 使用 JavaScriptCore 引擎，绕开 Hermes HadesGC 在 iOS 上的堆损坏闪退
+  override func createJSRuntimeFactory() -> UnsafeMutableRawPointer {
+    return jsrt_create_jsc_factory()
   }
 }
 

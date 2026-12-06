@@ -5,3 +5,4 @@ packages:
 
 patchedDependencies:
   react-native-carplay@2.4.1-beta.0: patches/react-native-carplay@2.4.1-beta.0.patch
+  '@react-native-community/javascriptcore@0.2.0': patches/@react-native-community+javascriptcore@0.2.0.patch

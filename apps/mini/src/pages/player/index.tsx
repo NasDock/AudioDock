@@ -11,6 +11,7 @@ import { useAuth } from '../../context/AuthContext';
 import { PlayMode, usePlayer } from '../../context/PlayerContext';
 import { usePlayMode } from '../../utils/playMode';
 import { resolvePlayerCoverSrc } from '../../utils/coverPrefetch';
+import { fetchDominantColor, getCachedDominantColor, rgbToHex, type Rgb } from '../../utils/dominantColor';
 import { isMvSupported } from '../../utils/mvSupport';
 import { getBaseURL } from '../../utils/request';
 import { trackEvent } from '../../utils/tracking';
@@ -139,6 +140,30 @@ export default function Player() {
   const [tempSkipTime, setTempSkipTime] = useState(30);
   const [isMiDeviceSelectorVisible, setIsMiDeviceSelectorVisible] = useState(false);
   const [isCastingToMi, setIsCastingToMi] = useState(false);
+
+  // 封面主题色：首帧同步读缓存，未命中再异步取（对齐 mobile/hm 的封面色着色逻辑）
+  const [coverRgb, setCoverRgb] = useState<Rgb | null>(() =>
+    getCachedDominantColor(currentTrack?.cover),
+  );
+  useEffect(() => {
+    let cancelled = false;
+    const cached = getCachedDominantColor(currentTrack?.cover);
+    if (cached !== null) {
+      if (!cancelled) setCoverRgb(cached);
+      return;
+    }
+    setCoverRgb(null);
+    fetchDominantColor(currentTrack?.cover).then((color) => {
+      if (!cancelled) setCoverRgb(color);
+    });
+    return () => { cancelled = true; };
+  }, [currentTrack?.cover]);
+
+  // 播放/暂停键背景 = 封面主题色（回退主题灰 #333），图标按亮度自适应避免浅底白图标看不清
+  const playButtonColor = coverRgb ? rgbToHex(coverRgb) : '#333';
+  const playButtonIconColor = coverRgb
+    ? (0.299 * coverRgb.r + 0.587 * coverRgb.g + 0.114 * coverRgb.b > 170 ? '#1a1a1a' : '#ffffff')
+    : '#ffffff';
 
   useEffect(() => {
     if (currentTrack && currentTrack.lyrics) {
@@ -747,41 +772,40 @@ const handleOpenMore = () => {
             </View>
 
             <View className='player-bottom-controls'>
+                {/* 标题独占一行；音质标签与功能按钮统一放在艺术家同一行（对齐 mobile/hm） */}
                 <View className='player-info-row'>
-                    <View className='player-track-info'>
-                        <Text className='player-track-title' numberOfLines={1}>{currentTrack.name}</Text>
-                        <View className='player-track-meta'>
-                            <Text className='player-track-artist' numberOfLines={1}>{currentTrack.artist}</Text>
-                            {currentTrack.type !== 'AUDIOBOOK' && (
-                              <View
-                                className={`player-quality-btn ${availableAudioQualities.length <= 1 ? 'disabled' : ''}`}
-                                onClick={() => cycleAudioQuality()}
-                              >
-                                <Text className='player-quality-text'>
-                                  {availableAudioQualities.find((item) => item.quality === currentAudioQuality)?.label || '无损'}
-                                </Text>
-                              </View>
-                            )}
-                        </View>
-                    </View>
-                    <View className='player-action-btns'>
+                    <Text className='player-track-title' numberOfLines={1}>{currentTrack.name}</Text>
+                    <View className='player-track-meta'>
+                        <Text className='player-track-artist' numberOfLines={1}>{currentTrack.artist}</Text>
                         {currentTrack.type !== 'AUDIOBOOK' && (
-                          <>
-                            {mvSupported && hasMv && (
-                              <View className='player-action-btn' onClick={() => Taro.navigateTo({ url: `/pages/mv/index?trackId=${currentTrack.id}` })}>
-                                  <Text className='player-action-icon icon icon-video' />
-                              </View>
-                            )}
-                            <View className='player-action-btn' onClick={handleToggleLike}>
-                                <Text className={`player-action-icon icon ${liked ? 'icon-heart-filled' : 'icon-heart'}`} />
-                            </View>
-                          </>
+                          <View
+                            className={`player-quality-btn ${availableAudioQualities.length <= 1 ? 'disabled' : ''}`}
+                            onClick={() => cycleAudioQuality()}
+                          >
+                            <Text className='player-quality-text'>
+                              {availableAudioQualities.find((item) => item.quality === currentAudioQuality)?.label || '无损'}
+                            </Text>
+                          </View>
                         )}
-                        <View className='player-action-btn' onClick={handleOpenMiCast}>
-                            <XiaoAiIcon size={16} />
-                        </View>
-                        <View className='player-action-btn' onClick={() => setShowMoreMenu(!showMoreMenu)}>
-                            <Text className='player-action-icon icon icon-more-h' />
+                        <View className='player-action-btns'>
+                            {currentTrack.type !== 'AUDIOBOOK' && (
+                              <>
+                                {mvSupported && hasMv && (
+                                  <View className='player-action-btn' onClick={() => Taro.navigateTo({ url: `/pages/mv/index?trackId=${currentTrack.id}` })}>
+                                      <Text className='player-action-icon icon icon-video' />
+                                  </View>
+                                )}
+                                <View className='player-action-btn' onClick={handleToggleLike}>
+                                    <Text className={`player-action-icon icon ${liked ? 'icon-heart-filled' : 'icon-heart'}`} />
+                                </View>
+                              </>
+                            )}
+                            <View className='player-action-btn' onClick={handleOpenMiCast}>
+                                <XiaoAiIcon size={16} />
+                            </View>
+                            <View className='player-action-btn' onClick={() => setShowMoreMenu(!showMoreMenu)}>
+                                <Text className='player-action-icon icon icon-more-h' />
+                            </View>
                         </View>
                     </View>
                 </View>
@@ -817,21 +841,28 @@ const handleOpenMore = () => {
 
                 <View className='player-controls'>
                     <View className='player-ctrl-btn' onClick={togglePlayMode}>
-                        <Text className={`player-ctrl-icon-small icon ${getPlayModeIconClass()}`} />
+                        <Text className={`player-ctrl-icon-small player-ctrl-icon-muted icon ${getPlayModeIconClass()}`} />
                     </View>
                     <View className='player-main-ctrls'>
                         <View className='player-ctrl-btn' onClick={playPrevious}>
                             <Text className='player-ctrl-icon icon icon-prev' />
                         </View>
-                        <View className='player-play-pause-btn player-ctrl-btn' onClick={isPlaying ? pause : resume}>
-                            <Text className={`player-ctrl-icon-large icon ${isPlaying ? 'icon-pause' : 'icon-play'}`} />
+                        <View
+                            className='player-play-pause-btn player-ctrl-btn'
+                            style={{ backgroundColor: playButtonColor }}
+                            onClick={isPlaying ? pause : resume}
+                        >
+                            <Text
+                                className={`player-ctrl-icon-large icon ${isPlaying ? 'icon-pause' : 'icon-play'}`}
+                                style={{ color: playButtonIconColor }}
+                            />
                         </View>
                         <View className='player-ctrl-btn' onClick={playNext}>
                             <Text className='player-ctrl-icon icon icon-next' />
                         </View>
                     </View>
                     <View className='player-ctrl-btn' onClick={() => setShowPlaylist(true)}>
-                        <Text className='player-ctrl-icon-small icon icon-list' />
+                        <Text className='player-ctrl-icon-small player-ctrl-icon-muted icon icon-list' />
                     </View>
                 </View>
             </View>

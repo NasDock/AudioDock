@@ -169,32 +169,25 @@
       flex-direction: column;
   }
 
+  // 标题独占一行，meta 行（艺术家 + 音质 + 功能按钮）在其下
   .player-info-row {
-      flex-direction: row;
-      justify-content: space-between;
       display: flex;
+      flex-direction: column;
       margin-bottom: 40rpx;
   }
 
-  .player-track-info {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      margin-right: 40rpx;
-  }
-
   .player-track-title {
-      font-size: 40rpx;
+      font-size: 44rpx;
       font-weight: bold;
       color: #000;
-      margin-bottom: 8rpx;
+      margin-bottom: 12rpx;
   }
 
   .player-track-artist {
       font-size: 28rpx;
       color: #666;
-      flex: 1;
+      // 不撑满（否则功能按钮的 margin-left:auto 失效）；超长时自身收缩省略
+      flex: 0 1 auto;
       min-width: 0;
   }
 
@@ -207,8 +200,8 @@
   }
 
   .player-quality-btn {
-      padding: 6rpx 16rpx;
-      border-radius: 999rpx;
+      padding: 4rpx 12rpx;
+      border-radius: 6rpx;
       border: 1rpx solid #d9d9d9;
       background: #fff;
       flex-shrink: 0;
@@ -219,26 +212,27 @@
   }
 
   .player-quality-text {
-      font-size: 22rpx;
-      color: #333;
-      font-weight: 600;
+      font-size: 20rpx;
+      color: #666;
+      font-weight: 500;
       line-height: 1.2;
   }
 
   .player-action-btns {
       display: flex;
-      justify-content: flex-start;
+      justify-content: flex-end;
       flex-direction: row;
+      margin-left: auto;
   }
 
   .player-action-btn {
-      padding: 10rpx;
-      margin-left: 20rpx;
+      padding: 6rpx;
+      margin-left: 12rpx;
   }
 
   .player-action-icon {
-      font-size: 48rpx;
-      color: #333;
+      font-size: 40rpx;
+      color: #666;
   }
 
   .player-progress-area {
@@ -330,27 +324,24 @@
   .player-ctrl-icon-small {
       font-size: 48rpx;
       color: #666;
+
+      // 循环/播放列表属于次要操作，弱化于上一首/下一首（对齐 mobile artistColor）
+      &.player-ctrl-icon-muted {
+          color: #999;
+      }
   }
 
   .player-play-pause-btn {
       width: 100rpx;
       height: 100rpx;
       border-radius: 50%;
-      background-color: #333;
-      color: #fff;
+      // 背景色由 JS 内联 style 注入封面主题色（回退 #333）
       margin: 0 40rpx;
-      
+
       .player-ctrl-icon-large {
           font-size: 48rpx;
-          color: #fff;
-
-          &.icon-play {
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath fill='%23ffffff' d='M133 440a35.37 35.37 0 01-17.5-4.67c-12-6.8-19.46-20-19.46-34.39V111.06c0-14.39 7.46-27.59 19.46-34.39a35.13 35.13 0 0135.74.45l247.85 148.36a36 36 0 010 61l-247.89 148.4A35.5 35.5 0 01133 440z'/%3E%3C/svg%3E");
-          }
-
-          &.icon-pause {
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath fill='%23ffffff' d='M176 432h-48a16 16 0 01-16-16V96a16 16 0 0116-16h48a16 16 0 0116 16v320a16 16 0 01-16 16zM384 432h-48a16 16 0 01-16-16V96a16 16 0 0116-16h48a16 16 0 0116 16v320a16 16 0 01-16 16z'/%3E%3C/svg%3E");
-          }
+          // 图标色由 JS 内联 style 注入（按封面亮度取黑/白）；
+          // 不覆盖 app.scss 的 background-image（currentColor SVG），否则内联 color 无法生效
       }
   }
 

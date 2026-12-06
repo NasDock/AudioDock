@@ -292,6 +292,20 @@ struct PlayerPage {
     return this.theme.colors.primary;
   }
 
+  /**
+   * 播放/暂停键图标色：背景用 ptProgress()（封面色/插件色），图标按封面亮度自适应，
+   * 避免浅色封面出现同色图标看不清（对齐 mobile playButtonIconColor）。
+   * 插件显式定义 progressColor 时无法可靠解析任意 CSS 色，统一用背景色（深色主题即白字）。
+   */
+  private ptPlayIconColor(): string {
+    if (this.coverColor !== null && this.themeTokens?.progressColor === undefined) {
+      const c = this.coverColor;
+      const luminance = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+      return luminance > 170 ? this.theme.colors.background : this.theme.colors.text;
+    }
+    return this.theme.colors.background;
+  }
+
   /** 缓冲层底色：仅 #RRGGBB 可拼 alpha 后缀（对齐 mobile bufferedColor），否则回退主题色 */
   private ptBuffered(): string {
     const p = this.themeTokens?.progressColor;
@@ -1447,14 +1461,13 @@ struct PlayerPage {
         AppIcon({
           name: this.view.isPlaying ? 'pause' : 'play',
           iconSize: 30,
-          color: '#FFFFFF',
+          color: this.ptPlayIconColor(),
         });
       }
       .width(64)
       .height(64)
       .borderRadius(32)
-      .backgroundColor('#40FFFFFF')
-      .backgroundBlurStyle(BlurStyle.Regular)
+      .backgroundColor(this.ptProgress())
       .onClick(() => {
         // chrome 隐藏时不可点（单封面模式下按钮在最上层）
         if (!this.controlsVisible) return;
@@ -2118,109 +2131,108 @@ struct PlayerPage {
 
   @Builder controls() {
     Column() {
-      // 信息行：曲名 + 艺人 + 喜欢
-      Row({ space: 16 }) {
-        Column({ space: 5 }) {
-          Text(this.current()?.title ?? '')
-            .fontSize(20)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(this.ptTitle())
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis });
-          // 艺术家 + 音频品质胶囊（对齐 mobile player.tsx trackMetaRow：
-          // 艺术家右侧 pill 按钮，显示当前档位 label，点击循环切档，仅一档/有声书禁用）
-          Row({ space: 8 }) {
-            Text(this.current()?.artist ?? '')
-              .fontSize(14)
-              .fontColor(this.ptArtist())
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .flexShrink(1);
-            if (this.current()?.contentType !== 'AUDIOBOOK' && this.qualityLabel.length > 0) {
-              Row() {
-                Text(this.qualityLabel)
-                  .fontSize(11)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(this.theme.colors.text);
-              }
-              .padding({ left: 10, right: 10, top: 4, bottom: 4 })
-              .borderRadius(999)
-              .border({ width: 1, color: this.theme.colors.border })
-              .backgroundColor(this.theme.colors.card)
-              .opacity(this.qualityOptionCount <= 1 ? 0.65 : 1)
-              .onClick((): void => this.handleCycleQuality());
-            }
+      // 标题独占一行（对齐 mobile：标题全宽跑马灯，功能按钮下沉到艺术家同行）
+      Text(this.current()?.title ?? '')
+        .fontSize(22)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(this.ptTitle())
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%');
+
+      // 艺术家 + 音质标签 + 功能按钮同一行（对齐 mobile trackMetaRow：按钮右对齐）
+      Row({ space: 8 }) {
+        Text(this.current()?.artist ?? '')
+          .fontSize(13)
+          .fontColor(this.ptArtist())
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .flexShrink(1);
+        // 音质标签：方角紧凑描边、颜色与艺术家一致（对齐 mobile fontSize 10 / fontWeight 500）
+        if (this.current()?.contentType !== 'AUDIOBOOK' && this.qualityLabel.length > 0) {
+          Row() {
+            Text(this.qualityLabel)
+              .fontSize(10)
+              .fontWeight(FontWeight.Normal)
+              .fontColor(this.ptArtist());
           }
-          .alignItems(VerticalAlign.Center);
+          .padding({ left: 7, right: 7, top: 3, bottom: 3 })
+          .borderRadius(4)
+          .border({ width: 1, color: this.theme.colors.border })
+          .backgroundColor(this.theme.colors.card)
+          .opacity(this.qualityOptionCount <= 1 ? 0.65 : 1)
+          .onClick((): void => this.handleCycleQuality());
+        }
+
+        // 功能按钮：靠右并与艺术家同一水平线；颜色统一 ptArtist()，激活态保留主题色反馈
+        // 顺序对齐 mobile：同步 → MV → 喜欢 → 设备列表 → 更多
+        Row({ space: 2 }) {
+          // 1. 同步播放（对齐 mobile Ionicons people / people-outline）
+          // 非会员点击时 handleSyncPress 内部弹"请开通 Plus"对话框
+          Row() {
+            AppIcon({
+              name: this.syncView.isSynced ? 'person-fill' : 'person',
+              iconSize: 22,
+              color: this.syncView.isSynced ? this.theme.colors.primary : this.ptArtist(),
+            });
+          }
+          .width(24).height(24)
+          .justifyContent(FlexAlign.Center)
+          .onClick((): void => {
+            this.handleSyncPress().catch((e: Error): void => {
+              Logger.w('PlayerPage', `handleSyncPress rejected: ${String(e)}`);
+            });
+          });
+
+          // 2. MV（非有声书且当前曲目有 MV 时展示）
+          if (isMvSupported() && this.current()?.contentType !== 'AUDIOBOOK' && this.hasMv) {
+            Row() {
+              AppIcon({ name: 'video', iconSize: 22, color: this.ptArtist() });
+            }
+            .width(24).height(24)
+            .justifyContent(FlexAlign.Center)
+            .onClick(() => this.handleOpenMv());
+          }
+
+          // 3. 喜欢
+          Row() {
+            AppIcon({
+              name: this.liked ? 'heart-fill' : 'heart',
+              iconSize: 22,
+              color: this.liked ? this.theme.colors.primary : this.ptArtist(),
+            });
+          }
+          .width(24).height(24)
+          .justifyContent(FlexAlign.Center)
+          .onClick(() => this.toggleLike());
+
+          // 4. 设备列表（小爱投放 + 在线设备流转）
+          Row() {
+            XiaoAiIcon({
+              iconSize: 22,
+              color: this.miLoggedIn ? this.theme.colors.primary : this.ptArtist(),
+            });
+          }
+          .width(24).height(24)
+          .justifyContent(FlexAlign.Center)
+          .onClick(() => { this.handleOpenMiCast(); });
+
+          // 5. 更多选项入口
+          Row() {
+            Text('⋮')
+              .fontSize(22)
+              .fontColor(this.ptArtist())
+              .textAlign(TextAlign.Center);
+          }
+          .width(24).height(24)
+          .justifyContent(FlexAlign.Center)
+          .onClick(() => { this.showMore = true; });
         }
         .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start);
-
-        // 按钮顺序对齐 mobile player.tsx 信息行：同步 → MV → 喜欢 → 设备列表 → 更多
-        // 1. 同步播放（对齐 mobile Ionicons people / people-outline）
-        // 非会员点击时 handleSyncPress 内部弹"请开通 Plus"对话框（参考 mobile player.tsx L268-322）
-        Row() {
-          AppIcon({
-            name: this.syncView.isSynced ? 'person-fill' : 'person',
-            iconSize: 24,
-            color: this.syncView.isSynced ? this.theme.colors.primary : this.theme.colors.text,
-          });
-        }
-        .width(28).height(28)
-        .justifyContent(FlexAlign.Center)
-        .onClick((): void => {
-          this.handleSyncPress().catch((e: Error): void => {
-            Logger.w('PlayerPage', `handleSyncPress rejected: ${String(e)}`);
-          });
-        });
-
-        // 2. MV（非有声书且当前曲目有 MV 时展示，对齐 mobile hasMv + videocam-outline）
-        if (isMvSupported() && this.current()?.contentType !== 'AUDIOBOOK' && this.hasMv) {
-          Row() {
-            AppIcon({ name: 'video', iconSize: 24, color: this.theme.colors.text });
-          }
-          .width(28).height(28)
-          .justifyContent(FlexAlign.Center)
-          .onClick(() => this.handleOpenMv());
-        }
-
-        // 3. 喜欢（统一 28×28 居中盒子，与同步/MV/更多对齐同一水平线）
-        Row() {
-          AppIcon({
-            name: this.liked ? 'heart-fill' : 'heart',
-            iconSize: 24,
-            color: this.liked ? this.theme.colors.primary : this.theme.colors.text,
-          });
-        }
-        .width(28).height(28)
-        .justifyContent(FlexAlign.Center)
-        .onClick(() => this.toggleLike());
-
-        // 4. 设备列表（小爱投放 + 在线设备流转）
-        Row() {
-          XiaoAiIcon({
-            iconSize: 24,
-            color: this.miLoggedIn ? this.theme.colors.primary : this.theme.colors.text,
-          });
-        }
-        .width(28).height(28)
-        .justifyContent(FlexAlign.Center)
-        .onClick(() => { this.handleOpenMiCast(); });
-
-        // 5. 更多选项入口（对齐 mobile 信息行末尾 ellipsis）
-        // 与其它按钮同样的 28×28 居中盒子：裸 Text 在行内顶部对齐时纵向位置对不齐图标
-        Row() {
-          Text('⋮')
-            .fontSize(22)
-            .fontColor(this.theme.colors.text)
-            .textAlign(TextAlign.Center);
-        }
-        .width(28).height(28)
-        .justifyContent(FlexAlign.Center)
-        .onClick(() => { this.showMore = true; });
+        .justifyContent(FlexAlign.End);
       }
       .width('100%')
-      .alignItems(VerticalAlign.Top)
+      .alignItems(VerticalAlign.Center)
       .margin({ bottom: 20 });
 
       // 进度行
@@ -2277,7 +2289,8 @@ struct PlayerPage {
       // 控制行：模式 | 上一首 播放 下一首 | 播放列表
       Row() {
         if (!this.view.radioMode) {
-          AppIcon({ name: this.playModeIcon(), iconSize: 24, color: this.ptControl(this.theme.colors.textSecondary) })
+          // 循环/随机属于次要操作：与艺术家同色弱化（对齐 mobile renderPlayModeIcon）
+          AppIcon({ name: this.playModeIcon(), iconSize: 24, color: this.ptArtist() })
             .onClick(() => playerStore.togglePlayMode());
         }
 
@@ -2288,12 +2301,12 @@ struct PlayerPage {
             AppIcon({
               name: this.view.isPlaying ? 'pause' : 'play',
               iconSize: 28,
-              color: this.theme.colors.background,
+              color: this.ptPlayIconColor(),
             });
           }
           .width(50).height(50)
           .borderRadius(25)
-          .backgroundColor(this.theme.colors.text)
+          .backgroundColor(this.ptProgress())
           .onClick(() => playerStore.togglePlay().catch(() => undefined));
           AppIcon({ name: 'skip-forward', iconSize: 32, color: this.ptControl(this.theme.colors.text) })
             .onClick(() => playerStore.playNext().catch(() => undefined));
@@ -2301,7 +2314,7 @@ struct PlayerPage {
         .alignItems(VerticalAlign.Center);
 
         if (!this.view.radioMode) {
-          AppIcon({ name: 'list', iconSize: 24, color: this.ptControl(this.theme.colors.textSecondary) })
+          AppIcon({ name: 'list', iconSize: 24, color: this.ptArtist() })
             .onClick(() => { this.showPlaylist = true; });
         }
       }

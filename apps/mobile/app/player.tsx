@@ -321,6 +321,14 @@ export function PlayerDetailView({
     playerTheme?.progressColor ??
     (coverColor ? rgba(coverColor, 1) : undefined) ??
     colors.primary;
+  // 播放/暂停键背景取封面主题色（与进度条同源）；图标亮度自适应，
+  // 避免浅色封面出现白底白图标。插件显式定义 progressColor 时按插件色处理。
+  const playButtonIconColor =
+    coverColor && !playerTheme?.progressColor
+      ? 0.299 * coverColor.r + 0.587 * coverColor.g + 0.114 * coverColor.b > 170
+        ? colors.background
+        : "#FFFFFF"
+      : colors.background;
   // 缓冲层底色：仅十六进制色可拼 alpha 后缀；封面色路径用 rgba 0.3，否则回退主题色
   const bufferedColor = /^#[0-9a-f]{6}$/i.test(progressColor)
     ? `${progressColor}4D`
@@ -1088,17 +1096,18 @@ export function PlayerDetailView({
   };
 
   const renderPlayModeIcon = (mode: PlayMode) => {
+    // 循环/随机属于次要操作：与艺术家文字同色，弱化于上一首/下一首
     switch (mode) {
       case PlayMode.SEQUENCE:
-        return <MaterialCommunityIcons name="playlist-music-outline" size={24} color={controlColor} />;
+        return <MaterialCommunityIcons name="playlist-music-outline" size={24} color={artistColor} />;
       case PlayMode.SHUFFLE:
-        return <Ionicons name="shuffle-outline" size={24} color={controlColor} />;
+        return <Ionicons name="shuffle-outline" size={24} color={artistColor} />;
       case PlayMode.LOOP_LIST:
-        return <Ionicons name="repeat-outline" size={24} color={controlColor} />;
+        return <Ionicons name="repeat-outline" size={24} color={artistColor} />;
       case PlayMode.LOOP_SINGLE:
-        return <MaterialCommunityIcons name="repeat-once" size={24} color={controlColor} />;
+        return <MaterialCommunityIcons name="repeat-once" size={24} color={artistColor} />;
       default:
-        return <Ionicons name="repeat-outline" size={24} color={controlColor} />;
+        return <Ionicons name="repeat-outline" size={24} color={artistColor} />;
     }
   };
 
@@ -1878,45 +1887,47 @@ export function PlayerDetailView({
   const renderControls = () => (
     <View>
       <View style={styles.infoContainer}>
-        <View style={styles.textContainer}>
-          <MarqueeText
-            text={currentTrack.name}
-            style={[styles.trackTitle, { color: titleColor }]}
-          />
-          <View style={styles.trackMetaRow}>
-            <Text style={[styles.trackArtist, { color: artistColor }]}>
-              {currentTrack.artist}
-            </Text>
-            {currentTrack.type !== TrackType.AUDIOBOOK && (
-              <TouchableOpacity
-                onPress={() => {
-                  cycleAudioQuality();
-                  resetHideTimer();
-                }}
-                style={[
-                  styles.qualityButton,
-                  { borderColor: colors.border, backgroundColor: colors.card },
-                  availableAudioQualities.length <= 1 && styles.qualityButtonDisabled,
-                ]}
-                disabled={availableAudioQualities.length <= 1}
-              >
-                <Text style={[styles.qualityButtonText, { color: colors.text }]}>
-                  {availableAudioQualities.find((item) => item.quality === currentAudioQuality)?.label || "无损"}
-                </Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        </View>
-        <TouchableOpacity
-          onPress={handleSyncPress}
-          style={[styles.syncButton, isSynced && styles.syncButtonActive]}
-        >
-          <Ionicons
-            name={isSynced ? "people" : "people-outline"}
-            size={24}
-            color={isSynced ? colors.primary : colors.text}
-          />
-        </TouchableOpacity>
+        {/* 标题独占一行；音质标签与功能按钮统一放在艺术家同一行（对齐参考图） */}
+        <MarqueeText
+          text={currentTrack.name}
+          style={[styles.trackTitle, { color: titleColor }]}
+        />
+        <View style={styles.trackMetaRow}>
+          <Text
+            style={[styles.trackArtist, { color: artistColor }]}
+            numberOfLines={1}
+          >
+            {currentTrack.artist}
+          </Text>
+          {currentTrack.type !== TrackType.AUDIOBOOK && (
+            <TouchableOpacity
+              onPress={() => {
+                cycleAudioQuality();
+                resetHideTimer();
+              }}
+              style={[
+                styles.qualityButton,
+                { borderColor: colors.border, backgroundColor: colors.card },
+                availableAudioQualities.length <= 1 && styles.qualityButtonDisabled,
+              ]}
+              disabled={availableAudioQualities.length <= 1}
+            >
+              <Text style={[styles.qualityButtonText, { color: artistColor }]}>
+                {availableAudioQualities.find((item) => item.quality === currentAudioQuality)?.label || "无损"}
+              </Text>
+            </TouchableOpacity>
+          )}
+          <View style={styles.trackActions}>
+            <TouchableOpacity
+              onPress={handleSyncPress}
+              style={[styles.syncButton, isSynced && styles.syncButtonActive]}
+            >
+              <Ionicons
+                name={isSynced ? "people" : "people-outline"}
+                size={22}
+                color={isSynced ? colors.primary : artistColor}
+              />
+            </TouchableOpacity>
 
         <SyncModal
           visible={syncModalVisible}
@@ -2098,8 +2109,8 @@ export function PlayerDetailView({
               >
                 <Ionicons
                   name="videocam-outline"
-                  size={24}
-                  color={colors.text}
+                  size={22}
+                  color={artistColor}
                 />
               </TouchableOpacity>
             )}
@@ -2112,8 +2123,8 @@ export function PlayerDetailView({
             >
               <Ionicons
                 name={liked ? "heart" : "heart-outline"}
-                size={24}
-                color={liked ? colors.primary : colors.text}
+                size={22}
+                color={liked ? colors.primary : artistColor}
               />
             </TouchableOpacity>
           </>
@@ -2124,7 +2135,7 @@ export function PlayerDetailView({
           }}
           style={styles.likeButton}
         >
-          <XiaoAiIcon size={24} color={miLoggedIn ? colors.primary : colors.text} />
+          <XiaoAiIcon size={22} color={miLoggedIn ? colors.primary : artistColor} />
         </TouchableOpacity>
         {/* 更多选项入口：设备列表按钮右侧（对齐 mini 播放页信息行末尾的更多按钮） */}
         <TouchableOpacity
@@ -2134,8 +2145,10 @@ export function PlayerDetailView({
           }}
           style={styles.likeButton}
         >
-          <Ionicons name="ellipsis-vertical" size={24} color={colors.text} />
+          <Ionicons name="ellipsis-vertical" size={22} color={artistColor} />
         </TouchableOpacity>
+          </View>
+        </View>
       </View>
 
       <View style={styles.timeContainer}>
@@ -2218,12 +2231,12 @@ export function PlayerDetailView({
               togglePlayback();
               resetHideTimer();
             }}
-            style={[styles.playButton, { backgroundColor: colors.text }]}
+            style={[styles.playButton, { backgroundColor: progressColor }]}
           >
             <Ionicons
               name={isPlaying ? "pause" : "play"}
               size={30}
-              color={colors.background}
+              color={playButtonIconColor}
               style={{ marginLeft: isPlaying ? 0 : 4 }}
             />
           </TouchableOpacity>
@@ -2245,7 +2258,7 @@ export function PlayerDetailView({
               resetHideTimer();
             }}
           >
-            <Ionicons name="list" size={24} color={controlColor} />
+            <Ionicons name="list" size={24} color={artistColor} />
           </TouchableOpacity>
         )}
       </View>
@@ -2390,12 +2403,17 @@ export function PlayerDetailView({
                 pointerEvents="none"
                 style={[styles.centerPlayButtonOverlay, { opacity: controlsOpacity }]}
               >
-                <View style={styles.centerPlayButton}>
+                <View
+                  style={[
+                    styles.centerPlayButton,
+                    { backgroundColor: progressColor },
+                  ]}
+                >
                   <Ionicons
                     name={isPlaying ? "pause" : "play"}
                     size={30}
-                    color="#fff"
-                    // play 三角图标视觉重心偏左，右补 4px 对齐几何中心（同竖屏播放键 L1886 的补偿）
+                    color={playButtonIconColor}
+                    // play 三角图标视觉重心偏左，右补 4px 对齐几何中心（同竖屏播放键的补偿）
                     style={{ marginLeft: isPlaying ? 0 : 4 }}
                   />
                 </View>
@@ -2634,33 +2652,42 @@ const styles = StyleSheet.create({
     marginTop: 0,
   },
   trackTitle: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: "bold",
     textAlign: "left",
-    marginBottom: 5,
-    height: 28, // Fix height for marquee layout stability
+    marginBottom: 8,
+    height: 30, // Fix height for marquee layout stability
   },
   trackArtist: {
-    fontSize: 14,
+    fontSize: 13,
     textAlign: "left",
+    flexShrink: 1,
   },
   trackMetaRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
+  },
+  // 功能按钮与艺术家同行、右对齐；Modal 节点不参与布局
+  trackActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    marginLeft: "auto",
+    gap: 12,
   },
   qualityButton: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 4,
     borderWidth: 1,
   },
   qualityButtonDisabled: {
     opacity: 0.65,
   },
   qualityButtonText: {
-    fontSize: 11,
-    fontWeight: "600",
+    fontSize: 10,
+    fontWeight: "500",
   },
   timeContainer: {
     flexDirection: "row",
@@ -2703,10 +2730,7 @@ const styles = StyleSheet.create({
     gap: 30,
   },
   infoContainer: {
-    flexDirection: "row",
-    alignItems: "flex-start",
     marginBottom: 20,
-    gap: 16,
   },
   syncContainer: {
     flexDirection: "row",
@@ -2722,11 +2746,6 @@ const styles = StyleSheet.create({
   syncText: {
     fontSize: 12,
     fontWeight: "500",
-  },
-  textContainer: {
-    flex: 1,
-    alignItems: "flex-start",
-    marginRight: 10,
   },
   rateButton: {
     padding: 8,
@@ -2816,7 +2835,6 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: "rgba(255,255,255,0.25)",
     justifyContent: "center",
     alignItems: "center",
   },
