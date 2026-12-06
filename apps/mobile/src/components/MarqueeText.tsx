@@ -1,14 +1,14 @@
-import React, { useEffect, useState } from 'react';
-import { LayoutChangeEvent, StyleProp, StyleSheet, Text, TextStyle, View } from 'react-native';
-import Animated, {
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Animated,
   Easing,
-  cancelAnimation,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
+  LayoutChangeEvent,
+  StyleProp,
+  StyleSheet,
+  Text,
+  TextStyle,
+  View,
+} from 'react-native';
 
 interface MarqueeTextProps {
   text: string;
@@ -25,7 +25,8 @@ const MarqueeText: React.FC<MarqueeTextProps> = ({
 }) => {
   const [containerWidth, setContainerWidth] = useState(0);
   const [textWidth, setTextWidth] = useState(0);
-  const translateX = useSharedValue(0);
+  const translateX = useRef(new Animated.Value(0)).current;
+  const scrollLoop = useRef<Animated.CompositeAnimation | null>(null);
 
   const onContainerLayout = (event: LayoutChangeEvent) => {
     setContainerWidth(event.nativeEvent.layout.width);
@@ -36,32 +37,36 @@ const MarqueeText: React.FC<MarqueeTextProps> = ({
   };
 
   useEffect(() => {
-    cancelAnimation(translateX);
-    translateX.value = 0;
+    scrollLoop.current?.stop();
+    scrollLoop.current = null;
+    translateX.setValue(0);
 
     if (textWidth > containerWidth && containerWidth > 0) {
       const distance = textWidth + 40; // text width + gap
       const duration = (distance / speed) * 1000;
 
-      translateX.value = withDelay(
-        delay,
-        withRepeat(
-          withTiming(-distance, {
+      scrollLoop.current = Animated.sequence([
+        Animated.delay(delay),
+        Animated.loop(
+          Animated.timing(translateX, {
+            toValue: -distance,
             duration,
             easing: Easing.linear,
+            useNativeDriver: false,
           }),
-          -1, // Infinite
-          false // Do not reverse
-        )
-      );
+        ),
+      ]);
+      scrollLoop.current.start();
     }
-  }, [textWidth, containerWidth, text, speed, delay]);
-
-  const animatedStyle = useAnimatedStyle(() => {
-    return {
-      transform: [{ translateX: translateX.value }],
+    return () => {
+      scrollLoop.current?.stop();
+      scrollLoop.current = null;
     };
-  });
+  }, [textWidth, containerWidth, text, speed, delay, translateX]);
+
+  const animatedStyle = {
+    transform: [{ translateX }],
+  };
 
   const shouldScroll = textWidth > containerWidth;
 

@@ -15,13 +15,6 @@ def ccache_enabled?(podfile_properties)
   podfile_properties['apple.ccacheEnabled'] == 'true'
 end
 
-# JSC 引擎（绕开 Hermes HadesGC 在 iOS 上堆损坏闪退）
-# 社区包 @react-native-community/javascriptcore 要求两个环境变量同时设置
-if podfile_properties['expo.jsEngine'] == 'jsc'
-  ENV['USE_HERMES'] = '0'
-  ENV['USE_THIRD_PARTY_JSC'] = '1'
-end
-
 ENV['RCT_NEW_ARCH_ENABLED'] ||= '0' if podfile_properties['newArchEnabled'] == 'false'
 ENV['EX_DEV_CLIENT_NETWORK_INSPECTOR'] ||= podfile_properties['EX_DEV_CLIENT_NETWORK_INSPECTOR']
 ENV['RCT_USE_RN_DEP'] ||= '1' if podfile_properties['ios.buildReactNativeFromSource'] != 'true' && podfile_properties['newArchEnabled'] != 'false'
@@ -62,9 +55,7 @@ target 'AudioDock' do
 
   use_react_native!(
     :path => react_native_path,
-    # JSC 模式下仍需 hermes-engine pod 提供头文件（expo-modules-core 硬编码 import <hermes/hermes.h>），
-    # 但运行时由 AppDelegate 覆盖为 JSC。
-    :hermes_enabled => true,
+    :hermes_enabled => podfile_properties['expo.jsEngine'] == nil || podfile_properties['expo.jsEngine'] == 'hermes',
     # An absolute path to your application root.
     :app_path => "#{Pod::Config.instance.installation_root}/..",
     :privacy_file_aggregation_enabled => podfile_properties['apple.privacyManifestAggregationEnabled'] != 'false',
@@ -82,27 +73,6 @@ target 'AudioDock' do
     installer.pods_project.targets.each do |target|
       target.build_configurations.each do |config|
         config.build_settings['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = 'arm64'
-      end
-    end
-
-    # React-jsc podspec 不声明 RN 内部 pod 依赖（会与 RN 0.81 的 depend_on_js_engine 形成依赖环），
-    # 但源码仍需要这些头文件；从 prebuilt 产物里补搜索路径。
-    if podfile_properties['expo.jsEngine'] == 'jsc'
-      installer.pods_project.targets.each do |target|
-        extra_dirs = ['React-hermes', 'hermes-engine']
-        if target.name == 'React-jsc'
-          # podspec 不能声明 RN 内部 pod 依赖（会与 RN 0.81 的 depend_on_js_engine 形成依赖环），
-          # 但源码需要这些头文件 → 从 prebuilt 产物的 Public headers 补搜索路径。
-          extra_dirs += Dir.glob(File.join(installer.sandbox.root, 'Headers', 'Public', '*')).map { |d| File.basename(d) }
-        end
-        target.build_configurations.each do |config|
-          paths = config.build_settings['HEADER_SEARCH_PATHS'] || '$(inherited)'
-          extra_dirs.each do |dir|
-            next if paths.include?("Headers/Public/#{dir}\"")
-            paths = "#{paths} \"${PODS_ROOT}/Headers/Public/#{dir}\""
-          end
-          config.build_settings['HEADER_SEARCH_PATHS'] = paths
-        end
       end
     end
 
