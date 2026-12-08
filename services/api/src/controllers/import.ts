@@ -1,8 +1,7 @@
-import { Body, Controller, Get, Logger, Param, Post } from '@nestjs/common';
-import * as path from 'path';
+import { BadRequestException, Body, Controller, Get, Logger, Param, Post } from '@nestjs/common';
 import { LogMethod } from '../common/log-method.decorator';
-import { DEFAULT_CACHE_DIR } from '../common/media-paths';
-import { resolvePathListFromBody } from '../common/path-list';
+import { assertAuthorizedPathList, getMediaRoots } from '../common/media-roots';
+import { UnsafePathError } from '../common/path-guard';
 import { ImportService } from '../services/import';
 
 @Controller('import')
@@ -17,31 +16,32 @@ export class ImportController {
   async createTask(@Body() body: any) {
     let { musicPath, audiobookPath, mvPath, cachePath, mode } = body;
 
-    const defaultMusic = process.env.MUSIC_BASE_DIR || './music/music';
-    const defaultAudiobook = process.env.AUDIO_BOOK_DIR || './music/audio';
-    const defaultMv = process.env.MV_BASE_DIR || './music/mv';
+    // 所有接受用户路径的接口都必须校验路径：只允许落在应用已获授权的目录内
+    // （fnOS 部署时对应安装向导填写的存储池目录），拒绝 /、/etc、越界与穿越。
+    const roots = getMediaRoots();
+    try {
+      const musicPaths = assertAuthorizedPathList(musicPath, roots.music, '音乐目录');
+      const audiobookPaths = assertAuthorizedPathList(audiobookPath, roots.audiobook, '有声书目录');
+      const mvPaths = assertAuthorizedPathList(mvPath, roots.mv, 'MV 目录');
+      const cachePaths = assertAuthorizedPathList(cachePath, roots.cache, '缓存目录');
 
-    const musicPaths = musicPath === undefined
-      ? resolvePathListFromBody(undefined, defaultMusic)
-      : resolvePathListFromBody(musicPath, defaultMusic);
-    const audiobookPaths = audiobookPath === undefined
-      ? resolvePathListFromBody(undefined, defaultAudiobook)
-      : resolvePathListFromBody(audiobookPath, defaultAudiobook);
-    const mvPaths = mvPath === undefined
-      ? resolvePathListFromBody(undefined, defaultMv)
-      : resolvePathListFromBody(mvPath, defaultMv);
-    const resolvedCachePath = cachePath ? path.resolve(cachePath) : path.resolve(process.env.CACHE_DIR || DEFAULT_CACHE_DIR);
+      console.log('Received import task with musicPaths:', musicPaths);
 
-    console.log('Received import task with musicPaths:', musicPaths);
-
-    const id = await this.importService.createTask(
-      musicPaths,
-      audiobookPaths,
-      mvPaths,
-      resolvedCachePath,
-      mode || 'incremental'
-    );
-    return { code: 200, message: 'success', data: { id } };
+      const id = await this.importService.createTask(
+        musicPaths,
+        audiobookPaths,
+        mvPaths,
+        cachePaths[0],
+        mode || 'incremental'
+      );
+      return { code: 200, message: 'success', data: { id } };
+    } catch (error) {
+      if (error instanceof UnsafePathError) {
+        this.logger.warn(`Reject import task with invalid path: ${error.message}`);
+        throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
   }
 
   @Get('tasks')

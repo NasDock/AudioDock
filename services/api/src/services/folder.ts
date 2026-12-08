@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { Folder, PrismaClient, TrackType } from '@soundx/db';
 import * as fs from 'fs';
+import { allMediaRoots, getMediaRoots } from '../common/media-roots';
+import { assertWithinRoots, UnsafePathError } from '../common/path-guard';
 import { TrackService } from './track';
 
 @Injectable()
@@ -114,7 +116,22 @@ export class FolderService {
     // Wait, the user said "删除原文件", for folder this might mean the directory itself.
     // However, if there are non-audio files, we might want to be careful.
     // Let's at least try to delete the directory if it's empty.
-    if (fs.existsSync(folder.path)) {
+    //
+    // 安全：删除物理目录前确认它位于应用已获授权的目录内，
+    // 避免库里的路径被篡改后删掉授权范围之外的目录。
+    let insideAuthorizedRoots = true;
+    try {
+      assertWithinRoots(folder.path, allMediaRoots(getMediaRoots()));
+    } catch (error) {
+      if (error instanceof UnsafePathError) {
+        insideAuthorizedRoots = false;
+      } else {
+        throw error;
+      }
+    }
+    if (!insideAuthorizedRoots) {
+      console.warn(`Skip deleting physical folder outside authorized roots: ${folder.path}`);
+    } else if (fs.existsSync(folder.path)) {
       try {
         const files = fs.readdirSync(folder.path);
         if (files.length === 0) {

@@ -135,11 +135,9 @@ export class TrackService {
       }
     }
 
-    const parentCandidate = tryCandidate(path.join(path.dirname(normalizedBaseDir), normalizedRelativePath));
-    if (parentCandidate) {
-      return parentCandidate;
-    }
-
+    // 注意：这里刻意不再尝试「授权目录的上一级」。
+    // 旧实现在直连路径不存在时会回退到 dirname(baseDir)，可能命中授权目录之外的文件
+    // （fnOS 审核要求文件接口只能访问应用已获授权的目录），因此只允许在 baseDir 内查找。
     return null;
   }
 

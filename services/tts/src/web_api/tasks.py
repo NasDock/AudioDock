@@ -341,10 +341,9 @@ async def create_task(
     actual_path = os.path.join(UPLOAD_DIR, filename)
 
     if not os.path.exists(actual_path):
-        # 兜底：如果传入的是全路径且存在也可行，但由于环境不同可能失效
-        if not os.path.exists(temp_path):
-            raise HTTPException(status_code=404, detail=f"Uploaded file not found: {filename}")
-        actual_path = temp_path
+        # 不再兜底接受客户端传入的任意绝对路径：
+        # 那会让接口变成「任意文件读取」入口（fnOS 审核要求文件接口只能访问授权目录）。
+        raise HTTPException(status_code=404, detail=f"Uploaded file not found: {filename}")
 
     try:
         # 1. 再次切分章节

@@ -26,6 +26,8 @@ import {
   ITableData,
 } from 'src/common/const';
 import { Public } from 'src/common/public.decorator';
+import { allMediaRoots, getAppRuntimeRoots, getMediaRoots } from 'src/common/media-roots';
+import { assertWithinRoots, UnsafePathError } from 'src/common/path-guard';
 import { TrackPlaybackQuality, TrackService } from '../services/track';
 
 @Controller()
@@ -433,6 +435,21 @@ export class TrackController {
       if (!filePath || !fs.existsSync(filePath)) {
         console.warn(`[Stream] File not found: ${track.path} (Resolved: ${filePath})`);
         return res.status(HttpStatus.NOT_FOUND).send('File not found');
+      }
+
+      // 播放前确认文件落在应用已获授权的目录内（媒体目录 + 应用自有缓存目录），
+      // 防止库里的路径被篡改后读取到授权范围之外的文件。
+      try {
+        assertWithinRoots(
+          filePath,
+          [...allMediaRoots(getMediaRoots()), ...getAppRuntimeRoots()],
+        );
+      } catch (error) {
+        if (error instanceof UnsafePathError) {
+          console.warn(`[Stream] Reject path outside authorized roots: ${filePath}`);
+          return res.status(HttpStatus.FORBIDDEN).send('Path not allowed');
+        }
+        throw error;
       }
 
       const ext = path.extname(filePath).toLowerCase();

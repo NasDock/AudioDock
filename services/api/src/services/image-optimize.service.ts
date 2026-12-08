@@ -12,6 +12,7 @@ import { Injectable } from '@nestjs/common';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const sharp = require('sharp') as any;
 import { DEFAULT_CACHE_DIR } from '../common/media-paths';
+import { decodePathFully, resolveWithinRoot } from '../common/path-guard';
 
 export type OutputFormat = 'webp' | 'jpeg' | 'png';
 
@@ -128,31 +129,30 @@ export class ImageOptimizeService {
    */
   private normalizeSrc(raw: string): string {
     const noQuery = raw.split('?')[0].split('#')[0];
-    let decoded: string;
-    try {
-      decoded = decodeURIComponent(noQuery);
-    } catch {
-      throw new ImageOptimizeError('INVALID_SRC', 'src is not a valid URI');
+    // 多次 percent-decode：单次解码会被 %252e%252e%252f 这类双重编码绕过
+    const decoded = decodePathFully(noQuery);
+    if (decoded.includes('\0')) {
+      throw new ImageOptimizeError('INVALID_SRC', 'src contains invalid characters');
     }
     if (!decoded.startsWith('/')) {
       // 非绝对路径强制前缀
-      decoded = `/${decoded.replace(/^\/+/, '')}`;
+      return `/${decoded.replace(/^\/+/, '')}`;
     }
     return decoded;
   }
 
   private assertAllowlisted(src: string): string {
-    const ok = this.allowlistPrefixes.some((p) => src.startsWith(p));
+    // 先归一化再校验白名单：/covers/../etc 归一化后是 /etc，不会命中白名单
+    const normalized = path.posix.normalize(src);
+    if (normalized.split('/').includes('..')) {
+      throw new ImageOptimizeError('OUT_OF_ALLOWLIST', 'path traversal detected');
+    }
+    const ok = this.allowlistPrefixes.some((p) => normalized.startsWith(p));
     if (!ok) {
       throw new ImageOptimizeError(
         'OUT_OF_ALLOWLIST',
         `src must start with one of: ${this.allowlistPrefixes.join(', ')}`,
       );
-    }
-    // 解析相对部分，校验不越界
-    const normalized = path.posix.normalize(src);
-    if (normalized.includes('..')) {
-      throw new ImageOptimizeError('OUT_OF_ALLOWLIST', 'path traversal detected');
     }
     return normalized;
   }
@@ -167,8 +167,14 @@ export class ImageOptimizeService {
   private resolveLocalSource(src: string): string | null {
     if (src.startsWith('/covers/')) {
       const cacheDir = path.resolve(process.env.CACHE_DIR || DEFAULT_CACHE_DIR);
-      const abs = path.join(cacheDir, src.replace(/^\/covers\//, ''));
-      return abs;
+      const relative = src.replace(/^\/covers\//, '');
+      if (!relative) return null;
+      try {
+        // 归一化 + 授权目录校验（含符号链接检查），杜绝 ../ 穿越与软链逃逸
+        return resolveWithinRoot(cacheDir, relative);
+      } catch {
+        return null;
+      }
     }
     return null; // 暂不直接代理 /music/ 下的图片（可用 nginx 直接静态服务），后续按需扩展
   }
