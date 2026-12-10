@@ -12,6 +12,15 @@ import {
   getTrackAudioQualityProfile,
   resolveTrackAudioQuality,
 } from '../services/trackQuality';
+import {
+  endPlayEvent,
+  flushPlayEvents,
+  initMiniPlayEventRecorder,
+  pausePlayEvent,
+  resumePlayEvent,
+  startPlayEvent,
+  tickPlayEvent,
+} from '../services/playEvent';
 
 export enum PlayMode {
   SEQUENCE = 'SEQUENCE',
@@ -153,6 +162,21 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   
   // Use BackgroundAudioManager
   const bgAudioManager = useRef<Taro.BackgroundAudioManager | null>(null);
+  /** 播放事件累计需要「当前是否在播」，回调里读 ref 而不是闭包里的初始 state */
+  const isPlayingRef = useRef(false);
+
+  // 播放事件上报：恢复上次未发完的队列与草稿
+  useEffect(() => {
+    initMiniPlayEventRecorder();
+  }, []);
+
+  // 退后台 / 回前台：只冲队列，**不结束播放段**（后台继续听）
+  Taro.useDidHide(() => {
+    void flushPlayEvents();
+  });
+  Taro.useDidShow(() => {
+    void flushPlayEvents();
+  });
 
   useEffect(() => {
     bgAudioManager.current = Taro.getBackgroundAudioManager();
@@ -161,17 +185,25 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     manager.onPlay(() => {
       setIsPlaying(true);
       setIsLoading(false);
+      isPlayingRef.current = true;
+      resumePlayEvent(currentTrackRef.current, manager.currentTime ?? 0);
     });
 
     manager.onPause(() => {
       setIsPlaying(false);
+      isPlayingRef.current = false;
+      pausePlayEvent(manager.currentTime ?? 0);
     });
 
     manager.onStop(() => {
       setIsPlaying(false);
+      isPlayingRef.current = false;
+      endPlayEvent('exit', manager.currentTime ?? 0);
     });
 
     manager.onEnded(() => {
+      // 播完先结算当前播放段（单曲循环 / 顺序播放都从这里走，保证「一遍一段」）
+      endPlayEvent('complete', manager.duration ?? 0);
       if (isPlayRequestPendingRef.current) return;
       playNext();
     });
@@ -180,6 +212,8 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       console.error('Background Audio Error');
       setIsPlaying(false);
       setIsLoading(false);
+      isPlayingRef.current = false;
+      endPlayEvent('exit', manager.currentTime ?? 0);
     });
     
     manager.onTimeUpdate(() => {
@@ -187,6 +221,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
         setCurrentTime(manager.currentTime);
         // 缓存进度（秒），进度条三段式中间层
         if (manager.buffered !== undefined) setBuffered(manager.buffered);
+        tickPlayEvent(manager.currentTime ?? 0, isPlayingRef.current);
     });
 
     // Remote control events
@@ -456,6 +491,8 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
           ? initialPosition
           : (track.type === 'AUDIOBOOK' ? skipIntroDurationRef.current : 0);
         applyStartPosition(startPosition, requestId);
+        // 播放事件：起播 / 切歌（同一首则续上当前段）
+        startPlayEvent(track, startPosition);
       }
 
       // Fire-and-forget the profile fetch so the quality switcher reflects

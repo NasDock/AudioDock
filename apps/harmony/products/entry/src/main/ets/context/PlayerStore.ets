@@ -12,6 +12,8 @@ import { getImageUrl } from '../utils/image';
 import { fetchDominantColor, invalidateDominantColor } from '../utils/dominantColor';
 import type { Rgb } from '../utils/dominantColor';
 import { hydrateCachedCoverUri, prefetchCoverToDisk } from '../utils/coverCache';
+import { playEventRecorder } from '../services/PlayEventRecorder';
+import type { PlayEventTrackSnapshot } from '../services/PlayEventRecorder';
 
 export interface Track {
   id: string;
@@ -90,6 +92,25 @@ function buildTrackFromDto(dto: TrackDto): Track {
     lyrics: dto.lyrics,
     contentType: dto.type,
   };
+}
+
+/**
+ * 播放事件用的曲目快照。
+ *
+ * hm 的 Track 没有 albumId / artistId（服务端会存 null），
+ * duration 单位是秒，与 PlayEvent 口径一致。
+ */
+function toPlayEventSnapshot(t: Track): PlayEventTrackSnapshot {
+  const snapshot: PlayEventTrackSnapshot = {
+    id: t.id,
+    name: t.title,
+    artist: t.artist,
+    album: t.album,
+    type: t.contentType !== undefined ? t.contentType : 'MUSIC',
+    duration: t.duration,
+    cover: t.coverUrl,
+  };
+  return snapshot;
 }
 
 export interface PlayerStateView {
@@ -402,13 +423,31 @@ export class PlayerStore {
       await audioBackend.pause();
       this.isPlaying = false;
       this.state = 'paused';
+      playEventRecorder.pause(this.currentMs / 1000);
     } else {
       await audioBackend.play();
       this.isPlaying = true;
       this.state = 'playing';
+      this.ensurePlayEventSegment();
     }
     this.notify();
     this.broadcastSync(this.isPlaying ? 'play' : 'pause');
+  }
+
+  /**
+   * 恢复播放时保证有活跃播放段。
+   *
+   * 冷启动恢复的曲目（从 kvStore 读回）可能没有段（上次进程被杀且草稿已结算），
+   * 这时必须补一个 start，否则这一首在切歌前不会产生任何事件。
+   */
+  private ensurePlayEventSegment(): void {
+    const cur = this.queue[this.currentIndex];
+    if (!cur) return;
+    if (playEventRecorder.hasActiveSegment()) {
+      playEventRecorder.resume(this.currentMs / 1000);
+    } else {
+      playEventRecorder.start(toPlayEventSnapshot(cur), this.currentMs / 1000);
+    }
   }
 
   async seek(ms: number): Promise<void> {
@@ -427,6 +466,7 @@ export class PlayerStore {
       await audioBackend.pause();
       this.isPlaying = false;
       this.state = 'paused';
+      playEventRecorder.pause(this.currentMs / 1000);
       this.notify();
       this.broadcastSync('pause');
     }
@@ -441,6 +481,7 @@ export class PlayerStore {
       await audioBackend.play();
       this.isPlaying = true;
       this.state = 'playing';
+      this.ensurePlayEventSegment();
       this.notify();
       this.broadcastSync('play');
     }
@@ -472,6 +513,7 @@ export class PlayerStore {
     this.state = 'idle'; this.isPlaying = false;
     this.lyrics = []; this.activeLyricIndex = -1; this.currentLyric = '';
     this.loadedTrackId = '';
+    playEventRecorder.end('exit');
     audioBackend.stop().catch(() => undefined);
     this.persistState();
     this.notify();
@@ -507,6 +549,8 @@ export class PlayerStore {
       }
       // 新曲目加载完成，解除片尾跳过防抖（对齐 mobile isSkippingOutroRef 在曲目切换后复位）
       this.isSkippingOutro = false;
+      // 播放事件：起播 / 切歌（同一首则续上当前段）
+      playEventRecorder.start(toPlayEventSnapshot(t), this.currentMs / 1000);
       this.setLyricsText(t.lyrics ?? '');
       Logger.i('PlayerStore', `playing ${t.id} ${t.title}`);
       this.notify();
@@ -627,6 +671,8 @@ export class PlayerStore {
   onTimeUpdate(ms: number, durationMs: number): void {
     this.currentMs = ms;
     if (durationMs > 0) this.durationMs = durationMs;
+    // 播放事件累计（播放中才计时长，暂停只更新位置）
+    playEventRecorder.tick(ms / 1000, this.isPlaying && this.state !== 'paused');
     if (this.lyrics.length > 0) {
       const idx = findActiveLine(this.lyrics, ms);
       if (idx !== this.activeLyricIndex) {
@@ -764,8 +810,13 @@ export class PlayerStore {
   }
 
   onEndOfStream(): void {
+    // 播完先结算当前播放段（单曲循环 / 顺序播放都从这里走，保证「一遍一段」）
+    playEventRecorder.end('complete', this.durationMs / 1000);
     if (this.playMode === 'LOOP_SINGLE') {
       audioBackend.seek(0).then(() => audioBackend.play()).catch(() => undefined);
+      // 单曲循环 = 新的一遍，另起一段
+      const cur = this.queue[this.currentIndex];
+      if (cur) playEventRecorder.start(toPlayEventSnapshot(cur), 0);
       return;
     }
     this.playNext().catch(() => undefined);

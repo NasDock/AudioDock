@@ -21,6 +21,7 @@ import { installWechatRespHandler, registerWechatApp, handleWechatWant } from '.
 import { widgetBridge } from '../services/WidgetBridge';
 import { widgetCommandHandler } from '../services/WidgetCommandHandler';
 import { playerStore } from '../context/PlayerStore';
+import { playEventRecorder } from '../services/PlayEventRecorder';
 import { rpc } from '@kit.IPCKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 
@@ -168,10 +169,22 @@ export default class EntryAbility extends UIAbility {
   onForeground(): void {
     const mode: ThemeMode = AppStorage.get<ThemeMode>('themeMode') ?? 'light';
     applySystemBar(mode);
+    // 回前台补发一次队列（弱网 / 后台期间攒下的事件）
+    playEventRecorder.flush().catch((): void => undefined);
+  }
+
+  /**
+   * 退后台：只冲队列，**不结束播放段**（锁屏 / 后台继续听时不能把段切碎）。
+   */
+  onBackground(): void {
+    playEventRecorder.flush().catch((): void => undefined);
   }
 
   onDestroy(): void {
     Logger.i(TAG, 'onDestroy');
+    // 退出前结算当前播放段并冲一次队列
+    playEventRecorder.end('exit');
+    playEventRecorder.flush().catch((): void => undefined);
     themeAutoStore.stop();
     // 桌面歌词（系统歌词组件）随 AVSession 销毁自动退出，无需单独处理
     releaseAVSessionService();
@@ -233,6 +246,9 @@ export default class EntryAbility extends UIAbility {
 
     // 服务器地址确定后才能判定内网/外网，封面与头像的分级加载依赖它
     await refreshNetworkMode();
+
+    // 播放事件上报：恢复上次未发完的队列与草稿（必须等 kvStore / 登录态就绪）
+    playEventRecorder.init().catch((e: Error) => Logger.w(TAG, `playEventRecorder.init: ${e.message}`));
 
     const langSetting = await kvStore.get('app_language');
     if (langSetting === 'zh-CN' || langSetting === 'en') applySetting(langSetting);
