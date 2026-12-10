@@ -2,6 +2,7 @@ export * from "./adapter/manager";
 export * from "./accessToken";
 export * from "./admin";
 export * from "./album";
+export * from "./annualReport";
 export * from "./artist";
 export * from "./asr";
 export * from "./auth";

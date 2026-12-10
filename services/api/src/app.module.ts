@@ -21,6 +21,7 @@ import { LlmController } from './controllers/llm.controller';
 import { MvController } from './controllers/mv';
 import { PlaylistController } from './controllers/playlist';
 import { PlayEventController } from './controllers/play-event';
+import { AnnualReportController } from './controllers/annual-report';
 import { SearchRecordController } from './controllers/search-record';
 import { ScanLoginController } from './controllers/scan-login.controller';
 import { TrackController } from './controllers/track';
@@ -50,6 +51,7 @@ import { LlmService } from './services/llm.service';
 import { MvService } from './services/mv';
 import { PlaylistService } from './services/playlist';
 import { PlayEventService } from './services/play-event';
+import { AnnualReportService } from './services/annual-report';
 import { SearchRecordService } from './services/search-record';
 import { ScanLoginService } from './services/scan-login.service';
 import { TrackService } from './services/track';
@@ -110,6 +112,7 @@ import { ImageOptimizeService } from './services/image-optimize.service';
     ImportController,
     PlaylistController,
     PlayEventController,
+    AnnualReportController,
     FolderController,
     SearchRecordController,
     ScanLoginController,
@@ -152,6 +155,7 @@ import { ImageOptimizeService } from './services/image-optimize.service';
     AudiobookCollectionService,
     PlaylistService,
     PlayEventService,
+    AnnualReportService,
     FolderService,
     SearchRecordService,
     ScanLoginService,
