@@ -13,7 +13,7 @@ import { Logger } from 'audiodock_common';
 const TAG = 'PlayerSkinStore';
 const STORAGE_KEY = 'audiodock-player-skin';
 
-export type CoverStyle = 'square' | 'vinyl';
+export type CoverStyle = 'square' | 'vinyl' | 'cd' | 'cassette' | 'polaroid' | 'ambient';
 
 interface PersistShape {
   coverStyle: CoverStyle;
@@ -38,8 +38,10 @@ export class PlayerSkinStore {
           if (raw === null || raw.length === 0) return;
           try {
             const parsed = JSON.parse(raw) as PersistShape;
-            if (parsed.coverStyle === 'vinyl' || parsed.coverStyle === 'square') {
-              this.coverStyle = parsed.coverStyle;
+            const style: string = parsed.coverStyle;
+            if (style === 'square' || style === 'vinyl' || style === 'cd' ||
+                style === 'cassette' || style === 'polaroid' || style === 'ambient') {
+              this.coverStyle = style as CoverStyle;
             }
           } catch (e) {
             Logger.w(TAG, `parse persisted skin failed: ${String(e)}`);

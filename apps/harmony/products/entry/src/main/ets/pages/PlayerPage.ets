@@ -39,6 +39,7 @@ import { fetchDominantColor, getCachedDominantColor, rgbToHex, alphaHex, shade }
 import { applySystemBar, applyPlayerSystemBar } from '../services/systemBar';
 import type { Rgb } from '../utils/dominantColor';
 import { VinylCover } from '../components/VinylCover';
+import { CdCover, CassetteCover, PolaroidCover, AmbientCover } from '../components/CoverStyles';
 
 class MoreOption {
   key: string = '';
@@ -339,11 +340,19 @@ struct PlayerPage {
     return this.lyricFontSize;
   }
 
-  /** 黑胶样式：VIP 主题插件显式定义以插件为准（插件优先），否则用本地皮肤设置 */
-  private ptIsVinyl(): boolean {
+  /** 封面样式：VIP 主题插件显式定义以插件为准（插件优先），否则用本地皮肤设置 */
+  private ptCoverStyle(): CoverStyle {
     const pluginStyle = this.themeTokens?.coverStyle;
-    if (pluginStyle !== undefined) return pluginStyle === 'vinyl';
-    return this.skinCoverStyle === 'vinyl';
+    if (pluginStyle === 'square' || pluginStyle === 'vinyl' || pluginStyle === 'cd' ||
+        pluginStyle === 'cassette' || pluginStyle === 'polaroid' || pluginStyle === 'ambient') {
+      return pluginStyle as CoverStyle;
+    }
+    return this.skinCoverStyle;
+  }
+
+  /** 黑胶样式便捷判断（唱针/旧分支复用） */
+  private ptIsVinyl(): boolean {
+    return this.ptCoverStyle() === 'vinyl';
   }
 
   /** 唱针：插件显式定义以插件为准；否则黑胶自带唱针（对齐 desktop 内置皮肤 vinyl→tonearm=basic） */
@@ -1610,14 +1619,45 @@ struct PlayerPage {
           } else {
           // 封面 + 有声书操作按钮组，居中，占满剩余空间
           Column() {
-            // 黑胶样式（主题 coverStyle=vinyl）或默认方形封面（coverRadius 可调）
-            if (this.ptIsVinyl()) {
+            // 封面样式：黑胶 / CD / 卡带 / 拍立得 / 光晕 / 默认方形（coverRadius 可调）
+            if (this.ptCoverStyle() === 'vinyl') {
               VinylCover({
                 path: this.current()?.coverUrl ?? null,
                 discSize: this.landscapeVinylSize(),
                 fallbackText: (this.current()?.title ?? '?').substring(0, 1),
                 isPlaying: this.view.isPlaying,
                 tonearm: this.ptTonearm(),
+              })
+                .onClick((): void => this.handleLandscapeCoverClick());
+            } else if (this.ptCoverStyle() === 'cd') {
+              CdCover({
+                path: this.current()?.coverUrl ?? null,
+                discSize: this.landscapeVinylSize(),
+                fallbackText: (this.current()?.title ?? '?').substring(0, 1),
+                isPlaying: this.view.isPlaying,
+              })
+                .onClick((): void => this.handleLandscapeCoverClick());
+            } else if (this.ptCoverStyle() === 'cassette') {
+              CassetteCover({
+                path: this.current()?.coverUrl ?? null,
+                discSize: this.landscapeVinylSize(),
+                fallbackText: (this.current()?.title ?? '?').substring(0, 1),
+                isPlaying: this.view.isPlaying,
+              })
+                .onClick((): void => this.handleLandscapeCoverClick());
+            } else if (this.ptCoverStyle() === 'polaroid') {
+              PolaroidCover({
+                path: this.current()?.coverUrl ?? null,
+                discSize: this.landscapeVinylSize(),
+                fallbackText: (this.current()?.title ?? '?').substring(0, 1),
+              })
+                .onClick((): void => this.handleLandscapeCoverClick());
+            } else if (this.ptCoverStyle() === 'ambient') {
+              AmbientCover({
+                path: this.current()?.coverUrl ?? null,
+                discSize: this.landscapeVinylSize(),
+                fallbackText: (this.current()?.title ?? '?').substring(0, 1),
+                isPlaying: this.view.isPlaying,
               })
                 .onClick((): void => this.handleLandscapeCoverClick());
             } else {
@@ -1797,14 +1837,45 @@ struct PlayerPage {
         if (this.showLyrics) {
           this.lyricsView();
         } else {
-          // 黑胶样式（主题 coverStyle=vinyl）或默认方形封面（coverRadius 可调）
-          if (this.ptIsVinyl()) {
+          // 封面样式：黑胶 / CD / 卡带 / 拍立得 / 光晕 / 默认方形（coverRadius 可调）
+          if (this.ptCoverStyle() === 'vinyl') {
             VinylCover({
               path: this.current()?.coverUrl ?? null,
               discSize: this.vinylSize(),
               fallbackText: (this.current()?.title ?? '?').substring(0, 1),
               isPlaying: this.view.isPlaying,
               tonearm: this.ptTonearm(),
+            })
+              .onClick(() => { this.showLyrics = true; });
+          } else if (this.ptCoverStyle() === 'cd') {
+            CdCover({
+              path: this.current()?.coverUrl ?? null,
+              discSize: this.vinylSize(),
+              fallbackText: (this.current()?.title ?? '?').substring(0, 1),
+              isPlaying: this.view.isPlaying,
+            })
+              .onClick(() => { this.showLyrics = true; });
+          } else if (this.ptCoverStyle() === 'cassette') {
+            CassetteCover({
+              path: this.current()?.coverUrl ?? null,
+              discSize: this.vinylSize(),
+              fallbackText: (this.current()?.title ?? '?').substring(0, 1),
+              isPlaying: this.view.isPlaying,
+            })
+              .onClick(() => { this.showLyrics = true; });
+          } else if (this.ptCoverStyle() === 'polaroid') {
+            PolaroidCover({
+              path: this.current()?.coverUrl ?? null,
+              discSize: this.vinylSize(),
+              fallbackText: (this.current()?.title ?? '?').substring(0, 1),
+            })
+              .onClick(() => { this.showLyrics = true; });
+          } else if (this.ptCoverStyle() === 'ambient') {
+            AmbientCover({
+              path: this.current()?.coverUrl ?? null,
+              discSize: this.vinylSize(),
+              fallbackText: (this.current()?.title ?? '?').substring(0, 1),
+              isPlaying: this.view.isPlaying,
             })
               .onClick(() => { this.showLyrics = true; });
           } else {
@@ -2636,6 +2707,74 @@ struct PlayerPage {
       .padding({ top: 16, bottom: 16, left: 20, right: 20 })
       .onClick((): void => {
         playerSkinStore.setCoverStyle('vinyl');
+        this.showPlayerStyle = false;
+      });
+      // CD 光盘
+      Row({ space: 16 }) {
+        AppIcon({ name: 'music-note', iconSize: 22, color: this.theme.colors.text })
+        Text(t('playerMore.styleCd'))
+          .fontSize(16)
+          .fontColor(this.theme.colors.text)
+          .layoutWeight(1)
+        if (this.skinCoverStyle === 'cd') {
+          AppIcon({ name: 'checkbox', iconSize: 20, color: this.theme.colors.primary })
+        }
+      }
+      .width('100%')
+      .padding({ top: 16, bottom: 16, left: 20, right: 20 })
+      .onClick((): void => {
+        playerSkinStore.setCoverStyle('cd');
+        this.showPlayerStyle = false;
+      });
+      // 卡带
+      Row({ space: 16 }) {
+        AppIcon({ name: 'radio', iconSize: 22, color: this.theme.colors.text })
+        Text(t('playerMore.styleCassette'))
+          .fontSize(16)
+          .fontColor(this.theme.colors.text)
+          .layoutWeight(1)
+        if (this.skinCoverStyle === 'cassette') {
+          AppIcon({ name: 'checkbox', iconSize: 20, color: this.theme.colors.primary })
+        }
+      }
+      .width('100%')
+      .padding({ top: 16, bottom: 16, left: 20, right: 20 })
+      .onClick((): void => {
+        playerSkinStore.setCoverStyle('cassette');
+        this.showPlayerStyle = false;
+      });
+      // 拍立得
+      Row({ space: 16 }) {
+        AppIcon({ name: 'grid-outline', iconSize: 22, color: this.theme.colors.text })
+        Text(t('playerMore.stylePolaroid'))
+          .fontSize(16)
+          .fontColor(this.theme.colors.text)
+          .layoutWeight(1)
+        if (this.skinCoverStyle === 'polaroid') {
+          AppIcon({ name: 'checkbox', iconSize: 20, color: this.theme.colors.primary })
+        }
+      }
+      .width('100%')
+      .padding({ top: 16, bottom: 16, left: 20, right: 20 })
+      .onClick((): void => {
+        playerSkinStore.setCoverStyle('polaroid');
+        this.showPlayerStyle = false;
+      });
+      // 沉浸光晕
+      Row({ space: 16 }) {
+        AppIcon({ name: 'headphones', iconSize: 22, color: this.theme.colors.text })
+        Text(t('playerMore.styleAmbient'))
+          .fontSize(16)
+          .fontColor(this.theme.colors.text)
+          .layoutWeight(1)
+        if (this.skinCoverStyle === 'ambient') {
+          AppIcon({ name: 'checkbox', iconSize: 20, color: this.theme.colors.primary })
+        }
+      }
+      .width('100%')
+      .padding({ top: 16, bottom: 16, left: 20, right: 20 })
+      .onClick((): void => {
+        playerSkinStore.setCoverStyle('ambient');
         this.showPlayerStyle = false;
       });
     }

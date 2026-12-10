@@ -81,7 +81,7 @@ export const COMPONENT_KEYS: Record<
     coverStyle: {
       cssVar: "--ad-detail-cover-style",
       type: "enum",
-      values: ["square", "vinyl"],
+      values: ["square", "vinyl", "cd", "cassette", "polaroid", "ambient"],
     },
     tonearm: {
       cssVar: "--ad-detail-tonearm",

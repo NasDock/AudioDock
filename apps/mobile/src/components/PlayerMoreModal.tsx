@@ -801,6 +801,10 @@ export const PlayerMoreModal: React.FC<PlayerMoreModalProps> = ({
                 [
                   { value: "square" as CoverStyle, label: t('playerMore.styleDefault'), icon: "square-outline" as const },
                   { value: "vinyl" as CoverStyle, label: t('playerMore.styleVinyl'), icon: "disc-outline" as const },
+                  { value: "cd" as CoverStyle, label: t('playerMore.styleCd'), icon: "albums-outline" as const },
+                  { value: "cassette" as CoverStyle, label: t('playerMore.styleCassette'), icon: "radio" as const },
+                  { value: "polaroid" as CoverStyle, label: t('playerMore.stylePolaroid'), icon: "image-outline" as const },
+                  { value: "ambient" as CoverStyle, label: t('playerMore.styleAmbient'), icon: "sparkles-outline" as const },
                 ]
               ).map((opt) => (
                 <TouchableOpacity

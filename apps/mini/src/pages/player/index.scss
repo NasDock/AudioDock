@@ -77,6 +77,135 @@
     background-color: #eee;
   }
 
+  // 黑胶（mini 简化版：圆盘 + 中央标签 + 沟纹环）
+  .player-artwork-vinyl {
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at center, #1a1a1a 0 34%, transparent 35%),
+      repeating-radial-gradient(circle at center, #111 0 3rpx, #2a2a2a 3rpx 4rpx);
+    box-shadow: 0 20rpx 60rpx rgba(0,0,0,0.4);
+  }
+
+  // CD 镭射光盘
+  .cover-cd {
+    position: relative;
+    width: 440rpx;
+    height: 440rpx;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background:
+      conic-gradient(from 0deg, #ff9ab0, #ffe09a, #9affc8, #9ae0ff, #b09aff, #ff9ade, #ff9ab0);
+    box-shadow: 0 20rpx 60rpx rgba(0,0,0,0.35), inset 0 0 40rpx rgba(255,255,255,0.6);
+    animation: cd-spin 6s linear infinite;
+    .cover-cd-label {
+      width: 160rpx;
+      height: 160rpx;
+      border-radius: 50%;
+      box-shadow: 0 0 0 6rpx rgba(255,255,255,0.7);
+    }
+    .cover-cd-hole {
+      position: absolute;
+      width: 24rpx;
+      height: 24rpx;
+      border-radius: 50%;
+      background: #111;
+      box-shadow: 0 0 0 4rpx rgba(255,255,255,0.8);
+    }
+  }
+  @keyframes cd-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+  // 复古卡带
+  .cover-cassette {
+    position: relative;
+    width: 440rpx;
+    height: 280rpx;
+    border-radius: 20rpx;
+    background: linear-gradient(160deg, #3a3d44 0%, #212329 45%, #17181c 100%);
+    box-shadow: 0 20rpx 50rpx rgba(0,0,0,0.5), inset 0 0 0 4rpx rgba(255,255,255,0.08);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding-top: 28rpx;
+    .cover-cassette-label {
+      width: 380rpx;
+      height: 120rpx;
+      border-radius: 8rpx;
+      box-shadow: 0 4rpx 12rpx rgba(0,0,0,0.4);
+    }
+    .cover-cassette-window {
+      margin-top: 26rpx;
+      width: 220rpx;
+      height: 76rpx;
+      border-radius: 38rpx;
+      background: rgba(0,0,0,0.55);
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      .cover-cassette-reel {
+        width: 64rpx;
+        height: 64rpx;
+        border-radius: 50%;
+        background: repeating-conic-gradient(#c9ccd2 0 30deg, #8f939b 30deg 60deg);
+        border: 4rpx solid #55585f;
+        animation: cd-spin 3.2s linear infinite;
+      }
+    }
+  }
+
+  // 拍立得相框
+  .cover-polaroid {
+    padding: 20rpx 20rpx 90rpx;
+    background: linear-gradient(180deg, #ffffff 0%, #f0f0ed 100%);
+    border-radius: 6rpx;
+    transform: rotate(-3deg);
+    box-shadow: 0 20rpx 44rpx rgba(0,0,0,0.5);
+    .cover-polaroid-img {
+      width: 400rpx;
+      height: 400rpx;
+      border-radius: 2rpx;
+    }
+  }
+
+  // 沉浸光晕
+  .cover-ambient {
+    position: relative;
+    width: 440rpx;
+    height: 440rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    .cover-ambient-glow {
+      position: absolute;
+      width: 440rpx;
+      height: 440rpx;
+      border-radius: 50%;
+      filter: blur(50rpx);
+      opacity: 0.65;
+      animation: ambient-breathe 4.5s ease-in-out infinite;
+    }
+    .cover-ambient-main {
+      position: relative;
+      width: 340rpx;
+      height: 340rpx;
+      border-radius: 24rpx;
+      box-shadow: 0 24rpx 60rpx rgba(0,0,0,0.5);
+    }
+  }
+  @keyframes ambient-breathe {
+    0%, 100% { transform: scale(0.92); opacity: 0.5; }
+    50% { transform: scale(1.1); opacity: 0.75; }
+  }
+
+  // 样式选择勾号
+  .player-style-check {
+    color: #4a90e2;
+    font-size: 36rpx;
+    margin-left: auto;
+  }
+
   .player-lyrics-container {
     width: 100%;
     height: calc(100vh - 600rpx);

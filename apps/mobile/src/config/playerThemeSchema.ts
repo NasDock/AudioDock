@@ -38,7 +38,10 @@ export const PLAYER_KEYS: Record<string, KeySpec> = {
   /** 封面圆角（px，0=直角，size/2=圆形）；coverStyle=vinyl 时忽略 */
   coverRadius: { type: "px" },
   /** 封面样式（对齐 desktop detail.coverStyle）：square=默认方形，vinyl=黑胶圆盘 */
-  coverStyle: { type: "enum", values: ["square", "vinyl"] },
+  coverStyle: {
+    type: "enum",
+    values: ["square", "vinyl", "cd", "cassette", "polaroid", "ambient"],
+  },
   /** 黑胶唱针装饰（对齐 desktop detail.tonearm，仅 coverStyle=vinyl 时生效） */
   tonearm: { type: "enum", values: ["none", "basic"] },
   /** 普通行歌词 */
@@ -62,7 +65,7 @@ export interface PlayerThemeTokens {
   titleColor?: string;
   artistColor?: string;
   coverRadius?: number;
-  coverStyle?: "square" | "vinyl";
+  coverStyle?: "square" | "vinyl" | "cd" | "cassette" | "polaroid" | "ambient";
   tonearm?: "none" | "basic";
   lyricsColor?: string;
   lyricsActiveColor?: string;

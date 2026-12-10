@@ -2,6 +2,14 @@
 
 > 精简版。细节查 `docs/` 与每日日志。
 
+## 播放器封面样式（playerSkin，2026-12-11 扩为六种）
+- `CoverStyle = square | vinyl | cd | cassette | polaroid | ambient`（默认/黑胶/CD 镭射/卡带/拍立得/沉浸光晕），四端 + VIP 主题插件 schema enum 必须同步。
+- 落点：desktop `store/playerSkin.ts` + `config/uiPluginSchema.ts` + Player/index.tsx（CSS 变量 `--ad-detail-cover-style` 驱动）+ index.module.less + SkinSettings；mobile `store/playerSkin.ts` + `config/playerThemeSchema.ts` + components/CoverStyles.tsx（新）+ PlayerMoreModal + app/player.tsx；hm `theme/playerSkinStore.ets` + playerThemeSchema.ets + components/CoverStyles.ets（新）+ PlayerPage.ets；mini `src/store/playerSkin.ts`（新）+ pages/player + index.scss（mini 此前无皮肤系统）。
+- 优先级：VIP 主题插件 coverStyle > 本地皮肤 store；mobile/hm 判定插件任意合法值优先（不能只判断 vinyl，否则吞掉新样式）。
+- i18n：样式名在 common 包 `player` 与 `playerMore` 两个命名空间都要加（desktop 用前者，mobile/hm/mini 用后者），harmony 两份 locale 的 playerMore 段同步。
+- 坑：desktop LazyImage inline width/height 覆盖 less 尺寸（卡带标签 196×84/CD 112/vinyl 130/其余 220）；hm AppIconName 白名单收紧，无 albums-outline/image-outline/sparkles-outline（用 music-note/grid-outline/headphones）；hm CoverStyles.ets 须 import CoverImage。
+- hvigorw 无全局命令，用 `/Applications/DevEco-Studio.app/Contents/tools/hvigor/bin/hvigorw` + `DEVECO_SDK_HOME=/Applications/DevEco-Studio.app/Contents/sdk` + `env -u NODE_OPTIONS`；构建后跑 `bash scripts/harmony-cleanup.sh`。
+
 ## 绿联音乐（UGOS Pro com.ugreen.music，2026-11-27 packages+desktop 接入）
 - 网关 `/ugreen/v1`，信封 code=200 成功；**CORS 全开放**，鉴权是 query `?token=`（api_token），媒体 `get_file?file_path=` 自带凭据+Range → **无 transport/媒体代理**（比飞牛简单得多）。
 - 登录：`verify/check` 响应头 `X-Rsa-Token`（公钥，每次轮换）→ RSA PKCS#1 v1.5 加密密码（adapter/ugreen/rsa.ts 纯 BigInt 实现）→ `verify/login` 得 token。

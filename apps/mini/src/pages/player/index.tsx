@@ -9,6 +9,7 @@ import PlaylistModal from '../../components/PlaylistModal';
 import XiaoAiIcon from '../../components/XiaoAiIcon';
 import { useAuth } from '../../context/AuthContext';
 import { PlayMode, usePlayer } from '../../context/PlayerContext';
+import { usePlayerSkin, type CoverStyle } from '../../store/playerSkin';
 import { usePlayMode } from '../../utils/playMode';
 import { resolvePlayerCoverSrc } from '../../utils/coverPrefetch';
 import { fetchDominantColor, getCachedDominantColor, rgbToHex, type Rgb } from '../../utils/dominantColor';
@@ -131,6 +132,8 @@ export default function Player() {
   const lyricSeekPlayAtRef = useRef(0);
   const [hasMv, setHasMv] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [showPlayerStyle, setShowPlayerStyle] = useState(false);
+  const { coverStyle, setCoverStyle } = usePlayerSkin();
   const [showAddToPlaylist, setShowAddToPlaylist] = useState(false);
   const [showSleepTimerModal, setShowSleepTimerModal] = useState(false);
   const [lyricFontSize, setLyricFontSize] = useState(32);
@@ -677,11 +680,35 @@ const handleOpenMore = () => {
                     <View className='player-artwork-column'>
                         <View onClick={() => setShowLyrics(true)}>
                             <View className='player-artwork-container'>
-                                <Image
-                                    src={resolvePlayerCoverSrc(currentTrack.cover)}
-                                    className='player-artwork'
-                                    mode='aspectFill' webp
-                                />
+                                {coverStyle === 'cd' ? (
+                                    <View className='cover-cd'>
+                                        <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='cover-cd-label' mode='aspectFill' webp />
+                                        <View className='cover-cd-hole' />
+                                    </View>
+                                ) : coverStyle === 'cassette' ? (
+                                    <View className='cover-cassette'>
+                                        <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='cover-cassette-label' mode='aspectFill' webp />
+                                        <View className='cover-cassette-window'>
+                                            <View className='cover-cassette-reel' />
+                                            <View className='cover-cassette-reel' />
+                                        </View>
+                                    </View>
+                                ) : coverStyle === 'polaroid' ? (
+                                    <View className='cover-polaroid'>
+                                        <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='cover-polaroid-img' mode='aspectFill' webp />
+                                    </View>
+                                ) : coverStyle === 'ambient' ? (
+                                    <View className='cover-ambient'>
+                                        <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='cover-ambient-glow' mode='aspectFill' webp />
+                                        <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='cover-ambient-main' mode='aspectFill' webp />
+                                    </View>
+                                ) : (
+                                    <Image
+                                        src={resolvePlayerCoverSrc(currentTrack.cover)}
+                                        className={`player-artwork${coverStyle === 'vinyl' ? ' player-artwork-vinyl' : ''}`}
+                                        mode='aspectFill' webp
+                                    />
+                                )}
                             </View>
                         </View>
                         {/* 有声书模式：操作按钮组贴在封面正下方（与封面同在一个弹性区域内，
@@ -920,6 +947,9 @@ const handleOpenMore = () => {
               <View className='player-menu-item' onClick={() => { setShowMoreMenu(false); setShowLyricsFontModal(true); }}>
                 <Text className='player-menu-item-text'>{t("player.adjustLyricSize")}</Text>
               </View>
+              <View className='player-menu-item' onClick={() => { setShowMoreMenu(false); setShowPlayerStyle(true); }}>
+                <Text className='player-menu-item-text'>{t("player.playerStyle")}</Text>
+              </View>
               <View className='player-menu-item' onClick={() => setShowMoreMenu(false)}>
                 <Text className='player-menu-item-text cancel'>{t('common.cancel')}</Text>
               </View>
@@ -936,6 +966,33 @@ const handleOpenMore = () => {
           loading={isCastingToMi}
         />
         <PlaylistModal />
+
+        {showPlayerStyle && (
+          <View className='player-more-menu-mask' onClick={() => setShowPlayerStyle(false)}>
+            <View className='player-more-menu-content' onClick={(e) => e.stopPropagation()}>
+              <View className='player-modal-title-row'>
+                <Text className='player-modal-title'>{t('player.playerStyle')}</Text>
+              </View>
+              {([
+                { value: 'square', label: t('player.styleDefault') },
+                { value: 'vinyl', label: t('player.styleVinyl') },
+                { value: 'cd', label: t('player.styleCd') },
+                { value: 'cassette', label: t('player.styleCassette') },
+                { value: 'polaroid', label: t('player.stylePolaroid') },
+                { value: 'ambient', label: t('player.styleAmbient') },
+              ] as Array<{ value: CoverStyle; label: string }>).map(opt => (
+                <View
+                  key={opt.value}
+                  className='player-menu-item'
+                  onClick={() => { setCoverStyle(opt.value); setShowPlayerStyle(false); }}
+                >
+                  <Text className='player-menu-item-text'>{opt.label}</Text>
+                  {coverStyle === opt.value && <Text className='player-style-check'>✓</Text>}
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
 
         {showLyricsFontModal && (
           <View className='player-more-menu-mask' onClick={() => setShowLyricsFontModal(false)}>
