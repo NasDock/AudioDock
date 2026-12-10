@@ -455,3 +455,65 @@ model PluginLog {
   @@index([pluginId])
   @@index([createdAt])
 }
+
+/// 播放事件（append-only，年度报告唯一可信数据源）。
+///
+/// 设计铁律：
+/// 1. **不建任何外键**。媒体库的 purge / deleteTrack / deleteAlbum / deleteArtist /
+///    设备清理（Device 级联）都不会连带删掉这张表；用户注销时由业务层显式清理。
+/// 2. **冗余曲目快照**。曲目改名、改标签、转码、重扫新建 ID 都不影响已记录的事件。
+/// 3. **任何字段都不能让写入失败**。deviceId / trackId 拿不到就写 null，
+///    宁可少一个维度，也不能像 2026 年 1-10 月那样整条静默丢失。
+/// 4. **只追加，永不 update**。一个「播放段」= 起播/续播 → 切歌/暂停/播完/退出。
+model PlayEvent {
+  id        Int    @id @default(autoincrement())
+  /// 用户 ID（不建外键）
+  userId    Int
+  /// 端上生成的事件唯一 ID，用于幂等去重（弱网重试 / 重复 flush）
+  eventUuid String
+
+  /// 关联实体 ID（不建外键，实体被删后仍保留）
+  trackId   Int?
+  albumId   Int?
+  artistId  Int?
+
+  /// 曲目快照：报告不依赖媒体库当前状态
+  trackName  String    @default("")
+  artistName String?
+  albumName  String?
+  trackType  TrackType @default(MUSIC)
+  duration   Int?
+  cover      String?
+
+  /// 本次播放段实际播放时长（毫秒）。端上按 position 增量累计，暂停不计、seek 回退不计。
+  playedMs      Int      @default(0)
+  /// 播放段起止时间（端上时间，UTC 存储；报告按用户时区换算）
+  startedAt     DateTime
+  endedAt       DateTime
+  /// 播放段起止时的播放位置（秒）
+  progressStart Int      @default(0)
+  progressEnd   Int      @default(0)
+  /// 是否播完（progressEnd >= duration * 0.95）
+  completed     Boolean  @default(false)
+
+  /// 设备维度：拿不到就写 null，绝不能因设备问题让写入失败
+  deviceId   Int?
+  deviceName String?
+  /// 设备平台：desktop / web / tablet / phone / mini / tv / watch
+  platform   String?
+  /// 端类型：mobile / desktop / mini / harmony
+  clientType String?
+  /// 数据来源，固定 audiodock（只统计原生曲库）
+  source     String  @default("audiodock")
+  /// 是否处于多端同步播放
+  isSyncMode Boolean @default(false)
+
+  /// 服务端接收时间
+  createdAt DateTime @default(now())
+
+  @@unique([userId, eventUuid])
+  @@index([userId, startedAt])
+  @@index([userId, trackId, startedAt])
+  @@index([userId, albumId])
+  @@index([userId, artistId])
+}

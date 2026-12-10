@@ -12,6 +12,7 @@ import {
   getTrackHistory,
   getRecommendedTracks,
   getTrackLyrics,
+  playEventRecorder,
   reportAudiobookProgress
 } from "@soundx/services";
 import * as Device from "expo-device";
@@ -23,7 +24,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Alert, NativeEventEmitter, NativeModules, Platform } from "react-native";
+import { Alert, AppState, NativeEventEmitter, NativeModules, Platform } from "react-native";
 import TrackPlayer, {
   AppKilledPlaybackBehavior,
   Capability,
@@ -90,6 +91,36 @@ export enum PlayMode {
 const PLAYBACK_MODE_KEY = "playerPlaybackMode";
 const RADIO_PLAYBACK_MODE_KEY = "playerRadioPlaybackMode";
 const LEGACY_PLAY_MODE_KEY = "playMode";
+
+/**
+ * 播放事件上报的本地存储适配。
+ *
+ * 队列 + 草稿都落 AsyncStorage：进程被杀 / 没网都不会丢段，
+ * 下次启动或网络恢复后补发（这是 2026 年 1-10 月历史全丢的主要教训）。
+ */
+const playEventStorage = {
+  getItem: (key: string) => AsyncStorage.getItem(key),
+  setItem: (key: string, value: string) => AsyncStorage.setItem(key, value),
+};
+
+/** 只上报 AudioDock 原生曲库的播放（第三方源没有 PlayEvent 语义） */
+const isPlayEventSourceSupported = () => getCurrentSourceType() === "AudioDock";
+
+/** 曲目快照：事件里冗余存一份，曲目被删/改名也不影响报告 */
+const toPlayEventTrackSnapshot = (track: Track | null) => {
+  if (!track) return null;
+  return {
+    id: track.id,
+    name: track.name,
+    artist: track.artist,
+    album: track.album,
+    albumId: track.albumId ?? null,
+    artistId: track.artistId ?? null,
+    type: track.type,
+    duration: track.duration ?? null,
+    cover: track.cover ?? null,
+  };
+};
 
 interface PlayerContextType {
   isPlaying: boolean;
@@ -2784,6 +2815,116 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       if (interval) clearInterval(interval);
     };
   }, [isPlaying]);
+
+  // =========================================================================
+  // 播放事件上报（PlayEvent，年度报告唯一可信数据源）
+  //
+  // 与上面的 recordHistory 并行：旧三张表继续服务「最近播放 / 续听」UI，
+  // PlayEvent 负责可统计的口径（playedMs 墙钟增量 + 播完判定 + 幂等去重）。
+  // =========================================================================
+  const playEventUserRef = React.useRef(user);
+  playEventUserRef.current = user;
+  const playEventIsPlayingRef = React.useRef(isPlaying);
+  playEventIsPlayingRef.current = isPlaying;
+
+  const canRecordPlayEvents = () =>
+    !!playEventUserRef.current?.id && isPlayEventSourceSupported();
+
+  // 初始化：注入存储 + 上下文，并恢复上次未发完的队列与草稿
+  useEffect(() => {
+    playEventRecorder
+      .configure({
+        storage: playEventStorage,
+        context: {
+          deviceId: device?.id ?? null,
+          deviceName: Device.modelName || "Mobile Device",
+          platform: Platform.OS,
+          clientType: "mobile",
+          source: "audiodock",
+        },
+      })
+      .catch(() => {});
+  }, []);
+
+  // 设备 / 同步状态变化时刷新上下文。deviceId 拿不到就传 null，绝不因此丢事件。
+  useEffect(() => {
+    playEventRecorder.setContext({
+      deviceId: device?.id ?? null,
+      deviceName: Device.modelName || "Mobile Device",
+      platform: Platform.OS,
+      clientType: "mobile",
+      isSyncMode: isSynced,
+    });
+  }, [device?.id, isSynced]);
+
+  // 切歌：结算上一段，起新段（同一首则续上）
+  useEffect(() => {
+    if (!currentTrack) return;
+    if (!canRecordPlayEvents()) {
+      playEventRecorder.end("exit", positionRef.current);
+      return;
+    }
+    const snapshot = toPlayEventTrackSnapshot(currentTrack);
+    if (!snapshot) return;
+    playEventRecorder.start(snapshot, positionRef.current);
+    // 切歌时若处于暂停态，立刻标记暂停，避免把暂停时间算进 playedMs
+    if (!playEventIsPlayingRef.current) {
+      playEventRecorder.pause(positionRef.current);
+    }
+  }, [currentTrack?.id]);
+
+  // 播放 / 暂停（暂停 ≤30s 内恢复算同一遍，超过算新的一遍）
+  useEffect(() => {
+    if (!currentTrack) return;
+    if (isPlaying) {
+      playEventRecorder.resume(positionRef.current);
+    } else {
+      playEventRecorder.pause(positionRef.current);
+    }
+  }, [isPlaying]);
+
+  // 播放中定时累计时长
+  useEffect(() => {
+    if (!isPlaying) return;
+    const timer = setInterval(() => {
+      if (!canRecordPlayEvents()) return;
+      playEventRecorder.tick(positionRef.current, true);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [isPlaying, currentTrack?.id]);
+
+  // 退后台 / 回前台：只落草稿 + 冲队列，**不结束播放段**（锁屏继续听）
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "background" || nextState === "inactive") {
+        if (canRecordPlayEvents()) {
+          playEventRecorder.tick(
+            positionRef.current,
+            playEventIsPlayingRef.current,
+          );
+        }
+        void playEventRecorder.flush();
+      } else if (nextState === "active") {
+        void playEventRecorder.flush();
+      }
+    });
+    return () => subscription.remove();
+  }, []);
+
+  // 登出：结算当前段
+  useEffect(() => {
+    if (!user?.id) {
+      playEventRecorder.end("exit", positionRef.current);
+    }
+  }, [user?.id]);
+
+  // 卸载：结算 + 冲一次队列
+  useEffect(() => {
+    return () => {
+      playEventRecorder.end("exit", positionRef.current);
+      void playEventRecorder.flush();
+    };
+  }, []);
 
   useEffect(() => {
     if (user && isSetup && acceptRelay) {

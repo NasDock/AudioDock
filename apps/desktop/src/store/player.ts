@@ -16,6 +16,17 @@ import { getPlayMode } from "../utils/playMode";
 import { useAuthStore } from "./auth";
 import { useSettingsStore } from "./settings";
 import { tauriGetDeviceName } from "../utils/platform";
+import {
+  endPlayEvent,
+  initPlayEventRecorder,
+  pausePlayEvent,
+  resumePlayEvent,
+  startPlayEvent,
+  tickPlayEvent,
+} from "../services/playEvent";
+
+// 播放事件上报：队列/草稿落 localStorage，进程被杀或断网后补发
+initPlayEventRecorder();
 
 export interface PlaylistSource {
   type: "album" | "tracks" | "history" | "favorites" | "other";
@@ -280,6 +291,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         isRadioMode: false, // Radio mode is music-only and should not leak to audiobook mode
         playMode: state.normalPlayMode,
       });
+
+      // 切换模式等同于切歌：结算上一段，新模式曲目起新段（处于暂停态）
+      endPlayEvent("track_change");
+      startPlayEvent(nextModeState.currentTrack, nextModeState.currentTime || 0);
+      pausePlayEvent(nextModeState.currentTime || 0);
     },
 
     play: async (track, albumId, startTime, fromRadio = false) => {
@@ -295,6 +311,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           reportProgress(get(), true);
           lastReportTime = 0; // Reset for new track
           set({ currentTrack: track, isPlaying: true, currentTime: startTime || 0 });
+          startPlayEvent(track, startTime || 0);
           
           const state = get();
           persistModeState(activeMode, {
@@ -335,10 +352,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           if (startTime !== undefined && startTime > 0) {
             set({ currentTime: startTime });
           }
+          resumePlayEvent(track, get().currentTime);
         }
       } else {
         if (current) {
           set({ isPlaying: true });
+          resumePlayEvent(current, get().currentTime);
         }
       }
       get()._saveCurrentStateToMode();
@@ -348,6 +367,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       const { isPlaying } = get();
       if (!isPlaying) return;
       reportProgress(get(), true); // Report immediately on pause
+      pausePlayEvent(get().currentTime);
       set({ isPlaying: false });
       get()._saveCurrentStateToMode();
     },
@@ -415,6 +435,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
               isRadioMode: true,
               playlistSource: null,
             });
+            startPlayEvent(radioData.track, 0);
             get()._saveCurrentStateToMode();
             preloadNextRadioTrack();
           } else {
@@ -457,6 +478,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         const nextTrack = latestPlaylist[nextIndex];
         reportProgress(get(), true);
         set({ currentTrack: nextTrack, currentTime: 0, isPlaying: true });
+        startPlayEvent(nextTrack, 0);
 
         const userId = useAuthStore.getState().user?.id;
         if (userId) {
@@ -487,6 +509,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
       const prevTrack = playlist[prevIndex];
       set({ currentTrack: prevTrack, currentTime: 0, isPlaying: true });
+      startPlayEvent(prevTrack, 0);
       reportProgress(get(), true);
 
       const userId = useAuthStore.getState().user?.id;
@@ -516,6 +539,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
     setCurrentTime: (time) => {
       set({ currentTime: time });
+      // 播放事件累计（timeupdate 驱动，播放中才计时长）
+      tickPlayEvent(time, get().isPlaying);
       // Check for progress reporting (throttled by reportProgress logic)
       reportProgress(get());
 
@@ -586,6 +611,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       // If current track is being deleted, pause first
       if (currentTrack?.id === trackId) {
         pause();
+        endPlayEvent("track_change");
         set({ currentTrack: null, currentTime: 0 });
       }
 
@@ -620,6 +646,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
             isRadioMode: true,
             playlistSource: null,
           });
+          startPlayEvent(radioData.track, 0);
           get()._saveCurrentStateToMode();
           preloadNextRadioTrack();
         }
@@ -711,6 +738,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           isPlaying: true,
           playlistSource: null
         });
+        startPlayEvent(tracksToInsert[0] ?? null, 0);
       } else {
         const currentIndex = playlist.findIndex(t => t.id === currentTrack.id);
         const nextIndex = currentIndex === -1 ? playlist.length : currentIndex + 1;

@@ -73,6 +73,7 @@
     "react-native-screens": "~4.16.0",
     "react-native-svg": "15.12.1",
     "react-native-track-player": "5.0.0-alpha0",
+    "react-native-view-shot": "^6.4.0",
     "react-native-web": "~0.21.0",
     "react-native-wechat-lib": "1.1.27",
     "upng-js": "^2.1.0"

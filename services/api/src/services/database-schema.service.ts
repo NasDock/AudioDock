@@ -17,6 +17,73 @@ export class DatabaseSchemaService implements OnModuleInit {
 
   async onModuleInit() {
     await this.ensureTrackSortColumns();
+    await this.ensurePlayEventTable();
+  }
+
+  /**
+   * 兜底创建 PlayEvent 表。
+   *
+   * 播放事件是年度报告的唯一数据源，**不能因为部署时忘了跑 prisma migrate deploy
+   * 就整批写入失败**（这正是 2026 年 1-10 月历史全丢的教训）。这里做幂等兜底：
+   * 表已存在则什么都不做，不存在就按 migration 的等价结构建出来。
+   */
+  async ensurePlayEventTable() {
+    try {
+      const rows = await this.prisma.$queryRawUnsafe<SqliteColumnInfo[]>(
+        'PRAGMA table_info("PlayEvent")',
+      );
+      if (Array.isArray(rows) && rows.length > 0) {
+        return;
+      }
+
+      this.logger.warn(
+        'PlayEvent table is missing in SQLite. Creating it for compatibility...',
+      );
+
+      const statements = [
+        `CREATE TABLE IF NOT EXISTS "PlayEvent" (
+          "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+          "userId" INTEGER NOT NULL,
+          "eventUuid" TEXT NOT NULL,
+          "trackId" INTEGER,
+          "albumId" INTEGER,
+          "artistId" INTEGER,
+          "trackName" TEXT NOT NULL DEFAULT '',
+          "artistName" TEXT,
+          "albumName" TEXT,
+          "trackType" TEXT NOT NULL DEFAULT 'MUSIC',
+          "duration" INTEGER,
+          "cover" TEXT,
+          "playedMs" INTEGER NOT NULL DEFAULT 0,
+          "startedAt" DATETIME NOT NULL,
+          "endedAt" DATETIME NOT NULL,
+          "progressStart" INTEGER NOT NULL DEFAULT 0,
+          "progressEnd" INTEGER NOT NULL DEFAULT 0,
+          "completed" BOOLEAN NOT NULL DEFAULT false,
+          "deviceId" INTEGER,
+          "deviceName" TEXT,
+          "platform" TEXT,
+          "clientType" TEXT,
+          "source" TEXT NOT NULL DEFAULT 'audiodock',
+          "isSyncMode" BOOLEAN NOT NULL DEFAULT false,
+          "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS "PlayEvent_userId_eventUuid_key" ON "PlayEvent"("userId", "eventUuid")`,
+        `CREATE INDEX IF NOT EXISTS "PlayEvent_userId_startedAt_idx" ON "PlayEvent"("userId", "startedAt")`,
+        `CREATE INDEX IF NOT EXISTS "PlayEvent_userId_trackId_startedAt_idx" ON "PlayEvent"("userId", "trackId", "startedAt")`,
+        `CREATE INDEX IF NOT EXISTS "PlayEvent_userId_albumId_idx" ON "PlayEvent"("userId", "albumId")`,
+        `CREATE INDEX IF NOT EXISTS "PlayEvent_userId_artistId_idx" ON "PlayEvent"("userId", "artistId")`,
+      ];
+
+      for (const sql of statements) {
+        await this.prisma.$executeRawUnsafe(sql);
+      }
+
+      this.logger.log('Created missing table PlayEvent');
+    } catch (error) {
+      // 兜底失败不能拖垮整个服务启动，只记日志（此时上报会失败，stats 可观测）
+      this.logger.error(`确保 PlayEvent 表存在时失败: ${error}`);
+    }
   }
 
   async ensureTrackSortColumns() {

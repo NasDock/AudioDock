@@ -656,6 +656,27 @@ export default function SettingsScreen() {
 
           <TouchableOpacity
             style={[styles.settingRow, { borderBottomColor: colors.border }]}
+            onPress={() => router.push("/annual-report" as any)}
+          >
+            <View style={styles.settingInfo}>
+              <Text style={[styles.settingLabel, { color: colors.text }]}>
+                {t("settings.annualReport", "年度收听报告")}
+              </Text>
+              <Text
+                style={[styles.settingDescription, { color: colors.secondary }]}
+              >
+                {t("settings.annualReportDescription", "看看你这一年听了什么")}
+              </Text>
+            </View>
+            <Ionicons
+              name="stats-chart-outline"
+              size={20}
+              color={colors.secondary}
+            />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.settingRow, { borderBottomColor: colors.border }]}
             onPress={() => router.push("/language" as any)}
           >
             <View style={styles.settingInfo}>

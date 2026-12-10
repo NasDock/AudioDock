@@ -76,6 +76,7 @@ import {
 } from "../../hooks/useCoverDominantColor";
 import { useMediaSession } from "../../hooks/useMediaSession";
 import { type Track, TrackType } from "../../models";
+import { endPlayEvent } from "../../services/playEvent";
 import { socketService } from "../../services/socket";
 import { trackEvent } from "../../services/tracking";
 import {
@@ -1167,6 +1168,9 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
   }, [sleepTimerCount]);
 
   const handleEnded = () => {
+    // 播完先结算当前播放段（单曲循环 / 顺序播放都从这里走，保证「一遍一段」）
+    endPlayEvent("complete", audioRef.current?.duration ?? duration);
+
     // Sleep Timer Logic
     if (sleepTimerMode === "current") {
       pause();

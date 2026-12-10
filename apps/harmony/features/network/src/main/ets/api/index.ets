@@ -7,6 +7,7 @@ export { playlistApi } from './playlist';
 export { collectionApi } from './collection';
 export { mvApi } from './mv';
 export { userDataApi } from './userData';
+export { playEventApi } from './playEvent';
 export { plusApi, setPlusAuthToken, getPlusAuthToken } from './plus';
 export { miApi } from './mi';
 export { ttsApi } from './tts';
@@ -78,3 +79,6 @@ export type {
 export type {
   AccessToken, AccessTokenWithSecret, UpdateAccessTokenDto, AccessTokenApi,
 } from './accessToken';
+export type {
+  PlayEventPayload, PlayEventBatchResult, PlayEventApi,
+} from './playEvent';
