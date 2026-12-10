@@ -11,17 +11,9 @@
  *
  * 仅在主题 coverStyle === "vinyl" 时由 player.tsx 使用。
  */
-import React, { useEffect } from "react";
-import { StyleSheet, View } from "react-native";
+import React, { useEffect, useRef } from "react";
+import { Animated, Easing, StyleSheet, View } from "react-native";
 import ProgressiveImage from "./ProgressiveImage";
-import Animated, {
-  cancelAnimation,
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from "react-native-reanimated";
 import Svg, {
   Circle,
   Defs,
@@ -65,48 +57,74 @@ const VinylCover: React.FC<VinylCoverProps> = ({ uri, placeholderUri, size, isPl
   const grooves: number[] = [];
   for (let r = grooveStart; r <= grooveEnd; r += 4 * k) grooves.push(r);
 
-  // ─── 旋转：withRepeat 无限循环，每圈 360° 匀速；暂停 cancelAnimation 停在当前帧，恢复从同一角度继续 ───
-  // 禁止「完成回调里递归调用自身 worklet」的写法：worklet 闭包在 UI 线程拿不到
-  // 组件内的 worklet 引用（为 undefined），动画完成时抛 TypeError 直接闪退（已踩坑）
-  const rotation = useSharedValue(0);
+  // ─── 旋转：Animated.loop 无限循环，每圈 360° 匀速；暂停停在当前帧，恢复从同一角度继续 ───
+  // 用 RN 内置 Animated（JS driver）：暂停时 stop() 把值停在当前帧，恢复时从当前值再转满一圈。
+  // 因为 360° 与 0° 视觉等价，loop 每轮从 toValue 跳回起点不会出现视觉跳变。
+  // 注意 useNativeDriver 必须为 false：native driver 下 JS 侧拿不到实时值，恢复时会跳角度。
+  const rotation = useRef(new Animated.Value(0)).current;
+  const spinLoop = useRef<Animated.CompositeAnimation | null>(null);
   const startSpin = () => {
-    // 归一化到 [0,360)（视觉角度不变），withRepeat 每轮从 startValue 转满一圈
-    const current = ((rotation.value % 360) + 360) % 360;
-    rotation.value = current;
-    rotation.value = withRepeat(
-      withTiming(current + 360, { duration: SPIN_DURATION, easing: Easing.linear }),
-      -1, // 无限循环
-      false, // 不往返，保持单向匀速
+    const current = (rotation as any).__getValue() as number;
+    spinLoop.current = Animated.loop(
+      Animated.timing(rotation, {
+        toValue: current + 360,
+        duration: SPIN_DURATION,
+        easing: Easing.linear,
+        useNativeDriver: false,
+      }),
     );
+    spinLoop.current.start();
   };
   useEffect(() => {
     if (isPlaying) {
       startSpin();
     } else {
-      cancelAnimation(rotation);
+      spinLoop.current?.stop();
+      spinLoop.current = null;
     }
+    return () => {
+      spinLoop.current?.stop();
+      spinLoop.current = null;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaying]);
-  const spinStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${rotation.value % 360}deg` }],
-  }));
+  const spinStyle = {
+    transform: [
+      {
+        rotate: rotation.interpolate({
+          inputRange: [0, 360],
+          outputRange: ["0deg", "360deg"],
+          extrapolate: "extend" as const,
+        }),
+      },
+    ],
+  };
 
   // ─── 唱针：支点在 wrapper 中心（旋转默认绕中心），0° ↔ -22.5° ───
   const armLen = 220 * k;
   const reach = armLen + 12 * k; // wrapper 半边长，含唱头余量
   const pivotX = size + 4 * k; // 支点：右上角略出盘外（对齐 desktop top:-10 right:-10）
   const pivotY = 2 * k;
-  const armRotation = useSharedValue(isPlaying ? -22.5 : 0);
+  const armRotation = useRef(new Animated.Value(isPlaying ? -22.5 : 0)).current;
   useEffect(() => {
-    armRotation.value = withTiming(isPlaying ? -22.5 : 0, {
+    Animated.timing(armRotation, {
+      toValue: isPlaying ? -22.5 : 0,
       duration: ARM_DURATION,
       easing: ARM_EASING,
-    });
+      useNativeDriver: false,
+    }).start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaying]);
-  const armStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${armRotation.value}deg` }],
-  }));
+  const armStyle = {
+    transform: [
+      {
+        rotate: armRotation.interpolate({
+          inputRange: [-22.5, 0],
+          outputRange: ["-22.5deg", "0deg"],
+        }),
+      },
+    ],
+  };
 
   return (
     <View style={{ width: size, height: size }}>
