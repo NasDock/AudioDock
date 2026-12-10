@@ -399,6 +399,7 @@ function RootLayoutNav() {
     rootSegment === "scan" ||
     rootSegment === "scan-confirm" ||
     rootSegment === "language" ||
+    rootSegment === "annual-report" ||
     rootSegment === "mv" ||
     rootSegment === "modal";
 
@@ -584,6 +585,7 @@ function RootLayoutNav() {
       <Stack.Screen name="task-center" options={{ headerShown: false, animation: 'slide_from_right' }} />
       <Stack.Screen name="mi-speaker" options={{ headerShown: false, animation: 'slide_from_right' }} />
       <Stack.Screen name="access-tokens" options={{ headerShown: false, animation: 'slide_from_right' }} />
+      <Stack.Screen name="annual-report" options={{ headerShown: false, animation: 'slide_from_right' }} />
     </Stack>
   );
 
