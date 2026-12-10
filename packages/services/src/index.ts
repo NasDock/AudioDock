@@ -17,6 +17,8 @@ export * from "./mi";
 export * from "./models";
 export * from "./mv";
 export * from "./platform";
+export * from "./playEvent";
+export * from "./playEventRecorder";
 export * from "./playlist";
 export * from "./plus";
 export * from "./request";

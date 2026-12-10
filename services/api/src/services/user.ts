@@ -51,6 +51,15 @@ export class UserService {
   }
 
   async deleteUser(id: number): Promise<boolean> {
+    // PlayEvent 刻意不建外键（避免被媒体库 purge / 设备清理级联删除），
+    // 所以用户注销时必须在这里显式清理，否则会留下孤儿数据。
+    try {
+      await this.prisma.playEvent.deleteMany({ where: { userId: id } });
+    } catch (error) {
+      // 老库可能还没有 PlayEvent 表（未跑迁移），不能因此阻塞注销
+      console.warn('[User] 清理 PlayEvent 失败（可能表尚未创建）', error);
+    }
+
     await this.prisma.user.delete({
       where: { id },
     });

@@ -129,6 +129,19 @@ export type TtsChapterTask = $Result.DefaultSelection<Prisma.$TtsChapterTaskPayl
  * 
  */
 export type PluginLog = $Result.DefaultSelection<Prisma.$PluginLogPayload>
+/**
+ * Model PlayEvent
+ * 播放事件（append-only，年度报告唯一可信数据源）。
+ * 
+ * 设计铁律：
+ * 1. **不建任何外键**。媒体库的 purge / deleteTrack / deleteAlbum / deleteArtist /
+ * 设备清理（Device 级联）都不会连带删掉这张表；用户注销时由业务层显式清理。
+ * 2. **冗余曲目快照**。曲目改名、改标签、转码、重扫新建 ID 都不影响已记录的事件。
+ * 3. **任何字段都不能让写入失败**。deviceId / trackId 拿不到就写 null，
+ * 宁可少一个维度，也不能像 2026 年 1-10 月那样整条静默丢失。
+ * 4. **只追加，永不 update**。一个「播放段」= 起播/续播 → 切歌/暂停/播完/退出。
+ */
+export type PlayEvent = $Result.DefaultSelection<Prisma.$PlayEventPayload>
 
 /**
  * Enums
@@ -538,6 +551,16 @@ export class PrismaClient<
     * ```
     */
   get pluginLog(): Prisma.PluginLogDelegate<ExtArgs, ClientOptions>;
+
+  /**
+   * `prisma.playEvent`: Exposes CRUD operations for the **PlayEvent** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more PlayEvents
+    * const playEvents = await prisma.playEvent.findMany()
+    * ```
+    */
+  get playEvent(): Prisma.PlayEventDelegate<ExtArgs, ClientOptions>;
 }
 
 export namespace Prisma {
@@ -1000,7 +1023,8 @@ export namespace Prisma {
     TtsTask: 'TtsTask',
     Mv: 'Mv',
     TtsChapterTask: 'TtsChapterTask',
-    PluginLog: 'PluginLog'
+    PluginLog: 'PluginLog',
+    PlayEvent: 'PlayEvent'
   };
 
   export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -1019,7 +1043,7 @@ export namespace Prisma {
       omit: GlobalOmitOptions
     }
     meta: {
-      modelProps: "track" | "album" | "artist" | "audiobookCollection" | "audiobookCollectionAlbum" | "userTrackLike" | "userTrackHistory" | "userAlbumLike" | "userAlbumHistory" | "userAudiobookLike" | "userAudiobookHistory" | "user" | "accessToken" | "systemSetting" | "searchRecord" | "device" | "playlist" | "folder" | "ttsUserConfig" | "ttsTask" | "mv" | "ttsChapterTask" | "pluginLog"
+      modelProps: "track" | "album" | "artist" | "audiobookCollection" | "audiobookCollectionAlbum" | "userTrackLike" | "userTrackHistory" | "userAlbumLike" | "userAlbumHistory" | "userAudiobookLike" | "userAudiobookHistory" | "user" | "accessToken" | "systemSetting" | "searchRecord" | "device" | "playlist" | "folder" | "ttsUserConfig" | "ttsTask" | "mv" | "ttsChapterTask" | "pluginLog" | "playEvent"
       txIsolationLevel: Prisma.TransactionIsolationLevel
     }
     model: {
@@ -2725,6 +2749,80 @@ export namespace Prisma {
           }
         }
       }
+      PlayEvent: {
+        payload: Prisma.$PlayEventPayload<ExtArgs>
+        fields: Prisma.PlayEventFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.PlayEventFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlayEventPayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.PlayEventFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlayEventPayload>
+          }
+          findFirst: {
+            args: Prisma.PlayEventFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlayEventPayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.PlayEventFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlayEventPayload>
+          }
+          findMany: {
+            args: Prisma.PlayEventFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlayEventPayload>[]
+          }
+          create: {
+            args: Prisma.PlayEventCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlayEventPayload>
+          }
+          createMany: {
+            args: Prisma.PlayEventCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          createManyAndReturn: {
+            args: Prisma.PlayEventCreateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlayEventPayload>[]
+          }
+          delete: {
+            args: Prisma.PlayEventDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlayEventPayload>
+          }
+          update: {
+            args: Prisma.PlayEventUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlayEventPayload>
+          }
+          deleteMany: {
+            args: Prisma.PlayEventDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.PlayEventUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateManyAndReturn: {
+            args: Prisma.PlayEventUpdateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlayEventPayload>[]
+          }
+          upsert: {
+            args: Prisma.PlayEventUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlayEventPayload>
+          }
+          aggregate: {
+            args: Prisma.PlayEventAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregatePlayEvent>
+          }
+          groupBy: {
+            args: Prisma.PlayEventGroupByArgs<ExtArgs>
+            result: $Utils.Optional<PlayEventGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.PlayEventCountArgs<ExtArgs>
+            result: $Utils.Optional<PlayEventCountAggregateOutputType> | number
+          }
+        }
+      }
     }
   } & {
     other: {
@@ -2832,6 +2930,7 @@ export namespace Prisma {
     mv?: MvOmit
     ttsChapterTask?: TtsChapterTaskOmit
     pluginLog?: PluginLogOmit
+    playEvent?: PlayEventOmit
   }
 
   /* Types for Logging */
@@ -30449,6 +30548,1371 @@ export namespace Prisma {
 
 
   /**
+   * Model PlayEvent
+   */
+
+  export type AggregatePlayEvent = {
+    _count: PlayEventCountAggregateOutputType | null
+    _avg: PlayEventAvgAggregateOutputType | null
+    _sum: PlayEventSumAggregateOutputType | null
+    _min: PlayEventMinAggregateOutputType | null
+    _max: PlayEventMaxAggregateOutputType | null
+  }
+
+  export type PlayEventAvgAggregateOutputType = {
+    id: number | null
+    userId: number | null
+    trackId: number | null
+    albumId: number | null
+    artistId: number | null
+    duration: number | null
+    playedMs: number | null
+    progressStart: number | null
+    progressEnd: number | null
+    deviceId: number | null
+  }
+
+  export type PlayEventSumAggregateOutputType = {
+    id: number | null
+    userId: number | null
+    trackId: number | null
+    albumId: number | null
+    artistId: number | null
+    duration: number | null
+    playedMs: number | null
+    progressStart: number | null
+    progressEnd: number | null
+    deviceId: number | null
+  }
+
+  export type PlayEventMinAggregateOutputType = {
+    id: number | null
+    userId: number | null
+    eventUuid: string | null
+    trackId: number | null
+    albumId: number | null
+    artistId: number | null
+    trackName: string | null
+    artistName: string | null
+    albumName: string | null
+    trackType: $Enums.TrackType | null
+    duration: number | null
+    cover: string | null
+    playedMs: number | null
+    startedAt: Date | null
+    endedAt: Date | null
+    progressStart: number | null
+    progressEnd: number | null
+    completed: boolean | null
+    deviceId: number | null
+    deviceName: string | null
+    platform: string | null
+    clientType: string | null
+    source: string | null
+    isSyncMode: boolean | null
+    createdAt: Date | null
+  }
+
+  export type PlayEventMaxAggregateOutputType = {
+    id: number | null
+    userId: number | null
+    eventUuid: string | null
+    trackId: number | null
+    albumId: number | null
+    artistId: number | null
+    trackName: string | null
+    artistName: string | null
+    albumName: string | null
+    trackType: $Enums.TrackType | null
+    duration: number | null
+    cover: string | null
+    playedMs: number | null
+    startedAt: Date | null
+    endedAt: Date | null
+    progressStart: number | null
+    progressEnd: number | null
+    completed: boolean | null
+    deviceId: number | null
+    deviceName: string | null
+    platform: string | null
+    clientType: string | null
+    source: string | null
+    isSyncMode: boolean | null
+    createdAt: Date | null
+  }
+
+  export type PlayEventCountAggregateOutputType = {
+    id: number
+    userId: number
+    eventUuid: number
+    trackId: number
+    albumId: number
+    artistId: number
+    trackName: number
+    artistName: number
+    albumName: number
+    trackType: number
+    duration: number
+    cover: number
+    playedMs: number
+    startedAt: number
+    endedAt: number
+    progressStart: number
+    progressEnd: number
+    completed: number
+    deviceId: number
+    deviceName: number
+    platform: number
+    clientType: number
+    source: number
+    isSyncMode: number
+    createdAt: number
+    _all: number
+  }
+
+
+  export type PlayEventAvgAggregateInputType = {
+    id?: true
+    userId?: true
+    trackId?: true
+    albumId?: true
+    artistId?: true
+    duration?: true
+    playedMs?: true
+    progressStart?: true
+    progressEnd?: true
+    deviceId?: true
+  }
+
+  export type PlayEventSumAggregateInputType = {
+    id?: true
+    userId?: true
+    trackId?: true
+    albumId?: true
+    artistId?: true
+    duration?: true
+    playedMs?: true
+    progressStart?: true
+    progressEnd?: true
+    deviceId?: true
+  }
+
+  export type PlayEventMinAggregateInputType = {
+    id?: true
+    userId?: true
+    eventUuid?: true
+    trackId?: true
+    albumId?: true
+    artistId?: true
+    trackName?: true
+    artistName?: true
+    albumName?: true
+    trackType?: true
+    duration?: true
+    cover?: true
+    playedMs?: true
+    startedAt?: true
+    endedAt?: true
+    progressStart?: true
+    progressEnd?: true
+    completed?: true
+    deviceId?: true
+    deviceName?: true
+    platform?: true
+    clientType?: true
+    source?: true
+    isSyncMode?: true
+    createdAt?: true
+  }
+
+  export type PlayEventMaxAggregateInputType = {
+    id?: true
+    userId?: true
+    eventUuid?: true
+    trackId?: true
+    albumId?: true
+    artistId?: true
+    trackName?: true
+    artistName?: true
+    albumName?: true
+    trackType?: true
+    duration?: true
+    cover?: true
+    playedMs?: true
+    startedAt?: true
+    endedAt?: true
+    progressStart?: true
+    progressEnd?: true
+    completed?: true
+    deviceId?: true
+    deviceName?: true
+    platform?: true
+    clientType?: true
+    source?: true
+    isSyncMode?: true
+    createdAt?: true
+  }
+
+  export type PlayEventCountAggregateInputType = {
+    id?: true
+    userId?: true
+    eventUuid?: true
+    trackId?: true
+    albumId?: true
+    artistId?: true
+    trackName?: true
+    artistName?: true
+    albumName?: true
+    trackType?: true
+    duration?: true
+    cover?: true
+    playedMs?: true
+    startedAt?: true
+    endedAt?: true
+    progressStart?: true
+    progressEnd?: true
+    completed?: true
+    deviceId?: true
+    deviceName?: true
+    platform?: true
+    clientType?: true
+    source?: true
+    isSyncMode?: true
+    createdAt?: true
+    _all?: true
+  }
+
+  export type PlayEventAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which PlayEvent to aggregate.
+     */
+    where?: PlayEventWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of PlayEvents to fetch.
+     */
+    orderBy?: PlayEventOrderByWithRelationInput | PlayEventOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the start position
+     */
+    cursor?: PlayEventWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` PlayEvents from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` PlayEvents.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Count returned PlayEvents
+    **/
+    _count?: true | PlayEventCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to average
+    **/
+    _avg?: PlayEventAvgAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to sum
+    **/
+    _sum?: PlayEventSumAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the minimum value
+    **/
+    _min?: PlayEventMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the maximum value
+    **/
+    _max?: PlayEventMaxAggregateInputType
+  }
+
+  export type GetPlayEventAggregateType<T extends PlayEventAggregateArgs> = {
+        [P in keyof T & keyof AggregatePlayEvent]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregatePlayEvent[P]>
+      : GetScalarType<T[P], AggregatePlayEvent[P]>
+  }
+
+
+
+
+  export type PlayEventGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: PlayEventWhereInput
+    orderBy?: PlayEventOrderByWithAggregationInput | PlayEventOrderByWithAggregationInput[]
+    by: PlayEventScalarFieldEnum[] | PlayEventScalarFieldEnum
+    having?: PlayEventScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: PlayEventCountAggregateInputType | true
+    _avg?: PlayEventAvgAggregateInputType
+    _sum?: PlayEventSumAggregateInputType
+    _min?: PlayEventMinAggregateInputType
+    _max?: PlayEventMaxAggregateInputType
+  }
+
+  export type PlayEventGroupByOutputType = {
+    id: number
+    userId: number
+    eventUuid: string
+    trackId: number | null
+    albumId: number | null
+    artistId: number | null
+    trackName: string
+    artistName: string | null
+    albumName: string | null
+    trackType: $Enums.TrackType
+    duration: number | null
+    cover: string | null
+    playedMs: number
+    startedAt: Date
+    endedAt: Date
+    progressStart: number
+    progressEnd: number
+    completed: boolean
+    deviceId: number | null
+    deviceName: string | null
+    platform: string | null
+    clientType: string | null
+    source: string
+    isSyncMode: boolean
+    createdAt: Date
+    _count: PlayEventCountAggregateOutputType | null
+    _avg: PlayEventAvgAggregateOutputType | null
+    _sum: PlayEventSumAggregateOutputType | null
+    _min: PlayEventMinAggregateOutputType | null
+    _max: PlayEventMaxAggregateOutputType | null
+  }
+
+  type GetPlayEventGroupByPayload<T extends PlayEventGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<PlayEventGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof PlayEventGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], PlayEventGroupByOutputType[P]>
+            : GetScalarType<T[P], PlayEventGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type PlayEventSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    userId?: boolean
+    eventUuid?: boolean
+    trackId?: boolean
+    albumId?: boolean
+    artistId?: boolean
+    trackName?: boolean
+    artistName?: boolean
+    albumName?: boolean
+    trackType?: boolean
+    duration?: boolean
+    cover?: boolean
+    playedMs?: boolean
+    startedAt?: boolean
+    endedAt?: boolean
+    progressStart?: boolean
+    progressEnd?: boolean
+    completed?: boolean
+    deviceId?: boolean
+    deviceName?: boolean
+    platform?: boolean
+    clientType?: boolean
+    source?: boolean
+    isSyncMode?: boolean
+    createdAt?: boolean
+  }, ExtArgs["result"]["playEvent"]>
+
+  export type PlayEventSelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    userId?: boolean
+    eventUuid?: boolean
+    trackId?: boolean
+    albumId?: boolean
+    artistId?: boolean
+    trackName?: boolean
+    artistName?: boolean
+    albumName?: boolean
+    trackType?: boolean
+    duration?: boolean
+    cover?: boolean
+    playedMs?: boolean
+    startedAt?: boolean
+    endedAt?: boolean
+    progressStart?: boolean
+    progressEnd?: boolean
+    completed?: boolean
+    deviceId?: boolean
+    deviceName?: boolean
+    platform?: boolean
+    clientType?: boolean
+    source?: boolean
+    isSyncMode?: boolean
+    createdAt?: boolean
+  }, ExtArgs["result"]["playEvent"]>
+
+  export type PlayEventSelectUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    userId?: boolean
+    eventUuid?: boolean
+    trackId?: boolean
+    albumId?: boolean
+    artistId?: boolean
+    trackName?: boolean
+    artistName?: boolean
+    albumName?: boolean
+    trackType?: boolean
+    duration?: boolean
+    cover?: boolean
+    playedMs?: boolean
+    startedAt?: boolean
+    endedAt?: boolean
+    progressStart?: boolean
+    progressEnd?: boolean
+    completed?: boolean
+    deviceId?: boolean
+    deviceName?: boolean
+    platform?: boolean
+    clientType?: boolean
+    source?: boolean
+    isSyncMode?: boolean
+    createdAt?: boolean
+  }, ExtArgs["result"]["playEvent"]>
+
+  export type PlayEventSelectScalar = {
+    id?: boolean
+    userId?: boolean
+    eventUuid?: boolean
+    trackId?: boolean
+    albumId?: boolean
+    artistId?: boolean
+    trackName?: boolean
+    artistName?: boolean
+    albumName?: boolean
+    trackType?: boolean
+    duration?: boolean
+    cover?: boolean
+    playedMs?: boolean
+    startedAt?: boolean
+    endedAt?: boolean
+    progressStart?: boolean
+    progressEnd?: boolean
+    completed?: boolean
+    deviceId?: boolean
+    deviceName?: boolean
+    platform?: boolean
+    clientType?: boolean
+    source?: boolean
+    isSyncMode?: boolean
+    createdAt?: boolean
+  }
+
+  export type PlayEventOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "userId" | "eventUuid" | "trackId" | "albumId" | "artistId" | "trackName" | "artistName" | "albumName" | "trackType" | "duration" | "cover" | "playedMs" | "startedAt" | "endedAt" | "progressStart" | "progressEnd" | "completed" | "deviceId" | "deviceName" | "platform" | "clientType" | "source" | "isSyncMode" | "createdAt", ExtArgs["result"]["playEvent"]>
+
+  export type $PlayEventPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "PlayEvent"
+    objects: {}
+    scalars: $Extensions.GetPayloadResult<{
+      id: number
+      /**
+       * 用户 ID（不建外键）
+       */
+      userId: number
+      /**
+       * 端上生成的事件唯一 ID，用于幂等去重（弱网重试 / 重复 flush）
+       */
+      eventUuid: string
+      /**
+       * 关联实体 ID（不建外键，实体被删后仍保留）
+       */
+      trackId: number | null
+      albumId: number | null
+      artistId: number | null
+      /**
+       * 曲目快照：报告不依赖媒体库当前状态
+       */
+      trackName: string
+      artistName: string | null
+      albumName: string | null
+      trackType: $Enums.TrackType
+      duration: number | null
+      cover: string | null
+      /**
+       * 本次播放段实际播放时长（毫秒）。端上按 position 增量累计，暂停不计、seek 回退不计。
+       */
+      playedMs: number
+      /**
+       * 播放段起止时间（端上时间，UTC 存储；报告按用户时区换算）
+       */
+      startedAt: Date
+      endedAt: Date
+      /**
+       * 播放段起止时的播放位置（秒）
+       */
+      progressStart: number
+      progressEnd: number
+      /**
+       * 是否播完（progressEnd >= duration * 0.95）
+       */
+      completed: boolean
+      /**
+       * 设备维度：拿不到就写 null，绝不能因设备问题让写入失败
+       */
+      deviceId: number | null
+      deviceName: string | null
+      /**
+       * 设备平台：desktop / web / tablet / phone / mini / tv / watch
+       */
+      platform: string | null
+      /**
+       * 端类型：mobile / desktop / mini / harmony
+       */
+      clientType: string | null
+      /**
+       * 数据来源，固定 audiodock（只统计原生曲库）
+       */
+      source: string
+      /**
+       * 是否处于多端同步播放
+       */
+      isSyncMode: boolean
+      /**
+       * 服务端接收时间
+       */
+      createdAt: Date
+    }, ExtArgs["result"]["playEvent"]>
+    composites: {}
+  }
+
+  type PlayEventGetPayload<S extends boolean | null | undefined | PlayEventDefaultArgs> = $Result.GetResult<Prisma.$PlayEventPayload, S>
+
+  type PlayEventCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<PlayEventFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: PlayEventCountAggregateInputType | true
+    }
+
+  export interface PlayEventDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['PlayEvent'], meta: { name: 'PlayEvent' } }
+    /**
+     * Find zero or one PlayEvent that matches the filter.
+     * @param {PlayEventFindUniqueArgs} args - Arguments to find a PlayEvent
+     * @example
+     * // Get one PlayEvent
+     * const playEvent = await prisma.playEvent.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends PlayEventFindUniqueArgs>(args: SelectSubset<T, PlayEventFindUniqueArgs<ExtArgs>>): Prisma__PlayEventClient<$Result.GetResult<Prisma.$PlayEventPayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one PlayEvent that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {PlayEventFindUniqueOrThrowArgs} args - Arguments to find a PlayEvent
+     * @example
+     * // Get one PlayEvent
+     * const playEvent = await prisma.playEvent.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends PlayEventFindUniqueOrThrowArgs>(args: SelectSubset<T, PlayEventFindUniqueOrThrowArgs<ExtArgs>>): Prisma__PlayEventClient<$Result.GetResult<Prisma.$PlayEventPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first PlayEvent that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {PlayEventFindFirstArgs} args - Arguments to find a PlayEvent
+     * @example
+     * // Get one PlayEvent
+     * const playEvent = await prisma.playEvent.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends PlayEventFindFirstArgs>(args?: SelectSubset<T, PlayEventFindFirstArgs<ExtArgs>>): Prisma__PlayEventClient<$Result.GetResult<Prisma.$PlayEventPayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first PlayEvent that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {PlayEventFindFirstOrThrowArgs} args - Arguments to find a PlayEvent
+     * @example
+     * // Get one PlayEvent
+     * const playEvent = await prisma.playEvent.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends PlayEventFindFirstOrThrowArgs>(args?: SelectSubset<T, PlayEventFindFirstOrThrowArgs<ExtArgs>>): Prisma__PlayEventClient<$Result.GetResult<Prisma.$PlayEventPayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more PlayEvents that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {PlayEventFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all PlayEvents
+     * const playEvents = await prisma.playEvent.findMany()
+     * 
+     * // Get first 10 PlayEvents
+     * const playEvents = await prisma.playEvent.findMany({ take: 10 })
+     * 
+     * // Only select the `id`
+     * const playEventWithIdOnly = await prisma.playEvent.findMany({ select: { id: true } })
+     * 
+     */
+    findMany<T extends PlayEventFindManyArgs>(args?: SelectSubset<T, PlayEventFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$PlayEventPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a PlayEvent.
+     * @param {PlayEventCreateArgs} args - Arguments to create a PlayEvent.
+     * @example
+     * // Create one PlayEvent
+     * const PlayEvent = await prisma.playEvent.create({
+     *   data: {
+     *     // ... data to create a PlayEvent
+     *   }
+     * })
+     * 
+     */
+    create<T extends PlayEventCreateArgs>(args: SelectSubset<T, PlayEventCreateArgs<ExtArgs>>): Prisma__PlayEventClient<$Result.GetResult<Prisma.$PlayEventPayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many PlayEvents.
+     * @param {PlayEventCreateManyArgs} args - Arguments to create many PlayEvents.
+     * @example
+     * // Create many PlayEvents
+     * const playEvent = await prisma.playEvent.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *     
+     */
+    createMany<T extends PlayEventCreateManyArgs>(args?: SelectSubset<T, PlayEventCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create many PlayEvents and returns the data saved in the database.
+     * @param {PlayEventCreateManyAndReturnArgs} args - Arguments to create many PlayEvents.
+     * @example
+     * // Create many PlayEvents
+     * const playEvent = await prisma.playEvent.createManyAndReturn({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Create many PlayEvents and only return the `id`
+     * const playEventWithIdOnly = await prisma.playEvent.createManyAndReturn({
+     *   select: { id: true },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    createManyAndReturn<T extends PlayEventCreateManyAndReturnArgs>(args?: SelectSubset<T, PlayEventCreateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$PlayEventPayload<ExtArgs>, T, "createManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Delete a PlayEvent.
+     * @param {PlayEventDeleteArgs} args - Arguments to delete one PlayEvent.
+     * @example
+     * // Delete one PlayEvent
+     * const PlayEvent = await prisma.playEvent.delete({
+     *   where: {
+     *     // ... filter to delete one PlayEvent
+     *   }
+     * })
+     * 
+     */
+    delete<T extends PlayEventDeleteArgs>(args: SelectSubset<T, PlayEventDeleteArgs<ExtArgs>>): Prisma__PlayEventClient<$Result.GetResult<Prisma.$PlayEventPayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one PlayEvent.
+     * @param {PlayEventUpdateArgs} args - Arguments to update one PlayEvent.
+     * @example
+     * // Update one PlayEvent
+     * const playEvent = await prisma.playEvent.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    update<T extends PlayEventUpdateArgs>(args: SelectSubset<T, PlayEventUpdateArgs<ExtArgs>>): Prisma__PlayEventClient<$Result.GetResult<Prisma.$PlayEventPayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more PlayEvents.
+     * @param {PlayEventDeleteManyArgs} args - Arguments to filter PlayEvents to delete.
+     * @example
+     * // Delete a few PlayEvents
+     * const { count } = await prisma.playEvent.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     * 
+     */
+    deleteMany<T extends PlayEventDeleteManyArgs>(args?: SelectSubset<T, PlayEventDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more PlayEvents.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {PlayEventUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many PlayEvents
+     * const playEvent = await prisma.playEvent.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    updateMany<T extends PlayEventUpdateManyArgs>(args: SelectSubset<T, PlayEventUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more PlayEvents and returns the data updated in the database.
+     * @param {PlayEventUpdateManyAndReturnArgs} args - Arguments to update many PlayEvents.
+     * @example
+     * // Update many PlayEvents
+     * const playEvent = await prisma.playEvent.updateManyAndReturn({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Update zero or more PlayEvents and only return the `id`
+     * const playEventWithIdOnly = await prisma.playEvent.updateManyAndReturn({
+     *   select: { id: true },
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    updateManyAndReturn<T extends PlayEventUpdateManyAndReturnArgs>(args: SelectSubset<T, PlayEventUpdateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$PlayEventPayload<ExtArgs>, T, "updateManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Create or update one PlayEvent.
+     * @param {PlayEventUpsertArgs} args - Arguments to update or create a PlayEvent.
+     * @example
+     * // Update or create a PlayEvent
+     * const playEvent = await prisma.playEvent.upsert({
+     *   create: {
+     *     // ... data to create a PlayEvent
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the PlayEvent we want to update
+     *   }
+     * })
+     */
+    upsert<T extends PlayEventUpsertArgs>(args: SelectSubset<T, PlayEventUpsertArgs<ExtArgs>>): Prisma__PlayEventClient<$Result.GetResult<Prisma.$PlayEventPayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of PlayEvents.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {PlayEventCountArgs} args - Arguments to filter PlayEvents to count.
+     * @example
+     * // Count the number of PlayEvents
+     * const count = await prisma.playEvent.count({
+     *   where: {
+     *     // ... the filter for the PlayEvents we want to count
+     *   }
+     * })
+    **/
+    count<T extends PlayEventCountArgs>(
+      args?: Subset<T, PlayEventCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], PlayEventCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a PlayEvent.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {PlayEventAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends PlayEventAggregateArgs>(args: Subset<T, PlayEventAggregateArgs>): Prisma.PrismaPromise<GetPlayEventAggregateType<T>>
+
+    /**
+     * Group by PlayEvent.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {PlayEventGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     * 
+    **/
+    groupBy<
+      T extends PlayEventGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: PlayEventGroupByArgs['orderBy'] }
+        : { orderBy?: PlayEventGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, PlayEventGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetPlayEventGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the PlayEvent model
+   */
+  readonly fields: PlayEventFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for PlayEvent.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__PlayEventClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the PlayEvent model
+   */
+  interface PlayEventFieldRefs {
+    readonly id: FieldRef<"PlayEvent", 'Int'>
+    readonly userId: FieldRef<"PlayEvent", 'Int'>
+    readonly eventUuid: FieldRef<"PlayEvent", 'String'>
+    readonly trackId: FieldRef<"PlayEvent", 'Int'>
+    readonly albumId: FieldRef<"PlayEvent", 'Int'>
+    readonly artistId: FieldRef<"PlayEvent", 'Int'>
+    readonly trackName: FieldRef<"PlayEvent", 'String'>
+    readonly artistName: FieldRef<"PlayEvent", 'String'>
+    readonly albumName: FieldRef<"PlayEvent", 'String'>
+    readonly trackType: FieldRef<"PlayEvent", 'TrackType'>
+    readonly duration: FieldRef<"PlayEvent", 'Int'>
+    readonly cover: FieldRef<"PlayEvent", 'String'>
+    readonly playedMs: FieldRef<"PlayEvent", 'Int'>
+    readonly startedAt: FieldRef<"PlayEvent", 'DateTime'>
+    readonly endedAt: FieldRef<"PlayEvent", 'DateTime'>
+    readonly progressStart: FieldRef<"PlayEvent", 'Int'>
+    readonly progressEnd: FieldRef<"PlayEvent", 'Int'>
+    readonly completed: FieldRef<"PlayEvent", 'Boolean'>
+    readonly deviceId: FieldRef<"PlayEvent", 'Int'>
+    readonly deviceName: FieldRef<"PlayEvent", 'String'>
+    readonly platform: FieldRef<"PlayEvent", 'String'>
+    readonly clientType: FieldRef<"PlayEvent", 'String'>
+    readonly source: FieldRef<"PlayEvent", 'String'>
+    readonly isSyncMode: FieldRef<"PlayEvent", 'Boolean'>
+    readonly createdAt: FieldRef<"PlayEvent", 'DateTime'>
+  }
+    
+
+  // Custom InputTypes
+  /**
+   * PlayEvent findUnique
+   */
+  export type PlayEventFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlayEvent
+     */
+    select?: PlayEventSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlayEvent
+     */
+    omit?: PlayEventOmit<ExtArgs> | null
+    /**
+     * Filter, which PlayEvent to fetch.
+     */
+    where: PlayEventWhereUniqueInput
+  }
+
+  /**
+   * PlayEvent findUniqueOrThrow
+   */
+  export type PlayEventFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlayEvent
+     */
+    select?: PlayEventSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlayEvent
+     */
+    omit?: PlayEventOmit<ExtArgs> | null
+    /**
+     * Filter, which PlayEvent to fetch.
+     */
+    where: PlayEventWhereUniqueInput
+  }
+
+  /**
+   * PlayEvent findFirst
+   */
+  export type PlayEventFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlayEvent
+     */
+    select?: PlayEventSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlayEvent
+     */
+    omit?: PlayEventOmit<ExtArgs> | null
+    /**
+     * Filter, which PlayEvent to fetch.
+     */
+    where?: PlayEventWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of PlayEvents to fetch.
+     */
+    orderBy?: PlayEventOrderByWithRelationInput | PlayEventOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for PlayEvents.
+     */
+    cursor?: PlayEventWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` PlayEvents from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` PlayEvents.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of PlayEvents.
+     */
+    distinct?: PlayEventScalarFieldEnum | PlayEventScalarFieldEnum[]
+  }
+
+  /**
+   * PlayEvent findFirstOrThrow
+   */
+  export type PlayEventFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlayEvent
+     */
+    select?: PlayEventSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlayEvent
+     */
+    omit?: PlayEventOmit<ExtArgs> | null
+    /**
+     * Filter, which PlayEvent to fetch.
+     */
+    where?: PlayEventWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of PlayEvents to fetch.
+     */
+    orderBy?: PlayEventOrderByWithRelationInput | PlayEventOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for PlayEvents.
+     */
+    cursor?: PlayEventWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` PlayEvents from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` PlayEvents.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of PlayEvents.
+     */
+    distinct?: PlayEventScalarFieldEnum | PlayEventScalarFieldEnum[]
+  }
+
+  /**
+   * PlayEvent findMany
+   */
+  export type PlayEventFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlayEvent
+     */
+    select?: PlayEventSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlayEvent
+     */
+    omit?: PlayEventOmit<ExtArgs> | null
+    /**
+     * Filter, which PlayEvents to fetch.
+     */
+    where?: PlayEventWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of PlayEvents to fetch.
+     */
+    orderBy?: PlayEventOrderByWithRelationInput | PlayEventOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for listing PlayEvents.
+     */
+    cursor?: PlayEventWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` PlayEvents from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` PlayEvents.
+     */
+    skip?: number
+    distinct?: PlayEventScalarFieldEnum | PlayEventScalarFieldEnum[]
+  }
+
+  /**
+   * PlayEvent create
+   */
+  export type PlayEventCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlayEvent
+     */
+    select?: PlayEventSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlayEvent
+     */
+    omit?: PlayEventOmit<ExtArgs> | null
+    /**
+     * The data needed to create a PlayEvent.
+     */
+    data: XOR<PlayEventCreateInput, PlayEventUncheckedCreateInput>
+  }
+
+  /**
+   * PlayEvent createMany
+   */
+  export type PlayEventCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many PlayEvents.
+     */
+    data: PlayEventCreateManyInput | PlayEventCreateManyInput[]
+  }
+
+  /**
+   * PlayEvent createManyAndReturn
+   */
+  export type PlayEventCreateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlayEvent
+     */
+    select?: PlayEventSelectCreateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlayEvent
+     */
+    omit?: PlayEventOmit<ExtArgs> | null
+    /**
+     * The data used to create many PlayEvents.
+     */
+    data: PlayEventCreateManyInput | PlayEventCreateManyInput[]
+  }
+
+  /**
+   * PlayEvent update
+   */
+  export type PlayEventUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlayEvent
+     */
+    select?: PlayEventSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlayEvent
+     */
+    omit?: PlayEventOmit<ExtArgs> | null
+    /**
+     * The data needed to update a PlayEvent.
+     */
+    data: XOR<PlayEventUpdateInput, PlayEventUncheckedUpdateInput>
+    /**
+     * Choose, which PlayEvent to update.
+     */
+    where: PlayEventWhereUniqueInput
+  }
+
+  /**
+   * PlayEvent updateMany
+   */
+  export type PlayEventUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update PlayEvents.
+     */
+    data: XOR<PlayEventUpdateManyMutationInput, PlayEventUncheckedUpdateManyInput>
+    /**
+     * Filter which PlayEvents to update
+     */
+    where?: PlayEventWhereInput
+    /**
+     * Limit how many PlayEvents to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * PlayEvent updateManyAndReturn
+   */
+  export type PlayEventUpdateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlayEvent
+     */
+    select?: PlayEventSelectUpdateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlayEvent
+     */
+    omit?: PlayEventOmit<ExtArgs> | null
+    /**
+     * The data used to update PlayEvents.
+     */
+    data: XOR<PlayEventUpdateManyMutationInput, PlayEventUncheckedUpdateManyInput>
+    /**
+     * Filter which PlayEvents to update
+     */
+    where?: PlayEventWhereInput
+    /**
+     * Limit how many PlayEvents to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * PlayEvent upsert
+   */
+  export type PlayEventUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlayEvent
+     */
+    select?: PlayEventSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlayEvent
+     */
+    omit?: PlayEventOmit<ExtArgs> | null
+    /**
+     * The filter to search for the PlayEvent to update in case it exists.
+     */
+    where: PlayEventWhereUniqueInput
+    /**
+     * In case the PlayEvent found by the `where` argument doesn't exist, create a new PlayEvent with this data.
+     */
+    create: XOR<PlayEventCreateInput, PlayEventUncheckedCreateInput>
+    /**
+     * In case the PlayEvent was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<PlayEventUpdateInput, PlayEventUncheckedUpdateInput>
+  }
+
+  /**
+   * PlayEvent delete
+   */
+  export type PlayEventDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlayEvent
+     */
+    select?: PlayEventSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlayEvent
+     */
+    omit?: PlayEventOmit<ExtArgs> | null
+    /**
+     * Filter which PlayEvent to delete.
+     */
+    where: PlayEventWhereUniqueInput
+  }
+
+  /**
+   * PlayEvent deleteMany
+   */
+  export type PlayEventDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which PlayEvents to delete
+     */
+    where?: PlayEventWhereInput
+    /**
+     * Limit how many PlayEvents to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * PlayEvent without action
+   */
+  export type PlayEventDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlayEvent
+     */
+    select?: PlayEventSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlayEvent
+     */
+    omit?: PlayEventOmit<ExtArgs> | null
+  }
+
+
+  /**
    * Enums
    */
 
@@ -30777,6 +32241,37 @@ export namespace Prisma {
   };
 
   export type PluginLogScalarFieldEnum = (typeof PluginLogScalarFieldEnum)[keyof typeof PluginLogScalarFieldEnum]
+
+
+  export const PlayEventScalarFieldEnum: {
+    id: 'id',
+    userId: 'userId',
+    eventUuid: 'eventUuid',
+    trackId: 'trackId',
+    albumId: 'albumId',
+    artistId: 'artistId',
+    trackName: 'trackName',
+    artistName: 'artistName',
+    albumName: 'albumName',
+    trackType: 'trackType',
+    duration: 'duration',
+    cover: 'cover',
+    playedMs: 'playedMs',
+    startedAt: 'startedAt',
+    endedAt: 'endedAt',
+    progressStart: 'progressStart',
+    progressEnd: 'progressEnd',
+    completed: 'completed',
+    deviceId: 'deviceId',
+    deviceName: 'deviceName',
+    platform: 'platform',
+    clientType: 'clientType',
+    source: 'source',
+    isSyncMode: 'isSyncMode',
+    createdAt: 'createdAt'
+  };
+
+  export type PlayEventScalarFieldEnum = (typeof PlayEventScalarFieldEnum)[keyof typeof PlayEventScalarFieldEnum]
 
 
   export const SortOrder: {
@@ -32620,6 +34115,161 @@ export namespace Prisma {
     createdAt?: DateTimeWithAggregatesFilter<"PluginLog"> | Date | string
   }
 
+  export type PlayEventWhereInput = {
+    AND?: PlayEventWhereInput | PlayEventWhereInput[]
+    OR?: PlayEventWhereInput[]
+    NOT?: PlayEventWhereInput | PlayEventWhereInput[]
+    id?: IntFilter<"PlayEvent"> | number
+    userId?: IntFilter<"PlayEvent"> | number
+    eventUuid?: StringFilter<"PlayEvent"> | string
+    trackId?: IntNullableFilter<"PlayEvent"> | number | null
+    albumId?: IntNullableFilter<"PlayEvent"> | number | null
+    artistId?: IntNullableFilter<"PlayEvent"> | number | null
+    trackName?: StringFilter<"PlayEvent"> | string
+    artistName?: StringNullableFilter<"PlayEvent"> | string | null
+    albumName?: StringNullableFilter<"PlayEvent"> | string | null
+    trackType?: EnumTrackTypeFilter<"PlayEvent"> | $Enums.TrackType
+    duration?: IntNullableFilter<"PlayEvent"> | number | null
+    cover?: StringNullableFilter<"PlayEvent"> | string | null
+    playedMs?: IntFilter<"PlayEvent"> | number
+    startedAt?: DateTimeFilter<"PlayEvent"> | Date | string
+    endedAt?: DateTimeFilter<"PlayEvent"> | Date | string
+    progressStart?: IntFilter<"PlayEvent"> | number
+    progressEnd?: IntFilter<"PlayEvent"> | number
+    completed?: BoolFilter<"PlayEvent"> | boolean
+    deviceId?: IntNullableFilter<"PlayEvent"> | number | null
+    deviceName?: StringNullableFilter<"PlayEvent"> | string | null
+    platform?: StringNullableFilter<"PlayEvent"> | string | null
+    clientType?: StringNullableFilter<"PlayEvent"> | string | null
+    source?: StringFilter<"PlayEvent"> | string
+    isSyncMode?: BoolFilter<"PlayEvent"> | boolean
+    createdAt?: DateTimeFilter<"PlayEvent"> | Date | string
+  }
+
+  export type PlayEventOrderByWithRelationInput = {
+    id?: SortOrder
+    userId?: SortOrder
+    eventUuid?: SortOrder
+    trackId?: SortOrderInput | SortOrder
+    albumId?: SortOrderInput | SortOrder
+    artistId?: SortOrderInput | SortOrder
+    trackName?: SortOrder
+    artistName?: SortOrderInput | SortOrder
+    albumName?: SortOrderInput | SortOrder
+    trackType?: SortOrder
+    duration?: SortOrderInput | SortOrder
+    cover?: SortOrderInput | SortOrder
+    playedMs?: SortOrder
+    startedAt?: SortOrder
+    endedAt?: SortOrder
+    progressStart?: SortOrder
+    progressEnd?: SortOrder
+    completed?: SortOrder
+    deviceId?: SortOrderInput | SortOrder
+    deviceName?: SortOrderInput | SortOrder
+    platform?: SortOrderInput | SortOrder
+    clientType?: SortOrderInput | SortOrder
+    source?: SortOrder
+    isSyncMode?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type PlayEventWhereUniqueInput = Prisma.AtLeast<{
+    id?: number
+    userId_eventUuid?: PlayEventUserIdEventUuidCompoundUniqueInput
+    AND?: PlayEventWhereInput | PlayEventWhereInput[]
+    OR?: PlayEventWhereInput[]
+    NOT?: PlayEventWhereInput | PlayEventWhereInput[]
+    userId?: IntFilter<"PlayEvent"> | number
+    eventUuid?: StringFilter<"PlayEvent"> | string
+    trackId?: IntNullableFilter<"PlayEvent"> | number | null
+    albumId?: IntNullableFilter<"PlayEvent"> | number | null
+    artistId?: IntNullableFilter<"PlayEvent"> | number | null
+    trackName?: StringFilter<"PlayEvent"> | string
+    artistName?: StringNullableFilter<"PlayEvent"> | string | null
+    albumName?: StringNullableFilter<"PlayEvent"> | string | null
+    trackType?: EnumTrackTypeFilter<"PlayEvent"> | $Enums.TrackType
+    duration?: IntNullableFilter<"PlayEvent"> | number | null
+    cover?: StringNullableFilter<"PlayEvent"> | string | null
+    playedMs?: IntFilter<"PlayEvent"> | number
+    startedAt?: DateTimeFilter<"PlayEvent"> | Date | string
+    endedAt?: DateTimeFilter<"PlayEvent"> | Date | string
+    progressStart?: IntFilter<"PlayEvent"> | number
+    progressEnd?: IntFilter<"PlayEvent"> | number
+    completed?: BoolFilter<"PlayEvent"> | boolean
+    deviceId?: IntNullableFilter<"PlayEvent"> | number | null
+    deviceName?: StringNullableFilter<"PlayEvent"> | string | null
+    platform?: StringNullableFilter<"PlayEvent"> | string | null
+    clientType?: StringNullableFilter<"PlayEvent"> | string | null
+    source?: StringFilter<"PlayEvent"> | string
+    isSyncMode?: BoolFilter<"PlayEvent"> | boolean
+    createdAt?: DateTimeFilter<"PlayEvent"> | Date | string
+  }, "id" | "userId_eventUuid">
+
+  export type PlayEventOrderByWithAggregationInput = {
+    id?: SortOrder
+    userId?: SortOrder
+    eventUuid?: SortOrder
+    trackId?: SortOrderInput | SortOrder
+    albumId?: SortOrderInput | SortOrder
+    artistId?: SortOrderInput | SortOrder
+    trackName?: SortOrder
+    artistName?: SortOrderInput | SortOrder
+    albumName?: SortOrderInput | SortOrder
+    trackType?: SortOrder
+    duration?: SortOrderInput | SortOrder
+    cover?: SortOrderInput | SortOrder
+    playedMs?: SortOrder
+    startedAt?: SortOrder
+    endedAt?: SortOrder
+    progressStart?: SortOrder
+    progressEnd?: SortOrder
+    completed?: SortOrder
+    deviceId?: SortOrderInput | SortOrder
+    deviceName?: SortOrderInput | SortOrder
+    platform?: SortOrderInput | SortOrder
+    clientType?: SortOrderInput | SortOrder
+    source?: SortOrder
+    isSyncMode?: SortOrder
+    createdAt?: SortOrder
+    _count?: PlayEventCountOrderByAggregateInput
+    _avg?: PlayEventAvgOrderByAggregateInput
+    _max?: PlayEventMaxOrderByAggregateInput
+    _min?: PlayEventMinOrderByAggregateInput
+    _sum?: PlayEventSumOrderByAggregateInput
+  }
+
+  export type PlayEventScalarWhereWithAggregatesInput = {
+    AND?: PlayEventScalarWhereWithAggregatesInput | PlayEventScalarWhereWithAggregatesInput[]
+    OR?: PlayEventScalarWhereWithAggregatesInput[]
+    NOT?: PlayEventScalarWhereWithAggregatesInput | PlayEventScalarWhereWithAggregatesInput[]
+    id?: IntWithAggregatesFilter<"PlayEvent"> | number
+    userId?: IntWithAggregatesFilter<"PlayEvent"> | number
+    eventUuid?: StringWithAggregatesFilter<"PlayEvent"> | string
+    trackId?: IntNullableWithAggregatesFilter<"PlayEvent"> | number | null
+    albumId?: IntNullableWithAggregatesFilter<"PlayEvent"> | number | null
+    artistId?: IntNullableWithAggregatesFilter<"PlayEvent"> | number | null
+    trackName?: StringWithAggregatesFilter<"PlayEvent"> | string
+    artistName?: StringNullableWithAggregatesFilter<"PlayEvent"> | string | null
+    albumName?: StringNullableWithAggregatesFilter<"PlayEvent"> | string | null
+    trackType?: EnumTrackTypeWithAggregatesFilter<"PlayEvent"> | $Enums.TrackType
+    duration?: IntNullableWithAggregatesFilter<"PlayEvent"> | number | null
+    cover?: StringNullableWithAggregatesFilter<"PlayEvent"> | string | null
+    playedMs?: IntWithAggregatesFilter<"PlayEvent"> | number
+    startedAt?: DateTimeWithAggregatesFilter<"PlayEvent"> | Date | string
+    endedAt?: DateTimeWithAggregatesFilter<"PlayEvent"> | Date | string
+    progressStart?: IntWithAggregatesFilter<"PlayEvent"> | number
+    progressEnd?: IntWithAggregatesFilter<"PlayEvent"> | number
+    completed?: BoolWithAggregatesFilter<"PlayEvent"> | boolean
+    deviceId?: IntNullableWithAggregatesFilter<"PlayEvent"> | number | null
+    deviceName?: StringNullableWithAggregatesFilter<"PlayEvent"> | string | null
+    platform?: StringNullableWithAggregatesFilter<"PlayEvent"> | string | null
+    clientType?: StringNullableWithAggregatesFilter<"PlayEvent"> | string | null
+    source?: StringWithAggregatesFilter<"PlayEvent"> | string
+    isSyncMode?: BoolWithAggregatesFilter<"PlayEvent"> | boolean
+    createdAt?: DateTimeWithAggregatesFilter<"PlayEvent"> | Date | string
+  }
+
   export type TrackCreateInput = {
     name: string
     fileName?: string | null
@@ -34403,6 +36053,199 @@ export namespace Prisma {
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
+  export type PlayEventCreateInput = {
+    userId: number
+    eventUuid: string
+    trackId?: number | null
+    albumId?: number | null
+    artistId?: number | null
+    trackName?: string
+    artistName?: string | null
+    albumName?: string | null
+    trackType?: $Enums.TrackType
+    duration?: number | null
+    cover?: string | null
+    playedMs?: number
+    startedAt: Date | string
+    endedAt: Date | string
+    progressStart?: number
+    progressEnd?: number
+    completed?: boolean
+    deviceId?: number | null
+    deviceName?: string | null
+    platform?: string | null
+    clientType?: string | null
+    source?: string
+    isSyncMode?: boolean
+    createdAt?: Date | string
+  }
+
+  export type PlayEventUncheckedCreateInput = {
+    id?: number
+    userId: number
+    eventUuid: string
+    trackId?: number | null
+    albumId?: number | null
+    artistId?: number | null
+    trackName?: string
+    artistName?: string | null
+    albumName?: string | null
+    trackType?: $Enums.TrackType
+    duration?: number | null
+    cover?: string | null
+    playedMs?: number
+    startedAt: Date | string
+    endedAt: Date | string
+    progressStart?: number
+    progressEnd?: number
+    completed?: boolean
+    deviceId?: number | null
+    deviceName?: string | null
+    platform?: string | null
+    clientType?: string | null
+    source?: string
+    isSyncMode?: boolean
+    createdAt?: Date | string
+  }
+
+  export type PlayEventUpdateInput = {
+    userId?: IntFieldUpdateOperationsInput | number
+    eventUuid?: StringFieldUpdateOperationsInput | string
+    trackId?: NullableIntFieldUpdateOperationsInput | number | null
+    albumId?: NullableIntFieldUpdateOperationsInput | number | null
+    artistId?: NullableIntFieldUpdateOperationsInput | number | null
+    trackName?: StringFieldUpdateOperationsInput | string
+    artistName?: NullableStringFieldUpdateOperationsInput | string | null
+    albumName?: NullableStringFieldUpdateOperationsInput | string | null
+    trackType?: EnumTrackTypeFieldUpdateOperationsInput | $Enums.TrackType
+    duration?: NullableIntFieldUpdateOperationsInput | number | null
+    cover?: NullableStringFieldUpdateOperationsInput | string | null
+    playedMs?: IntFieldUpdateOperationsInput | number
+    startedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    endedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    progressStart?: IntFieldUpdateOperationsInput | number
+    progressEnd?: IntFieldUpdateOperationsInput | number
+    completed?: BoolFieldUpdateOperationsInput | boolean
+    deviceId?: NullableIntFieldUpdateOperationsInput | number | null
+    deviceName?: NullableStringFieldUpdateOperationsInput | string | null
+    platform?: NullableStringFieldUpdateOperationsInput | string | null
+    clientType?: NullableStringFieldUpdateOperationsInput | string | null
+    source?: StringFieldUpdateOperationsInput | string
+    isSyncMode?: BoolFieldUpdateOperationsInput | boolean
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type PlayEventUncheckedUpdateInput = {
+    id?: IntFieldUpdateOperationsInput | number
+    userId?: IntFieldUpdateOperationsInput | number
+    eventUuid?: StringFieldUpdateOperationsInput | string
+    trackId?: NullableIntFieldUpdateOperationsInput | number | null
+    albumId?: NullableIntFieldUpdateOperationsInput | number | null
+    artistId?: NullableIntFieldUpdateOperationsInput | number | null
+    trackName?: StringFieldUpdateOperationsInput | string
+    artistName?: NullableStringFieldUpdateOperationsInput | string | null
+    albumName?: NullableStringFieldUpdateOperationsInput | string | null
+    trackType?: EnumTrackTypeFieldUpdateOperationsInput | $Enums.TrackType
+    duration?: NullableIntFieldUpdateOperationsInput | number | null
+    cover?: NullableStringFieldUpdateOperationsInput | string | null
+    playedMs?: IntFieldUpdateOperationsInput | number
+    startedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    endedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    progressStart?: IntFieldUpdateOperationsInput | number
+    progressEnd?: IntFieldUpdateOperationsInput | number
+    completed?: BoolFieldUpdateOperationsInput | boolean
+    deviceId?: NullableIntFieldUpdateOperationsInput | number | null
+    deviceName?: NullableStringFieldUpdateOperationsInput | string | null
+    platform?: NullableStringFieldUpdateOperationsInput | string | null
+    clientType?: NullableStringFieldUpdateOperationsInput | string | null
+    source?: StringFieldUpdateOperationsInput | string
+    isSyncMode?: BoolFieldUpdateOperationsInput | boolean
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type PlayEventCreateManyInput = {
+    id?: number
+    userId: number
+    eventUuid: string
+    trackId?: number | null
+    albumId?: number | null
+    artistId?: number | null
+    trackName?: string
+    artistName?: string | null
+    albumName?: string | null
+    trackType?: $Enums.TrackType
+    duration?: number | null
+    cover?: string | null
+    playedMs?: number
+    startedAt: Date | string
+    endedAt: Date | string
+    progressStart?: number
+    progressEnd?: number
+    completed?: boolean
+    deviceId?: number | null
+    deviceName?: string | null
+    platform?: string | null
+    clientType?: string | null
+    source?: string
+    isSyncMode?: boolean
+    createdAt?: Date | string
+  }
+
+  export type PlayEventUpdateManyMutationInput = {
+    userId?: IntFieldUpdateOperationsInput | number
+    eventUuid?: StringFieldUpdateOperationsInput | string
+    trackId?: NullableIntFieldUpdateOperationsInput | number | null
+    albumId?: NullableIntFieldUpdateOperationsInput | number | null
+    artistId?: NullableIntFieldUpdateOperationsInput | number | null
+    trackName?: StringFieldUpdateOperationsInput | string
+    artistName?: NullableStringFieldUpdateOperationsInput | string | null
+    albumName?: NullableStringFieldUpdateOperationsInput | string | null
+    trackType?: EnumTrackTypeFieldUpdateOperationsInput | $Enums.TrackType
+    duration?: NullableIntFieldUpdateOperationsInput | number | null
+    cover?: NullableStringFieldUpdateOperationsInput | string | null
+    playedMs?: IntFieldUpdateOperationsInput | number
+    startedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    endedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    progressStart?: IntFieldUpdateOperationsInput | number
+    progressEnd?: IntFieldUpdateOperationsInput | number
+    completed?: BoolFieldUpdateOperationsInput | boolean
+    deviceId?: NullableIntFieldUpdateOperationsInput | number | null
+    deviceName?: NullableStringFieldUpdateOperationsInput | string | null
+    platform?: NullableStringFieldUpdateOperationsInput | string | null
+    clientType?: NullableStringFieldUpdateOperationsInput | string | null
+    source?: StringFieldUpdateOperationsInput | string
+    isSyncMode?: BoolFieldUpdateOperationsInput | boolean
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type PlayEventUncheckedUpdateManyInput = {
+    id?: IntFieldUpdateOperationsInput | number
+    userId?: IntFieldUpdateOperationsInput | number
+    eventUuid?: StringFieldUpdateOperationsInput | string
+    trackId?: NullableIntFieldUpdateOperationsInput | number | null
+    albumId?: NullableIntFieldUpdateOperationsInput | number | null
+    artistId?: NullableIntFieldUpdateOperationsInput | number | null
+    trackName?: StringFieldUpdateOperationsInput | string
+    artistName?: NullableStringFieldUpdateOperationsInput | string | null
+    albumName?: NullableStringFieldUpdateOperationsInput | string | null
+    trackType?: EnumTrackTypeFieldUpdateOperationsInput | $Enums.TrackType
+    duration?: NullableIntFieldUpdateOperationsInput | number | null
+    cover?: NullableStringFieldUpdateOperationsInput | string | null
+    playedMs?: IntFieldUpdateOperationsInput | number
+    startedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    endedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    progressStart?: IntFieldUpdateOperationsInput | number
+    progressEnd?: IntFieldUpdateOperationsInput | number
+    completed?: BoolFieldUpdateOperationsInput | boolean
+    deviceId?: NullableIntFieldUpdateOperationsInput | number | null
+    deviceName?: NullableStringFieldUpdateOperationsInput | string | null
+    platform?: NullableStringFieldUpdateOperationsInput | string | null
+    clientType?: NullableStringFieldUpdateOperationsInput | string | null
+    source?: StringFieldUpdateOperationsInput | string
+    isSyncMode?: BoolFieldUpdateOperationsInput | boolean
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
   export type IntFilter<$PrismaModel = never> = {
     equals?: number | IntFieldRefInput<$PrismaModel>
     in?: number[]
@@ -35920,6 +37763,121 @@ export namespace Prisma {
   export type PluginLogSumOrderByAggregateInput = {
     id?: SortOrder
     durationMs?: SortOrder
+  }
+
+  export type PlayEventUserIdEventUuidCompoundUniqueInput = {
+    userId: number
+    eventUuid: string
+  }
+
+  export type PlayEventCountOrderByAggregateInput = {
+    id?: SortOrder
+    userId?: SortOrder
+    eventUuid?: SortOrder
+    trackId?: SortOrder
+    albumId?: SortOrder
+    artistId?: SortOrder
+    trackName?: SortOrder
+    artistName?: SortOrder
+    albumName?: SortOrder
+    trackType?: SortOrder
+    duration?: SortOrder
+    cover?: SortOrder
+    playedMs?: SortOrder
+    startedAt?: SortOrder
+    endedAt?: SortOrder
+    progressStart?: SortOrder
+    progressEnd?: SortOrder
+    completed?: SortOrder
+    deviceId?: SortOrder
+    deviceName?: SortOrder
+    platform?: SortOrder
+    clientType?: SortOrder
+    source?: SortOrder
+    isSyncMode?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type PlayEventAvgOrderByAggregateInput = {
+    id?: SortOrder
+    userId?: SortOrder
+    trackId?: SortOrder
+    albumId?: SortOrder
+    artistId?: SortOrder
+    duration?: SortOrder
+    playedMs?: SortOrder
+    progressStart?: SortOrder
+    progressEnd?: SortOrder
+    deviceId?: SortOrder
+  }
+
+  export type PlayEventMaxOrderByAggregateInput = {
+    id?: SortOrder
+    userId?: SortOrder
+    eventUuid?: SortOrder
+    trackId?: SortOrder
+    albumId?: SortOrder
+    artistId?: SortOrder
+    trackName?: SortOrder
+    artistName?: SortOrder
+    albumName?: SortOrder
+    trackType?: SortOrder
+    duration?: SortOrder
+    cover?: SortOrder
+    playedMs?: SortOrder
+    startedAt?: SortOrder
+    endedAt?: SortOrder
+    progressStart?: SortOrder
+    progressEnd?: SortOrder
+    completed?: SortOrder
+    deviceId?: SortOrder
+    deviceName?: SortOrder
+    platform?: SortOrder
+    clientType?: SortOrder
+    source?: SortOrder
+    isSyncMode?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type PlayEventMinOrderByAggregateInput = {
+    id?: SortOrder
+    userId?: SortOrder
+    eventUuid?: SortOrder
+    trackId?: SortOrder
+    albumId?: SortOrder
+    artistId?: SortOrder
+    trackName?: SortOrder
+    artistName?: SortOrder
+    albumName?: SortOrder
+    trackType?: SortOrder
+    duration?: SortOrder
+    cover?: SortOrder
+    playedMs?: SortOrder
+    startedAt?: SortOrder
+    endedAt?: SortOrder
+    progressStart?: SortOrder
+    progressEnd?: SortOrder
+    completed?: SortOrder
+    deviceId?: SortOrder
+    deviceName?: SortOrder
+    platform?: SortOrder
+    clientType?: SortOrder
+    source?: SortOrder
+    isSyncMode?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type PlayEventSumOrderByAggregateInput = {
+    id?: SortOrder
+    userId?: SortOrder
+    trackId?: SortOrder
+    albumId?: SortOrder
+    artistId?: SortOrder
+    duration?: SortOrder
+    playedMs?: SortOrder
+    progressStart?: SortOrder
+    progressEnd?: SortOrder
+    deviceId?: SortOrder
   }
 
   export type ArtistCreateNestedOneWithoutTracksInput = {

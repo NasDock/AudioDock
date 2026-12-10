@@ -368,6 +368,34 @@ exports.Prisma.PluginLogScalarFieldEnum = {
   createdAt: 'createdAt'
 };
 
+exports.Prisma.PlayEventScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  eventUuid: 'eventUuid',
+  trackId: 'trackId',
+  albumId: 'albumId',
+  artistId: 'artistId',
+  trackName: 'trackName',
+  artistName: 'artistName',
+  albumName: 'albumName',
+  trackType: 'trackType',
+  duration: 'duration',
+  cover: 'cover',
+  playedMs: 'playedMs',
+  startedAt: 'startedAt',
+  endedAt: 'endedAt',
+  progressStart: 'progressStart',
+  progressEnd: 'progressEnd',
+  completed: 'completed',
+  deviceId: 'deviceId',
+  deviceName: 'deviceName',
+  platform: 'platform',
+  clientType: 'clientType',
+  source: 'source',
+  isSyncMode: 'isSyncMode',
+  createdAt: 'createdAt'
+};
+
 exports.Prisma.SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -421,7 +449,8 @@ exports.Prisma.ModelName = {
   TtsTask: 'TtsTask',
   Mv: 'Mv',
   TtsChapterTask: 'TtsChapterTask',
-  PluginLog: 'PluginLog'
+  PluginLog: 'PluginLog',
+  PlayEvent: 'PlayEvent'
 };
 
 /**
