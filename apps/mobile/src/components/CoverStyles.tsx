@@ -100,6 +100,22 @@ const coverImage = (
   />
 );
 
+/** 取色未就绪时的中性兜底，避免首帧无颜色 */
+const FALLBACK_ACCENT = { r: 176, g: 128, b: 128 };
+const rgbStr = (c: { r: number; g: number; b: number }) => `rgb(${c.r}, ${c.g}, ${c.b})`;
+/** 向白色混合（factor 0~1），用于亮色放射线 / 浅色标签 */
+const tintRgb = (c: { r: number; g: number; b: number }, factor: number) => ({
+  r: Math.round(c.r + (255 - c.r) * factor),
+  g: Math.round(c.g + (255 - c.g) * factor),
+  b: Math.round(c.b + (255 - c.b) * factor),
+});
+/** 按比例压暗（factor 0~1），用于外壳 / 辐条 */
+const shadeRgb = (c: { r: number; g: number; b: number }, factor: number) => ({
+  r: Math.round(c.r * factor),
+  g: Math.round(c.g * factor),
+  b: Math.round(c.b * factor),
+});
+
 // ─────────────────────────────────────────────────────────────────
 // CD 镭射光盘：整张封面作圆盘 + 银色同心反光环 + 中心孔（播放时整盘旋转）
 export const CdCover: React.FC<ArtProps> = ({
@@ -129,12 +145,12 @@ export const CdCover: React.FC<ArtProps> = ({
               <Stop offset="1" stopColor="#9aa5b1" stopOpacity={0.3} />
             </LinearGradient>
           </Defs>
-          <Circle cx={c} cy={c} r={size * 0.245} fill="none" stroke={`url(#${svgId}-sheen)`} strokeWidth={size * 0.09} />
-          <Circle cx={c} cy={c} r={size * 0.245} fill="none" stroke="#ffffff" strokeOpacity={0.28} strokeWidth={1} />
-          <Circle cx={c} cy={c} r={size * 0.155} fill="#ffffff" fillOpacity={0.12} />
-          <Circle cx={c} cy={c} r={size * 0.155} fill="none" stroke="#ffffff" strokeOpacity={0.5} strokeWidth={size * 0.012} />
-          <Circle cx={c} cy={c} r={size * 0.09} fill="none" stroke="#ffffff" strokeOpacity={0.3} strokeWidth={size * 0.008} />
-          <Circle cx={c} cy={c} r={size * 0.038} fill="#1b1b1b" stroke="#ffffff" strokeOpacity={0.8} strokeWidth={size * 0.008} />
+          <Circle cx={c} cy={c} r={size * 0.18} fill="none" stroke={`url(#${svgId}-sheen)`} strokeWidth={size * 0.055} />
+          <Circle cx={c} cy={c} r={size * 0.18} fill="none" stroke="#ffffff" strokeOpacity={0.28} strokeWidth={1} />
+          <Circle cx={c} cy={c} r={size * 0.115} fill="#ffffff" fillOpacity={0.12} />
+          <Circle cx={c} cy={c} r={size * 0.115} fill="none" stroke="#ffffff" strokeOpacity={0.5} strokeWidth={size * 0.01} />
+          <Circle cx={c} cy={c} r={size * 0.065} fill="none" stroke="#ffffff" strokeOpacity={0.3} strokeWidth={size * 0.007} />
+          <Circle cx={c} cy={c} r={size * 0.028} fill="#1b1b1b" stroke="#ffffff" strokeOpacity={0.8} strokeWidth={size * 0.007} />
         </Svg>
       </Animated.View>
     </View>
@@ -142,18 +158,31 @@ export const CdCover: React.FC<ArtProps> = ({
 };
 
 // ─────────────────────────────────────────────────────────────────
-// 复古卡带：棕色外壳 + 米色标签 + 黑色窗口内两个米色辐条转轴（播放时转轴旋转）
+// 复古卡带：外壳/标签/转轴颜色均取封面主题色（播放时转轴旋转）
 export const CassetteCover: React.FC<ArtProps> = ({
   uri,
   placeholderUri,
   headers,
   size,
   isPlaying,
+  accentColor,
   onLayout,
   title,
 }) => {
   const spin = useSpin(isPlaying, 3200);
   const svgId = useSvgId();
+  const accent = accentColor ?? FALLBACK_ACCENT;
+  // 外壳 = 主题色压暗，标签 = 主题色提亮到近白，转轴 = 主题色提亮，辐条 = 主题色压暗
+  const shellLight = rgbStr(shadeRgb(accent, 0.52));
+  const shellMid = rgbStr(shadeRgb(accent, 0.36));
+  const shellDark = rgbStr(shadeRgb(accent, 0.21));
+  const labelBg = rgbStr(tintRgb(accent, 0.86));
+  const labelSub = rgbStr(shadeRgb(accent, 0.62));
+  const labelText = rgbStr(shadeRgb(accent, 0.3));
+  const reelLight = rgbStr(tintRgb(accent, 0.62));
+  const reelMid = rgbStr(tintRgb(accent, 0.34));
+  const reelEdge = rgbStr(shadeRgb(accent, 0.55));
+  const spoke = rgbStr(shadeRgb(accent, 0.26));
   const w = size;
   const h = size * 0.65;
   const reelR = size * 0.115;
@@ -175,12 +204,12 @@ export const CassetteCover: React.FC<ArtProps> = ({
       <Svg width={reelR * 2} height={reelR * 2}>
         <Defs>
           <RadialGradient id={`${svgId}-reel`} cx="50%" cy="50%" r="50%">
-            <Stop offset="0" stopColor="#fbf3df" />
-            <Stop offset="0.75" stopColor="#e6d8b8" />
-            <Stop offset="1" stopColor="#c9b891" />
+            <Stop offset="0" stopColor={reelLight} />
+            <Stop offset="0.75" stopColor={reelMid} />
+            <Stop offset="1" stopColor={reelEdge} />
           </RadialGradient>
         </Defs>
-        <Circle cx={reelR} cy={reelR} r={reelR} fill={`url(#${svgId}-reel)`} stroke="#b7a781" strokeWidth={1.5} />
+        <Circle cx={reelR} cy={reelR} r={reelR} fill={`url(#${svgId}-reel)`} stroke={reelEdge} strokeWidth={1.5} />
         {Array.from({ length: 8 }, (_, i) => (
           <Rect
             key={i}
@@ -189,11 +218,11 @@ export const CassetteCover: React.FC<ArtProps> = ({
             width={size * 0.018}
             height={reelR * 0.6}
             rx={size * 0.004}
-            fill="#4a3a2a"
+            fill={spoke}
             transform={`rotate(${i * 45} ${reelR} ${reelR})`}
           />
         ))}
-        <Circle cx={reelR} cy={reelR} r={reelR * 0.2} fill="#1a1610" stroke="#d6c8a6" strokeWidth={1.5} />
+        <Circle cx={reelR} cy={reelR} r={reelR * 0.2} fill={rgbStr(shadeRgb(accent, 0.12))} stroke={reelLight} strokeWidth={1.5} />
       </Svg>
     </Animated.View>
   );
@@ -204,12 +233,12 @@ export const CassetteCover: React.FC<ArtProps> = ({
       <Svg width={w} height={h} style={StyleSheet.absoluteFill} pointerEvents="none">
         <Defs>
           <LinearGradient id={`${svgId}-shell`} x1="0" y1="0" x2="0.25" y2="1">
-            <Stop offset="0" stopColor="#5b4836" />
-            <Stop offset="0.45" stopColor="#3e3025" />
-            <Stop offset="1" stopColor="#271e17" />
+            <Stop offset="0" stopColor={shellLight} />
+            <Stop offset="0.45" stopColor={shellMid} />
+            <Stop offset="1" stopColor={shellDark} />
           </LinearGradient>
         </Defs>
-        <Rect x={0} y={0} width={w} height={h} rx={size * 0.045} fill={`url(#${svgId}-shell)`} stroke="#6a5742" strokeWidth={1} />
+        <Rect x={0} y={0} width={w} height={h} rx={size * 0.045} fill={`url(#${svgId}-shell)`} stroke={shellLight} strokeWidth={1} />
         <Rect x={w * 0.12} y={h * 0.47} width={w * 0.76} height={h * 0.44} rx={size * 0.03} fill="#14110e" stroke="#000000" strokeOpacity={0.6} strokeWidth={1} />
         {/* 四角螺丝 */}
         {[
@@ -218,10 +247,10 @@ export const CassetteCover: React.FC<ArtProps> = ({
           [w * 0.045, h * 0.9],
           [w * 0.955, h * 0.9],
         ].map(([sx, sy], i) => (
-          <Circle key={i} cx={sx} cy={sy} r={size * 0.014} fill="#1b1611" stroke="#8a7258" strokeWidth={1} />
+          <Circle key={i} cx={sx} cy={sy} r={size * 0.014} fill={rgbStr(shadeRgb(accent, 0.12))} stroke={shellLight} strokeWidth={1} />
         ))}
       </Svg>
-      {/* 米色标签：左侧小封面 + SIDE A · 60 MIN + 歌名 */}
+      {/* 标签：左侧小封面 + SIDE A · 60 MIN + 歌名 */}
       <View
         style={{
           position: "absolute",
@@ -232,16 +261,16 @@ export const CassetteCover: React.FC<ArtProps> = ({
           flexDirection: "row",
           alignItems: "center",
           paddingHorizontal: size * 0.022,
-          backgroundColor: "#f0e7d2",
+          backgroundColor: labelBg,
           borderRadius: size * 0.012,
         }}
       >
         {coverImage(uri, placeholderUri, headers, h * 0.27, h * 0.27, size * 0.006)}
         <View style={{ flex: 1, marginLeft: size * 0.028 }}>
-          <Text style={{ fontSize: size * 0.031, color: "#91866f", letterSpacing: 1.2 }}>
+          <Text style={{ fontSize: size * 0.031, color: labelSub, letterSpacing: 1.2 }}>
             SIDE A · 60 MIN
           </Text>
-          <Text numberOfLines={1} style={{ fontSize: size * 0.045, color: "#332b21", marginTop: size * 0.012 }}>
+          <Text numberOfLines={1} style={{ fontSize: size * 0.045, color: labelText, marginTop: size * 0.012 }}>
             {title || ""}
           </Text>
         </View>
@@ -319,17 +348,7 @@ export const PolaroidCover: React.FC<ArtProps> = ({
 };
 
 // ─────────────────────────────────────────────────────────────────
-// 沉浸光晕：中心方形封面 + 放射线（颜色跟随封面主题色，播放时缓慢旋转 + 呼吸）
-/** 取色未就绪时的中性兜底（对齐旧版玫瑰粉，避免首帧无颜色） */
-const FALLBACK_ACCENT = { r: 201, g: 143, b: 152 };
-const rgbStr = (c: { r: number; g: number; b: number }) => `rgb(${c.r}, ${c.g}, ${c.b})`;
-/** 向白色混合，用于亮色放射线 */
-const tintRgb = (c: { r: number; g: number; b: number }, factor: number) => ({
-  r: Math.round(c.r + (255 - c.r) * factor),
-  g: Math.round(c.g + (255 - c.g) * factor),
-  b: Math.round(c.b + (255 - c.b) * factor),
-});
-
+// 沉浸光晕：中心圆形封面 + 主题色光环 + 密放射线（播放时缓慢旋转 + 呼吸）
 export const AmbientCover: React.FC<ArtProps> = ({
   uri,
   placeholderUri,
@@ -342,7 +361,7 @@ export const AmbientCover: React.FC<ArtProps> = ({
   const svgId = useSvgId();
   const accent = accentColor ?? FALLBACK_ACCENT;
   const rayColor = rgbStr(accent);
-  const brightRayColor = rgbStr(tintRgb(accent, 0.35));
+  const brightRayColor = rgbStr(tintRgb(accent, 0.18));
   const spin = useSpin(isPlaying, 24000);
   const breath = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -358,17 +377,19 @@ export const AmbientCover: React.FC<ArtProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaying]);
 
-  const rayScale = breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] });
-  const rayOpacity = breath.interpolate({ inputRange: [0, 1], outputRange: [0.75, 1] });
+  const rayScale = breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.05] });
+  const rayOpacity = breath.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] });
   const c = size / 2;
+  const coverR = size * 0.22; // 中心圆形封面半径
+  const ringR = size * 0.295; // 光环外缘
   const rays = useMemo(
     () =>
-      Array.from({ length: 72 }, (_, i) => {
+      Array.from({ length: 120 }, (_, i) => {
         const long = i % 2 === 0;
-        const deg = i * 5;
+        const deg = i * 3;
         const a = ((deg - 90) * Math.PI) / 180;
-        const r1 = size * 0.3;
-        const r2 = size * (long ? 0.475 : 0.4);
+        const r1 = size * 0.305;
+        const r2 = size * (long ? 0.495 : 0.4);
         return {
           key: i,
           x1: c + r1 * Math.cos(a),
@@ -376,7 +397,7 @@ export const AmbientCover: React.FC<ArtProps> = ({
           x2: c + r2 * Math.cos(a),
           y2: c + r2 * Math.sin(a),
           long,
-          bright: i % 4 === 0,
+          bright: i % 6 === 0,
         };
       }),
     [c, size],
@@ -384,7 +405,7 @@ export const AmbientCover: React.FC<ArtProps> = ({
 
   return (
     <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }} onLayout={onLayout}>
-      {/* 放射线层：播放时旋转 + 呼吸；封面保持静止 */}
+      {/* 光环 + 放射线层：播放时旋转 + 呼吸；封面保持静止 */}
       <Animated.View
         pointerEvents="none"
         style={[
@@ -398,11 +419,23 @@ export const AmbientCover: React.FC<ArtProps> = ({
         <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
           <Defs>
             <RadialGradient id={`${svgId}-halo`} cx="50%" cy="50%" r="50%">
-              <Stop offset="0.45" stopColor={rayColor} stopOpacity={0.22} />
+              <Stop offset="0.4" stopColor={rayColor} stopOpacity={0.4} />
+              <Stop offset="0.72" stopColor={rayColor} stopOpacity={0.12} />
               <Stop offset="1" stopColor={rayColor} stopOpacity={0} />
             </RadialGradient>
+            <RadialGradient id={`${svgId}-ring`} cx="50%" cy="50%" r="50%">
+              <Stop offset="0.62" stopColor={rayColor} stopOpacity={0} />
+              <Stop offset="0.82" stopColor={rayColor} stopOpacity={0.42} />
+              <Stop offset="1" stopColor={rayColor} stopOpacity={0.1} />
+            </RadialGradient>
           </Defs>
+          {/* 外层弥散光晕 */}
           <Circle cx={c} cy={c} r={c} fill={`url(#${svgId}-halo)`} />
+          {/* 封面外的主题色光环 */}
+          <Circle cx={c} cy={c} r={ringR} fill={`url(#${svgId}-ring)`} />
+          <Circle cx={c} cy={c} r={ringR} fill="none" stroke={rayColor} strokeOpacity={0.42} strokeWidth={1.2} />
+          <Circle cx={c} cy={c} r={size * 0.245} fill="none" stroke={rayColor} strokeOpacity={0.22} strokeWidth={1} />
+          {/* 放射线：长短交替，主题色 + 亮色点缀 */}
           {rays.map((r) => (
             <Line
               key={r.key}
@@ -411,17 +444,25 @@ export const AmbientCover: React.FC<ArtProps> = ({
               x2={r.x2}
               y2={r.y2}
               stroke={r.bright ? brightRayColor : rayColor}
-              strokeWidth={r.long ? size * 0.008 : size * 0.005}
+              strokeWidth={r.long ? size * 0.0075 : size * 0.0045}
               strokeLinecap="round"
-              opacity={r.long ? 0.85 : 0.55}
+              opacity={r.long ? 0.9 : 0.6}
             />
           ))}
-          <Circle cx={c} cy={c} r={size * 0.285} fill="none" stroke={rayColor} strokeOpacity={0.35} strokeWidth={1} />
-          <Circle cx={c} cy={c} r={size * 0.3} fill="none" stroke={rayColor} strokeOpacity={0.2} strokeWidth={1} />
         </Svg>
       </Animated.View>
-      <View style={{ shadowColor: "#000", shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.5, shadowRadius: 20, elevation: 12 }}>
-        {coverImage(uri, placeholderUri, headers, size * 0.52, size * 0.52, size * 0.03)}
+      {/* 中心圆形封面（静止） */}
+      <View
+        style={{
+          borderRadius: coverR,
+          shadowColor: "#000",
+          shadowOffset: { width: 0, height: 10 },
+          shadowOpacity: 0.55,
+          shadowRadius: 18,
+          elevation: 12,
+        }}
+      >
+        {coverImage(uri, placeholderUri, headers, coverR * 2, coverR * 2, coverR)}
       </View>
     </View>
   );
