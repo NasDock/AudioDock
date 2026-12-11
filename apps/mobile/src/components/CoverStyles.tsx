@@ -4,10 +4,10 @@
  * 视觉参考（播放器四种封面视觉稿）：
  * - cassette：棕色外壳 + 米色标签（小封面 + SIDE A · 60 MIN + 歌名）+ 黑色窗口内米色辐条转轴；
  * - cd：整张封面铺满圆盘 + 银色同心反光环 + 中心孔；
- * - ambient：中心方形封面 + 外围长短交替的放射线（颜色取封面主题色）+ 呼吸光晕；
+ * - ambient：中心圆形封面 + 主题色模糊光斑 / 脉动光环 / 环形音频频谱条（颜色取封面主题色）；
  * - polaroid：多张相纸堆叠 + 底部手写体歌名 / 歌手 / 日期（静态）。
  *
- * 动效：播放时 CD 整盘旋转、磁带双转轴旋转、光晕放射线旋转 + 呼吸；
+ * 动效：播放时 CD 整盘旋转、磁带双转轴旋转、光晕频谱条跳动 + 光斑飘移 + 光环/封面呼吸；
  * 拍立得保持静止。暂停停在当前帧，恢复从当前角度续转（同 VinylCover）。
  * 封面统一走 ProgressiveImage（带 headers，飞牛鉴权可用）。
  * square/vinyl 两种原有样式不在此文件，仍由 player.tsx 直接渲染。
@@ -24,7 +24,6 @@ import {
 import Svg, {
   Circle,
   Defs,
-  Line,
   LinearGradient,
   RadialGradient,
   Rect,
@@ -85,6 +84,42 @@ const spinStyle = (rotate: Animated.AnimatedInterpolation<string>) => ({
   transform: [{ rotate }],
 });
 
+/**
+ * 往复脉动 hook：0→1→0 循环，播放启动、暂停停在当前帧并从当前值续接。
+ * 用于光晕的模糊光斑飘移、光环缩放/透明度脉动、中心封面呼吸。
+ */
+function usePingPong(isPlaying: boolean, halfDuration: number, initial = 0) {
+  const value = useRef(new Animated.Value(initial)).current;
+  const loop = useRef<Animated.CompositeAnimation | null>(null);
+  useEffect(() => {
+    const current = (value as any).__getValue() as number;
+    loop.current = Animated.loop(
+      Animated.sequence([
+        Animated.timing(value, {
+          toValue: 1,
+          duration: Math.max(1, halfDuration * (1 - current)),
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(value, {
+          toValue: 0,
+          duration: halfDuration,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    if (isPlaying) loop.current.start();
+    else loop.current.stop(); // 停在当前帧，恢复时续接
+    return () => {
+      loop.current?.stop();
+      loop.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPlaying, halfDuration]);
+  return value;
+}
+
 const coverImage = (
   uri: string,
   placeholderUri: string | undefined,
@@ -103,6 +138,9 @@ const coverImage = (
 /** 取色未就绪时的中性兜底，避免首帧无颜色 */
 const FALLBACK_ACCENT = { r: 176, g: 128, b: 128 };
 const rgbStr = (c: { r: number; g: number; b: number }) => `rgb(${c.r}, ${c.g}, ${c.b})`;
+/** 带透明度的主题色字符串，用于光环描边 / 发光 */
+const rgbaStr = (c: { r: number; g: number; b: number }, a: number) =>
+  `rgba(${c.r}, ${c.g}, ${c.b}, ${a})`;
 /** 向白色混合（factor 0~1），用于亮色放射线 / 浅色标签 */
 const tintRgb = (c: { r: number; g: number; b: number }, factor: number) => ({
   r: Math.round(c.r + (255 - c.r) * factor),
@@ -348,7 +386,11 @@ export const PolaroidCover: React.FC<ArtProps> = ({
 };
 
 // ─────────────────────────────────────────────────────────────────
-// 沉浸光晕：中心圆形封面 + 主题色光环 + 密放射线（播放时缓慢旋转 + 呼吸）
+// 沉浸光晕（参照用户 demo 的动效）：中心圆形封面呼吸 + 三圈主题色光环脉动 +
+// 三块模糊光斑飘移 + 56 根环形音频频谱条随节奏跳动。颜色全部取自封面主题色。
+// 暂停：频谱停帧、光斑/光环/封面停在当前帧并续接。
+const AMBIENT_BARS = 56;
+
 export const AmbientCover: React.FC<ArtProps> = ({
   uri,
   placeholderUri,
@@ -360,110 +402,178 @@ export const AmbientCover: React.FC<ArtProps> = ({
 }) => {
   const svgId = useSvgId();
   const accent = accentColor ?? FALLBACK_ACCENT;
-  const rayColor = rgbStr(accent);
-  const brightRayColor = rgbStr(tintRgb(accent, 0.18));
-  const spin = useSpin(isPlaying, 24000);
-  const breath = useRef(new Animated.Value(0)).current;
+  const primary = rgbStr(accent);
+  const deep = rgbStr(shadeRgb(accent, 0.55)); // 暗斑 / 封面高光暗面
+  const soft = rgbStr(tintRgb(accent, 0.35)); // 亮频谱条
+  const c = size / 2;
+  const orbD = size * 0.5; // 中心封面直径（demo 214/430）
+
+  // 往复脉动：不同周期 + 初值错峰，模拟 demo 里 drift / ringPulse / breathe 的独立相位
+  const drift1 = usePingPong(isPlaying, 9000);
+  const drift2 = usePingPong(isPlaying, 11000, 0.6);
+  const drift3 = usePingPong(isPlaying, 8000, 0.25);
+  const ring1 = usePingPong(isPlaying, 1800);
+  const ring2 = usePingPong(isPlaying, 1800, 0.6);
+  const ring3 = usePingPong(isPlaying, 1800, 0.3);
+  const breathe = usePingPong(isPlaying, 1800);
+
+  // 环形频谱：56 根竖条用三段正弦叠加驱动高度/透明度（对齐 demo 的 e 公式）
+  const bars = useRef<Animated.Value[]>(
+    Array.from({ length: AMBIENT_BARS }, () => new Animated.Value(0.12)),
+  ).current;
+  const barStyles = useMemo(
+    () =>
+      bars.map((v) => ({
+        scaleY: v.interpolate({ inputRange: [0, 1], outputRange: [0.14, 1] }),
+        opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.32, 0.98] }),
+      })),
+    [bars],
+  );
+  const timeRef = useRef(0);
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(breath, { toValue: 1, duration: 2600, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
-        Animated.timing(breath, { toValue: 0, duration: 2600, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
-      ]),
-    );
-    if (isPlaying) loop.start();
-    else loop.stop(); // 停在当前帧，恢复时续接
-    return () => loop.stop();
+    if (!isPlaying) return; // 暂停停帧，保留当前频谱形态
+    let raf = 0;
+    const frame = () => {
+      const t = (timeRef.current += 0.045);
+      for (let i = 0; i < AMBIENT_BARS; i++) {
+        const e =
+          Math.abs(Math.sin(t + i * 0.42)) * 0.5 +
+          Math.abs(Math.sin(t * 1.7 + i * 0.19)) * 0.3 +
+          Math.abs(Math.cos(t * 0.7 + i * 0.8)) * 0.2;
+        bars[i].setValue(e);
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaying]);
 
-  const rayScale = breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.05] });
-  const rayOpacity = breath.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] });
-  const c = size / 2;
-  const coverR = size * 0.22; // 中心圆形封面半径
-  const ringR = size * 0.295; // 光环外缘
-  const rays = useMemo(
-    () =>
-      Array.from({ length: 120 }, (_, i) => {
-        const long = i % 2 === 0;
-        const deg = i * 3;
-        const a = ((deg - 90) * Math.PI) / 180;
-        const r1 = size * 0.305;
-        const r2 = size * (long ? 0.495 : 0.4);
-        return {
-          key: i,
-          x1: c + r1 * Math.cos(a),
-          y1: c + r1 * Math.sin(a),
-          x2: c + r2 * Math.cos(a),
-          y2: c + r2 * Math.sin(a),
-          long,
-          bright: i % 6 === 0,
-        };
-      }),
-    [c, size],
-  );
+  const radius = size * 0.433; // 频谱环半径（demo 186/430）
+  const barW = Math.max(1.5, size * 0.007);
+  const barH = size * 0.14; // 满高（demo 60/430）
+
+  const blobs = [
+    { v: drift1, d: size * 0.605, left: size * 0.06, top: size * 0.05, color: deep, dx: size * 0.065, dy: -size * 0.05 },
+    { v: drift2, d: size * 0.512, left: size * 0.428, top: size * 0.437, color: primary, dx: -size * 0.056, dy: size * 0.06 },
+    { v: drift3, d: size * 0.419, left: size * 0.465, top: size * 0.279, color: rgbStr(shadeRgb(accent, 0.75)), dx: size * 0.037, dy: size * 0.07 },
+  ];
+  const rings = [
+    { v: ring1, d: size * 0.767, a: 0.26, color: primary },
+    { v: ring2, d: size * 0.912, a: 0.15, color: rgbStr(tintRgb(accent, 0.2)) },
+    { v: ring3, d: size * 0.623, a: 0.18, color: rgbStr(tintRgb(accent, 0.5)) },
+  ];
 
   return (
     <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }} onLayout={onLayout}>
-      {/* 光环 + 放射线层：播放时旋转 + 呼吸；封面保持静止 */}
+      {/* 模糊光斑：径向渐变模拟 blur，播放时缓慢飘移 */}
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        {blobs.map((b, i) => (
+          <Animated.View
+            key={i}
+            style={{
+              position: "absolute",
+              left: b.left,
+              top: b.top,
+              width: b.d,
+              height: b.d,
+              opacity: 0.5,
+              transform: [
+                { translateX: b.v.interpolate({ inputRange: [0, 1], outputRange: [0, b.dx] }) },
+                { translateY: b.v.interpolate({ inputRange: [0, 1], outputRange: [0, b.dy] }) },
+              ],
+            }}
+          >
+            <Svg width={b.d} height={b.d} style={StyleSheet.absoluteFill}>
+              <Defs>
+                <RadialGradient id={`${svgId}-blob${i}`} cx="50%" cy="50%" r="50%">
+                  <Stop offset="0" stopColor={b.color} stopOpacity={0.95} />
+                  <Stop offset="0.55" stopColor={b.color} stopOpacity={0.5} />
+                  <Stop offset="1" stopColor={b.color} stopOpacity={0} />
+                </RadialGradient>
+              </Defs>
+              <Circle cx={b.d / 2} cy={b.d / 2} r={b.d / 2} fill={`url(#${svgId}-blob${i})`} />
+            </Svg>
+          </Animated.View>
+        ))}
+      </View>
+
+      {/* 三圈光环：主题色细环，缩放 + 透明度脉动（错峰） */}
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        {rings.map((r, i) => (
+          <Animated.View
+            key={i}
+            style={{
+              position: "absolute",
+              left: c - r.d / 2,
+              top: c - r.d / 2,
+              width: r.d,
+              height: r.d,
+              borderRadius: r.d / 2,
+              borderWidth: 1,
+              borderColor: rgbaStr(accent, r.a),
+              opacity: r.v.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }),
+              transform: [{ scale: r.v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.05] }) }],
+            }}
+          />
+        ))}
+      </View>
+
+      {/* 环形音频频谱：56 根竖条环绕封面，播放时随节奏跳动 */}
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        {barStyles.map((s, i) => (
+          <View
+            key={i}
+            style={{
+              position: "absolute",
+              left: c - barW / 2,
+              top: c - barH / 2,
+              width: barW,
+              height: barH,
+              transform: [{ rotate: `${((i * 360) / AMBIENT_BARS).toFixed(2)}deg` }, { translateY: -radius }],
+            }}
+          >
+            <Animated.View
+              style={{
+                width: barW,
+                height: barH,
+                borderRadius: barW / 2,
+                backgroundColor: i % 3 === 0 ? soft : primary,
+                transform: [{ scaleY: s.scaleY }],
+                opacity: s.opacity,
+              }}
+            />
+          </View>
+        ))}
+      </View>
+
+      {/* 中心圆形封面：主题色发光 + 斜向高光，播放时轻微呼吸 */}
       <Animated.View
         pointerEvents="none"
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            opacity: rayOpacity,
-            transform: [{ rotate: spin }, { scale: rayScale }],
-          },
-        ]}
-      >
-        <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
-          <Defs>
-            <RadialGradient id={`${svgId}-halo`} cx="50%" cy="50%" r="50%">
-              <Stop offset="0.4" stopColor={rayColor} stopOpacity={0.4} />
-              <Stop offset="0.72" stopColor={rayColor} stopOpacity={0.12} />
-              <Stop offset="1" stopColor={rayColor} stopOpacity={0} />
-            </RadialGradient>
-            <RadialGradient id={`${svgId}-ring`} cx="50%" cy="50%" r="50%">
-              <Stop offset="0.62" stopColor={rayColor} stopOpacity={0} />
-              <Stop offset="0.82" stopColor={rayColor} stopOpacity={0.42} />
-              <Stop offset="1" stopColor={rayColor} stopOpacity={0.1} />
-            </RadialGradient>
-          </Defs>
-          {/* 外层弥散光晕 */}
-          <Circle cx={c} cy={c} r={c} fill={`url(#${svgId}-halo)`} />
-          {/* 封面外的主题色光环 */}
-          <Circle cx={c} cy={c} r={ringR} fill={`url(#${svgId}-ring)`} />
-          <Circle cx={c} cy={c} r={ringR} fill="none" stroke={rayColor} strokeOpacity={0.42} strokeWidth={1.2} />
-          <Circle cx={c} cy={c} r={size * 0.245} fill="none" stroke={rayColor} strokeOpacity={0.22} strokeWidth={1} />
-          {/* 放射线：长短交替，主题色 + 亮色点缀 */}
-          {rays.map((r) => (
-            <Line
-              key={r.key}
-              x1={r.x1}
-              y1={r.y1}
-              x2={r.x2}
-              y2={r.y2}
-              stroke={r.bright ? brightRayColor : rayColor}
-              strokeWidth={r.long ? size * 0.0075 : size * 0.0045}
-              strokeLinecap="round"
-              opacity={r.long ? 0.9 : 0.6}
-            />
-          ))}
-        </Svg>
-      </Animated.View>
-      {/* 中心圆形封面（静止） */}
-      <View
         style={{
-          borderRadius: coverR,
-          shadowColor: "#000",
-          shadowOffset: { width: 0, height: 10 },
-          shadowOpacity: 0.55,
-          shadowRadius: 18,
-          elevation: 12,
+          width: orbD,
+          height: orbD,
+          borderRadius: orbD / 2,
+          shadowColor: primary,
+          shadowOffset: { width: 0, height: 0 },
+          shadowOpacity: 0.65,
+          shadowRadius: size * 0.12,
+          elevation: 18,
+          transform: [{ scale: breathe.interpolate({ inputRange: [0, 1], outputRange: [1, 1.05] }) }],
         }}
       >
-        {coverImage(uri, placeholderUri, headers, coverR * 2, coverR * 2, coverR)}
-      </View>
+        {coverImage(uri, placeholderUri, headers, orbD, orbD, orbD / 2)}
+        <Svg width={orbD} height={orbD} style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Defs>
+            <LinearGradient id={`${svgId}-sheen`} x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor="#ffffff" stopOpacity={0.2} />
+              <Stop offset="0.42" stopColor="#ffffff" stopOpacity={0} />
+              <Stop offset="1" stopColor={deep} stopOpacity={0.5} />
+            </LinearGradient>
+          </Defs>
+          <Circle cx={orbD / 2} cy={orbD / 2} r={orbD / 2} fill={`url(#${svgId}-sheen)`} />
+        </Svg>
+      </Animated.View>
     </View>
   );
 };
