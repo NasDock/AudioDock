@@ -55,7 +55,7 @@ export interface AnnualReport {
   year: number;
   generatedAt: string;
   timezoneOffsetMinutes: number;
-  dataSource: "playEvent" | "legacy";
+  dataSource: "playEvent" | "legacy" | "mixed";
   notes: string[];
   coverage: {
     listen: AnnualReportCoverage;

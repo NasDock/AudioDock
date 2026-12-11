@@ -2,42 +2,82 @@ import { Image } from "expo-image";
 import React from "react";
 import { StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { getImageSource } from "../../utils/image";
-import { AR_COLORS, AR_LAYOUT } from "./theme";
+import { AR_LAYOUT, PAGE_PALETTES, ReportThemeProvider, useReportTheme } from "./theme";
 
 /**
- * 单页容器：每页自带背景色，captureRef 截图时不会带上页面外的底色。
+ * 单页容器：注入该页配色 + 柔光装饰，captureRef 截图会把背景一起截进去。
  */
 export const ReportPageShell: React.FC<{
   children: React.ReactNode;
+  paletteIndex: number;
   style?: ViewStyle;
-}> = ({ children, style }) => (
-  <View style={[styles.page, style]}>
-    <View style={styles.pageInner}>{children}</View>
-  </View>
-);
+}> = ({ children, paletteIndex, style }) => {
+  const palette = PAGE_PALETTES[paletteIndex % PAGE_PALETTES.length];
+  return (
+    <ReportThemeProvider value={palette}>
+      <View style={[styles.page, { backgroundColor: palette.bg }, style]}>
+        {/* ins 风柔光：两团低透明度色块，让纯色底有层次 */}
+        <View
+          pointerEvents="none"
+          style={[
+            styles.glow,
+            {
+              backgroundColor: palette.glow,
+              width: 320,
+              height: 320,
+              top: -90,
+              right: -110,
+            },
+          ]}
+        />
+        <View
+          pointerEvents="none"
+          style={[
+            styles.glow,
+            {
+              backgroundColor: palette.glow,
+              width: 240,
+              height: 240,
+              bottom: -80,
+              left: -90,
+            },
+          ]}
+        />
+        <View style={styles.pageInner}>{children}</View>
+      </View>
+    </ReportThemeProvider>
+  );
+};
 
-export const PageKicker: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <Text style={styles.kicker}>{children}</Text>
-);
+export const PageKicker: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const theme = useReportTheme();
+  return <Text style={[styles.kicker, { color: theme.accent }]}>{children}</Text>;
+};
 
-export const PageTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <Text style={styles.title}>{children}</Text>
-);
+export const PageTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const theme = useReportTheme();
+  return <Text style={[styles.title, { color: theme.text }]}>{children}</Text>;
+};
 
-export const PageNarrative: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <Text style={styles.narrative}>{children}</Text>
-);
+export const PageNarrative: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const theme = useReportTheme();
+  return <Text style={[styles.narrative, { color: theme.sub }]}>{children}</Text>;
+};
 
-export const PageFootnote: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <Text style={styles.footnote}>{children}</Text>
-);
+export const PageFootnote: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const theme = useReportTheme();
+  return <Text style={[styles.footnote, { color: theme.faint }]}>{children}</Text>;
+};
 
-export const StatTile: React.FC<{ value: string; label: string }> = ({ value, label }) => (
-  <View style={styles.statTile}>
-    <Text style={styles.statValue}>{value}</Text>
-    <Text style={styles.statLabel}>{label}</Text>
-  </View>
-);
+export const StatTile: React.FC<{ value: string; label: string }> = ({ value, label }) => {
+  const theme = useReportTheme();
+  return (
+    <View style={[styles.statTile, { backgroundColor: theme.bar }]}>
+      <Text style={[styles.statValue, { color: theme.text }]}>{value}</Text>
+      <Text style={[styles.statLabel, { color: theme.sub }]}>{label}</Text>
+    </View>
+  );
+};
 
 export const StatRow: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <View style={styles.statRow}>{children}</View>
@@ -49,9 +89,9 @@ export const VerticalBars: React.FC<{
   labels: string[];
   highlightIndex?: number;
   height?: number;
-  /** 每隔多少根显示一个标签，24 小时图传 6 */
   labelStep?: number;
 }> = ({ values, labels, highlightIndex = -1, height = 160, labelStep = 1 }) => {
+  const theme = useReportTheme();
   const max = Math.max(1, ...values);
   return (
     <View>
@@ -67,10 +107,10 @@ export const VerticalBars: React.FC<{
                     height: Math.max(value > 0 ? 3 : 1, ratio * (height - 8)),
                     backgroundColor:
                       index === highlightIndex
-                        ? AR_COLORS.accent
+                        ? theme.accent
                         : value > 0
-                          ? AR_COLORS.blue
-                          : AR_COLORS.bar,
+                          ? theme.sub
+                          : theme.bar,
                   },
                 ]}
               />
@@ -81,7 +121,7 @@ export const VerticalBars: React.FC<{
       <View style={styles.vBarLabels}>
         {labels.map((label, index) => (
           <View key={index} style={styles.vBarSlot}>
-            <Text style={styles.vBarLabel}>
+            <Text style={[styles.vBarLabel, { color: theme.faint }]}>
               {index % labelStep === 0 ? label : ""}
             </Text>
           </View>
@@ -95,25 +135,27 @@ export const VerticalBars: React.FC<{
 export const HorizontalBars: React.FC<{
   items: { label: string; value: number; valueText: string }[];
   color?: string;
-}> = ({ items, color = AR_COLORS.blue }) => {
+}> = ({ items, color }) => {
+  const theme = useReportTheme();
+  const fill = color ?? theme.accent;
   const max = Math.max(1, ...items.map((item) => item.value));
   return (
     <View style={styles.hBars}>
       {items.map((item, index) => (
         <View key={index} style={styles.hBarRow}>
-          <Text style={styles.hBarLabel}>{item.label}</Text>
-          <View style={styles.hBarTrack}>
+          <Text style={[styles.hBarLabel, { color: theme.sub }]}>{item.label}</Text>
+          <View style={[styles.hBarTrack, { backgroundColor: theme.bar }]}>
             <View
               style={[
                 styles.hBarFill,
                 {
                   width: `${Math.max(item.value > 0 ? 2 : 0, (item.value / max) * 100)}%`,
-                  backgroundColor: color,
+                  backgroundColor: fill,
                 },
               ]}
             />
           </View>
-          <Text style={styles.hBarValue}>{item.valueText}</Text>
+          <Text style={[styles.hBarValue, { color: theme.text }]}>{item.valueText}</Text>
         </View>
       ))}
     </View>
@@ -129,54 +171,66 @@ export const RankRow: React.FC<{
   cover?: string | null;
   showCover?: boolean;
   showIndex?: boolean;
-}> = ({ index, title, subtitle, right, cover, showCover = true, showIndex = true }) => (
-  <View style={styles.rankRow}>
-    {showIndex && (
-      <Text style={[styles.rankIndex, index < 3 && { color: AR_COLORS.accent }]}>
-        {index + 1}
-      </Text>
-    )}
-    {showCover && (
-      <Image
-        source={getImageSource(cover, undefined, 200)}
-        style={styles.rankCover}
-        contentFit="cover"
-        transition={0}
-      />
-    )}
-    <View style={styles.rankText}>
-      <Text style={styles.rankTitle} numberOfLines={1}>
-        {title}
-      </Text>
-      {!!subtitle && (
-        <Text style={styles.rankSubtitle} numberOfLines={1}>
-          {subtitle}
+}> = ({ index, title, subtitle, right, cover, showCover = true, showIndex = true }) => {
+  const theme = useReportTheme();
+  return (
+    <View style={[styles.rankRow, { borderBottomColor: theme.divider }]}>
+      {showIndex && (
+        <Text style={[styles.rankIndex, { color: index < 3 ? theme.accent : theme.faint }]}>
+          {index + 1}
         </Text>
       )}
+      {showCover && (
+        <Image
+          source={getImageSource(cover, undefined, 200)}
+          style={styles.rankCover}
+          contentFit="cover"
+          transition={0}
+        />
+      )}
+      <View style={styles.rankText}>
+        <Text style={[styles.rankTitle, { color: theme.text }]} numberOfLines={1}>
+          {title}
+        </Text>
+        {!!subtitle && (
+          <Text style={[styles.rankSubtitle, { color: theme.sub }]} numberOfLines={1}>
+            {subtitle}
+          </Text>
+        )}
+      </View>
+      {!!right && <Text style={[styles.rankRight, { color: theme.sub }]}>{right}</Text>}
     </View>
-    {!!right && <Text style={styles.rankRight}>{right}</Text>}
-  </View>
-);
+  );
+};
 
 /** 通用「标签 + 名称 + 描述」块，用于年度之最 */
 export const HighlightBlock: React.FC<{
   label: string;
   title: string;
   description?: string | null;
-}> = ({ label, title, description }) => (
-  <View style={styles.highlight}>
-    <Text style={styles.highlightLabel}>{label}</Text>
-    <Text style={styles.highlightTitle} numberOfLines={2}>
-      {title}
-    </Text>
-    {!!description && <Text style={styles.highlightDesc}>{description}</Text>}
-  </View>
-);
+}> = ({ label, title, description }) => {
+  const theme = useReportTheme();
+  return (
+    <View style={[styles.highlight, { backgroundColor: theme.bar }]}>
+      <Text style={[styles.highlightLabel, { color: theme.accent }]}>{label}</Text>
+      <Text style={[styles.highlightTitle, { color: theme.text }]} numberOfLines={2}>
+        {title}
+      </Text>
+      {!!description && (
+        <Text style={[styles.highlightDesc, { color: theme.sub }]}>{description}</Text>
+      )}
+    </View>
+  );
+};
 
 const styles = StyleSheet.create({
   page: {
     flex: 1,
-    backgroundColor: AR_COLORS.bg,
+    overflow: "hidden",
+  },
+  glow: {
+    position: "absolute",
+    borderRadius: 999,
   },
   pageInner: {
     flex: 1,
@@ -186,25 +240,22 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   kicker: {
-    color: AR_COLORS.accent,
     fontSize: 13,
     letterSpacing: 2,
     marginBottom: 10,
+    fontWeight: "600",
   },
   title: {
-    color: AR_COLORS.text,
     fontSize: 28,
     fontWeight: "700",
     marginBottom: 14,
   },
   narrative: {
-    color: AR_COLORS.sub,
     fontSize: 15,
     lineHeight: 24,
     marginBottom: 20,
   },
   footnote: {
-    color: AR_COLORS.faint,
     fontSize: 12,
     lineHeight: 18,
     marginTop: 18,
@@ -216,19 +267,16 @@ const styles = StyleSheet.create({
   },
   statTile: {
     flex: 1,
-    backgroundColor: AR_COLORS.card,
     borderRadius: 16,
     paddingVertical: 18,
     paddingHorizontal: 12,
     alignItems: "center",
   },
   statValue: {
-    color: AR_COLORS.text,
     fontSize: 22,
     fontWeight: "700",
   },
   statLabel: {
-    color: AR_COLORS.sub,
     fontSize: 12,
     marginTop: 6,
   },
@@ -251,7 +299,6 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   vBarLabel: {
-    color: AR_COLORS.faint,
     fontSize: 10,
   },
   hBars: {
@@ -263,7 +310,6 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   hBarLabel: {
-    color: AR_COLORS.sub,
     fontSize: 13,
     width: 40,
   },
@@ -271,7 +317,6 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 10,
     borderRadius: 5,
-    backgroundColor: AR_COLORS.bar,
     overflow: "hidden",
   },
   hBarFill: {
@@ -279,7 +324,6 @@ const styles = StyleSheet.create({
     borderRadius: 5,
   },
   hBarValue: {
-    color: AR_COLORS.text,
     fontSize: 12,
     width: 64,
     textAlign: "right",
@@ -290,10 +334,8 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 9,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: AR_COLORS.divider,
   },
   rankIndex: {
-    color: AR_COLORS.faint,
     fontSize: 15,
     fontWeight: "700",
     width: 20,
@@ -302,44 +344,36 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 8,
-    backgroundColor: AR_COLORS.cardAlt,
   },
   rankText: {
     flex: 1,
   },
   rankTitle: {
-    color: AR_COLORS.text,
     fontSize: 15,
     fontWeight: "600",
   },
   rankSubtitle: {
-    color: AR_COLORS.sub,
     fontSize: 12,
     marginTop: 2,
   },
   rankRight: {
-    color: AR_COLORS.sub,
     fontSize: 12,
   },
   highlight: {
-    backgroundColor: AR_COLORS.card,
     borderRadius: 16,
     padding: 18,
     marginBottom: 12,
   },
   highlightLabel: {
-    color: AR_COLORS.accent,
     fontSize: 12,
     letterSpacing: 1,
     marginBottom: 8,
   },
   highlightTitle: {
-    color: AR_COLORS.text,
     fontSize: 18,
     fontWeight: "700",
   },
   highlightDesc: {
-    color: AR_COLORS.sub,
     fontSize: 13,
     marginTop: 6,
   },

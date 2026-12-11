@@ -15,16 +15,18 @@ import {
   VerticalBars,
 } from "./cards";
 import {
-  AR_COLORS,
   formatDateTime,
   formatDuration,
   toMinutes,
+  useReportTheme,
   WEEKDAY_LABELS,
+  type PagePalette,
 } from "./theme";
 
 export interface ReportPageDescriptor {
   key: string;
-  render: (opts: { showCover: boolean }) => React.ReactNode;
+  /** paletteIndex 由渲染方传入实际页序，保证每页一个柔彩底色 */
+  render: (opts: { showCover: boolean; paletteIndex: number }) => React.ReactNode;
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -32,31 +34,91 @@ const TYPE_LABELS: Record<string, string> = {
   AUDIOBOOK: "有声书",
 };
 
+const colorOf = (theme: PagePalette, key: keyof PagePalette): string =>
+  String(theme[key] ?? "");
+
+/** 封面大年份 */
+const CoverYear: React.FC<{ year: number }> = ({ year }) => {
+  const theme = useReportTheme();
+  return (
+    <Text style={[styles.coverYear, { color: colorOf(theme, "text") }]}>{year}</Text>
+  );
+};
+
+const CoverSubtitle: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const theme = useReportTheme();
+  return (
+    <Text style={[styles.coverSubtitle, { color: colorOf(theme, "sub") }]}>{children}</Text>
+  );
+};
+
+/** 构成页：设备列表（颜色走主题） */
+const DeviceBlock: React.FC<{ devices: AnnualReport["byDevice"] }> = ({ devices }) => {
+  const theme = useReportTheme();
+  return (
+    <View style={styles.deviceBlock}>
+      <Text style={[styles.deviceTitle, { color: colorOf(theme, "accent") }]}>收听设备</Text>
+      {devices.slice(0, 4).map((device, index) => (
+        <View
+          key={`${device.deviceName}-${index}`}
+          style={[styles.deviceRow, { borderBottomColor: colorOf(theme, "divider") }]}
+        >
+          <Text style={[styles.deviceName, { color: colorOf(theme, "text") }]} numberOfLines={1}>
+            {device.deviceName}
+          </Text>
+          <Text style={[styles.deviceValue, { color: colorOf(theme, "sub") }]}>
+            {device.plays} 条记录
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+};
+
+/** 数据说明页的逐条说明 */
+const NoteList: React.FC<{ notes: string[] }> = ({ notes }) => {
+  const theme = useReportTheme();
+  return (
+    <View style={styles.notes}>
+      {notes.length > 0 ? (
+        notes.map((note, index) => (
+          <View key={index} style={styles.noteRow}>
+            <Text style={[styles.noteDot, { color: colorOf(theme, "accent") }]}>•</Text>
+            <Text style={[styles.noteText, { color: colorOf(theme, "sub") }]}>{note}</Text>
+          </View>
+        ))
+      ) : (
+        <Text style={[styles.noteText, { color: colorOf(theme, "sub") }]}>
+          本报告基于端上播放事件统计，时长、播放次数与播完判定均为实测值。
+        </Text>
+      )}
+    </View>
+  );
+};
+
 /**
  * 组装报告页面。
  *
- * - 口径限制（`report.notes`）**单独成页**，不在其他页底部用小字标注，
- *   避免降级版数据被当成精确数据阅读。
+ * - 口径限制（`report.notes`）**单独成页**，不在其他页底部用小字标注。
  * - 完全没有收听数据时只保留封面 + 说明页。
- * - legacy 模式下单曲 / 艺人不可排名，页面标题与行内数值都去掉名次语义。
+ * - mixed / legacy 模式下单曲 / 艺人不可排名，页面标题与行内数值都去掉名次语义。
  */
 export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] => {
-  const isLegacy = report.dataSource === "legacy";
+  const isLegacy = report.dataSource !== "playEvent";
   const tz = report.timezoneOffsetMinutes;
   const pages: ReportPageDescriptor[] = [];
 
   const hasListen = report.totals.listenMs > 0;
 
-  // 1. 封面
   pages.push({
     key: "cover",
-    render: () => (
-      <ReportPageShell>
+    render: ({ paletteIndex }) => (
+      <ReportPageShell paletteIndex={paletteIndex}>
         <PageKicker>AUDIODOCK · 年度收听报告</PageKicker>
-        <Text style={styles.coverYear}>{report.year}</Text>
-        <Text style={styles.coverSubtitle}>
+        <CoverYear year={report.year} />
+        <CoverSubtitle>
           {hasListen ? "你的音乐，这一年" : "这一年还没有收听记录"}
-        </Text>
+        </CoverSubtitle>
         <PageFootnote>
           生成于 {formatDateTime(report.generatedAt, tz)}
           {"\n"}向上滑动继续
@@ -66,14 +128,16 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
   });
 
   if (hasListen) {
-    // 2. 总量
     const totalDays = Math.floor(report.totals.listenMs / 86400000);
     pages.push({
       key: "totals",
-      render: () => (
-        <ReportPageShell>
+      render: ({ paletteIndex }) => (
+        <ReportPageShell paletteIndex={paletteIndex}>
           <PageKicker>这一年</PageKicker>
-          <PageTitle>你一共听了{"\n"}{formatDuration(report.totals.listenMs)}</PageTitle>
+          <PageTitle>
+            你一共听了{"\n"}
+            {formatDuration(report.totals.listenMs)}
+          </PageTitle>
           <PageNarrative>
             {totalDays > 0
               ? `相当于连续 ${totalDays} 天不间断地播放。`
@@ -88,14 +152,13 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
       ),
     });
 
-    // 3. 月度趋势
     const monthlyValues = report.monthly.map((item) => item.listenMs);
     const peakMonthIndex = monthlyValues.indexOf(Math.max(...monthlyValues));
     if (monthlyValues.some((value) => value > 0)) {
       pages.push({
         key: "monthly",
-        render: () => (
-          <ReportPageShell>
+        render: ({ paletteIndex }) => (
+          <ReportPageShell paletteIndex={paletteIndex}>
             <PageKicker>月度趋势</PageKicker>
             <PageTitle>听歌最多的月份</PageTitle>
             <PageNarrative>
@@ -115,20 +178,17 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
       });
     }
 
-    // 4. 24 小时时段
     const hourlyValues = report.hourly.map((item) => item.listenMs);
     const peakHourIndex = hourlyValues.indexOf(Math.max(...hourlyValues));
     if (hourlyValues.some((value) => value > 0)) {
       pages.push({
         key: "hourly",
-        render: () => (
-          <ReportPageShell>
+        render: ({ paletteIndex }) => (
+          <ReportPageShell paletteIndex={paletteIndex}>
             <PageKicker>收听时段</PageKicker>
             <PageTitle>一天里，你什么时候在听</PageTitle>
             <PageNarrative>
-              {peakHourIndex >= 0
-                ? `${peakHourIndex} 点是你最常听歌的时刻。`
-                : ""}
+              {peakHourIndex >= 0 ? `${peakHourIndex} 点是你最常听歌的时刻。` : ""}
             </PageNarrative>
             <VerticalBars
               values={hourlyValues}
@@ -142,7 +202,6 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
       });
     }
 
-    // 5. 星期分布
     const weekdayItems = report.weekday.map((item) => ({
       label: WEEKDAY_LABELS[item.weekday] ?? "",
       value: item.listenMs,
@@ -152,8 +211,8 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
       const peakWeekday = weekdayItems.reduce((a, b) => (b.value > a.value ? b : a));
       pages.push({
         key: "weekday",
-        render: () => (
-          <ReportPageShell>
+        render: ({ paletteIndex }) => (
+          <ReportPageShell paletteIndex={paletteIndex}>
             <PageKicker>星期分布</PageKicker>
             <PageTitle>{peakWeekday.label}听得最多</PageTitle>
             <HorizontalBars items={weekdayItems} />
@@ -163,12 +222,11 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
     }
   }
 
-  // 6. Top 专辑
   if (report.topAlbums.length > 0) {
     pages.push({
       key: "topAlbums",
-      render: ({ showCover }) => (
-        <ReportPageShell>
+      render: ({ showCover, paletteIndex }) => (
+        <ReportPageShell paletteIndex={paletteIndex}>
           <PageKicker>专辑</PageKicker>
           <PageTitle>最常听的专辑</PageTitle>
           <View style={styles.list}>
@@ -189,12 +247,11 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
     });
   }
 
-  // 7. Top 艺人
   if (report.topArtists.length > 0) {
     pages.push({
       key: "topArtists",
-      render: () => (
-        <ReportPageShell>
+      render: ({ paletteIndex }) => (
+        <ReportPageShell paletteIndex={paletteIndex}>
           <PageKicker>艺人</PageKicker>
           <PageTitle>{isLegacy ? "常听的艺人" : "最常听的艺人"}</PageTitle>
           <View style={styles.list}>
@@ -211,19 +268,18 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
             ))}
           </View>
           {isLegacy && (
-            <PageFootnote>降级数据源下艺人播放次数不可信，仅按曲目覆盖列出。</PageFootnote>
+            <PageFootnote>该数据源下艺人播放次数不可全信，仅按曲目覆盖列出。</PageFootnote>
           )}
         </ReportPageShell>
       ),
     });
   }
 
-  // 8. 单曲
   if (report.topTracks.length > 0) {
     pages.push({
       key: "topTracks",
-      render: ({ showCover }) => (
-        <ReportPageShell>
+      render: ({ showCover, paletteIndex }) => (
+        <ReportPageShell paletteIndex={paletteIndex}>
           <PageKicker>单曲</PageKicker>
           <PageTitle>{report.tracksUnordered ? "常听的单曲" : "最常听的单曲"}</PageTitle>
           <View style={styles.list}>
@@ -248,12 +304,11 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
     });
   }
 
-  // 9. 构成（音乐 vs 有声书 + 设备）
   if (report.byType.length > 0) {
     pages.push({
       key: "composition",
-      render: () => (
-        <ReportPageShell>
+      render: ({ paletteIndex }) => (
+        <ReportPageShell paletteIndex={paletteIndex}>
           <PageKicker>构成</PageKicker>
           <PageTitle>你都在听什么</PageTitle>
           <HorizontalBars
@@ -262,33 +317,19 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
               value: item.listenMs,
               valueText: formatDuration(item.listenMs),
             }))}
-            color={AR_COLORS.accent}
           />
-          {report.byDevice.length > 0 && (
-            <View style={styles.deviceBlock}>
-              <Text style={styles.deviceTitle}>收听设备</Text>
-              {report.byDevice.slice(0, 4).map((device, index) => (
-                <View key={`${device.deviceName}-${index}`} style={styles.deviceRow}>
-                  <Text style={styles.deviceName} numberOfLines={1}>
-                    {device.deviceName}
-                  </Text>
-                  <Text style={styles.deviceValue}>{device.plays} 条记录</Text>
-                </View>
-              ))}
-            </View>
-          )}
+          {report.byDevice.length > 0 && <DeviceBlock devices={report.byDevice} />}
         </ReportPageShell>
       ),
     });
   }
 
-  // 10. 年度之最
   const { firstAlbum, latestNightTrack, earliestMorningTrack } = report.extremes;
   if (firstAlbum || latestNightTrack || earliestMorningTrack) {
     pages.push({
       key: "extremes",
-      render: () => (
-        <ReportPageShell>
+      render: ({ paletteIndex }) => (
+        <ReportPageShell paletteIndex={paletteIndex}>
           <PageKicker>年度之最</PageKicker>
           <PageTitle>属于你的几个瞬间</PageTitle>
           {!!firstAlbum && (
@@ -304,7 +345,10 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
             <HighlightBlock
               label="最晚的深夜"
               title={latestNightTrack.name}
-              description={[latestNightTrack.artist, formatDateTime(latestNightTrack.lastPlayedAt, tz)]
+              description={[
+                latestNightTrack.artist,
+                formatDateTime(latestNightTrack.lastPlayedAt, tz),
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             />
@@ -326,27 +370,13 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
     });
   }
 
-  // 11. 数据说明（口径限制单独成页）
   pages.push({
     key: "notes",
-    render: () => (
-      <ReportPageShell>
+    render: ({ paletteIndex }) => (
+      <ReportPageShell paletteIndex={paletteIndex}>
         <PageKicker>关于这份报告</PageKicker>
         <PageTitle>数据说明</PageTitle>
-        <View style={styles.notes}>
-          {report.notes.length > 0 ? (
-            report.notes.map((note, index) => (
-              <View key={index} style={styles.noteRow}>
-                <Text style={styles.noteDot}>•</Text>
-                <Text style={styles.noteText}>{note}</Text>
-              </View>
-            ))
-          ) : (
-            <Text style={styles.noteText}>
-              本报告基于端上播放事件统计，时长、播放次数与播完判定均为实测值。
-            </Text>
-          )}
-        </View>
+        <NoteList notes={report.notes} />
         <PageFootnote>
           统计区间：{formatDateTime(report.coverage.listen.from, tz) || "—"} 至{" "}
           {formatDateTime(report.coverage.listen.to, tz) || "—"}
@@ -361,13 +391,11 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
 
 const styles = StyleSheet.create({
   coverYear: {
-    color: AR_COLORS.text,
     fontSize: 84,
     fontWeight: "800",
     letterSpacing: -2,
   },
   coverSubtitle: {
-    color: AR_COLORS.sub,
     fontSize: 20,
     marginTop: 8,
   },
@@ -378,7 +406,6 @@ const styles = StyleSheet.create({
     marginTop: 28,
   },
   deviceTitle: {
-    color: AR_COLORS.accent,
     fontSize: 12,
     letterSpacing: 1,
     marginBottom: 10,
@@ -388,16 +415,13 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: AR_COLORS.divider,
   },
   deviceName: {
-    color: AR_COLORS.text,
     fontSize: 14,
     flex: 1,
     marginRight: 12,
   },
   deviceValue: {
-    color: AR_COLORS.sub,
     fontSize: 12,
   },
   notes: {
@@ -408,12 +432,10 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   noteDot: {
-    color: AR_COLORS.accent,
     fontSize: 14,
     lineHeight: 22,
   },
   noteText: {
-    color: AR_COLORS.sub,
     fontSize: 14,
     lineHeight: 22,
     flex: 1,

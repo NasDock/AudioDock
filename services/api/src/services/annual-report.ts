@@ -79,8 +79,13 @@ export interface AnnualReport {
   year: number;
   generatedAt: string;
   timezoneOffsetMinutes: number;
-  /** 数据来源：playEvent（可信）| legacy（旧表推算，带口径限制） */
-  dataSource: 'playEvent' | 'legacy';
+  /**
+   * 数据来源：
+   * - playEvent：全年都由埋点覆盖（口径全可信）
+   * - legacy：没有任何埋点，全部由旧表推算（带口径限制）
+   * - mixed：埋点只覆盖部分日期，按天混合（有埋点的天用实测，其余用旧表推算）
+   */
+  dataSource: 'playEvent' | 'legacy' | 'mixed';
   /** 口径说明，UI 必须展示 */
   notes: string[];
   coverage: {
@@ -186,30 +191,244 @@ export class AnnualReportService {
     const startUtc = new Date(Date.UTC(year, 0, 1) - tzOffsetMinutes * 60_000);
     const endUtc = new Date(Date.UTC(year + 1, 0, 1) - tzOffsetMinutes * 60_000);
 
-    const playEventCount = await this.prisma.playEvent.count({
+    const playEvents = await this.prisma.playEvent.findMany({
       where: { userId, startedAt: { gte: startUtc, lt: endUtc } },
+      select: { startedAt: true },
+      orderBy: { startedAt: 'asc' },
     });
+    const playEventCount = playEvents.length;
 
-    const data =
-      playEventCount > 0
-        ? await this.buildFromPlayEvents(userId, {
-            year,
-            tzOffsetMinutes,
-            topLimit,
-            startUtc,
-            endUtc,
-          })
-        : await this.buildFromLegacy(userId, {
-            year,
-            tzOffsetMinutes,
-            topLimit,
-            excludeDeviceNames,
-            startUtc,
-            endUtc,
-          });
+    const legacyCtx = {
+      year,
+      tzOffsetMinutes,
+      topLimit,
+      excludeDeviceNames,
+      startUtc,
+      endUtc,
+    };
+    const playCtx = { year, tzOffsetMinutes, topLimit, startUtc, endUtc };
+
+    let data: AnnualReport;
+    if (playEventCount === 0) {
+      // 没有任何埋点：全部走旧表
+      data = await this.buildFromLegacy(userId, legacyCtx);
+    } else {
+      const playReport = await this.buildFromPlayEvents(userId, playCtx);
+      const playDays = new Set(
+        playEvents.map((event) => toLocalParts(event.startedAt, tzOffsetMinutes).dayKey),
+      );
+      const legacyCoverageFrom = await this.prisma.userAlbumHistory.findFirst({
+        where: { userId, listenedAt: { gte: startUtc, lt: endUtc } },
+        select: { listenedAt: true },
+        orderBy: { listenedAt: 'asc' },
+      });
+      const legacyCoverageTo = await this.prisma.userAlbumHistory.findFirst({
+        where: { userId, listenedAt: { gte: startUtc, lt: endUtc } },
+        select: { listenedAt: true },
+        orderBy: { listenedAt: 'desc' },
+      });
+
+      // 旧表全年区间完全落在埋点覆盖内 → 不需要 legacy
+      const legacyStartDay = legacyCoverageFrom
+        ? toLocalParts(legacyCoverageFrom.listenedAt, tzOffsetMinutes).dayKey
+        : null;
+      const legacyEndDay = legacyCoverageTo
+        ? toLocalParts(legacyCoverageTo.listenedAt, tzOffsetMinutes).dayKey
+        : null;
+      const legacyFullyCovered =
+        !!legacyStartDay && !!legacyEndDay && playDays.has(legacyStartDay) && playDays.has(legacyEndDay);
+
+      if (legacyFullyCovered) {
+        data = playReport;
+      } else {
+        const legacyReport = await this.buildFromLegacy(userId, legacyCtx, playDays);
+        data = this.mergeReports(legacyReport, playReport, tzOffsetMinutes);
+      }
+    }
 
     this.cache.set(cacheKey, { at: Date.now(), data });
     return data;
+  }
+
+  /**
+   * 按天混合：旧表负责未被埋点覆盖的日期，埋点负责覆盖的日期。
+   * 两份报告的天互斥，因此 listenMs / activeDays 可直接相加；
+   * 榜单按实体 key 合并（同一专辑/艺人在两个数据源都出现时累加）。
+   */
+  private mergeReports(
+    legacy: AnnualReport,
+    play: AnnualReport,
+    tzOffsetMinutes: number,
+  ): AnnualReport {
+    const sumNullable = (a: number | null, b: number | null): number | null =>
+      a === null && b === null ? null : (a ?? 0) + (b ?? 0);
+
+    const mergeCoverage = (a: AnnualReportCoverage, b: AnnualReportCoverage): AnnualReportCoverage => ({
+      from:
+        a.from && b.from
+          ? a.from < b.from
+            ? a.from
+            : b.from
+          : a.from ?? b.from,
+      to: a.to && b.to ? (a.to > b.to ? a.to : b.to) : a.to ?? b.to,
+      rows: a.rows + b.rows,
+      activeDays: a.activeDays + b.activeDays,
+    });
+
+    const sumBuckets = <T extends { listenMs: number; activeDays: number }>(a: T[], b: T[]): T[] =>
+      a.map((bucket, index) => ({
+        ...bucket,
+        listenMs: bucket.listenMs + (b[index]?.listenMs ?? 0),
+        activeDays: bucket.activeDays + (b[index]?.activeDays ?? 0),
+      }));
+
+    const mergeAlbums = (): AnnualReportAlbumItem[] => {
+      const map = new Map<string, AnnualReportAlbumItem>();
+      for (const album of [...legacy.topAlbums, ...play.topAlbums]) {
+        const key = album.albumId !== null ? `id:${album.albumId}` : `name:${album.name}`;
+        const existing = map.get(key);
+        if (!existing) {
+          map.set(key, { ...album });
+          continue;
+        }
+        existing.listenMs += album.listenMs;
+        existing.plays += album.plays;
+        if (album.firstListenedAt < existing.firstListenedAt) {
+          existing.firstListenedAt = album.firstListenedAt;
+        }
+        if (album.lastListenedAt > existing.lastListenedAt) {
+          existing.lastListenedAt = album.lastListenedAt;
+        }
+      }
+      return [...map.values()].sort((x, y) => y.listenMs - x.listenMs);
+    };
+
+    const mergedAlbums = mergeAlbums();
+
+    const mergeArtists = (): AnnualReportArtistItem[] => {
+      const map = new Map<string, AnnualReportArtistItem>();
+      for (const artist of [...legacy.topArtists, ...play.topArtists]) {
+        const key = artist.name;
+        const existing = map.get(key);
+        if (!existing) {
+          map.set(key, { ...artist });
+          continue;
+        }
+        existing.plays += artist.plays;
+        existing.completedCount += artist.completedCount;
+        existing.distinctTracks += artist.distinctTracks;
+        existing.listenMs = sumNullable(existing.listenMs, artist.listenMs);
+      }
+      return [...map.values()].sort((x, y) => (y.listenMs ?? 0) - (x.listenMs ?? 0));
+    };
+
+    const mergeTracks = (): AnnualReportTrackItem[] => {
+      const map = new Map<string, AnnualReportTrackItem>();
+      for (const track of [...legacy.topTracks, ...play.topTracks]) {
+        const key = track.trackId !== null ? `id:${track.trackId}` : `name:${track.name}`;
+        const existing = map.get(key);
+        if (!existing) {
+          map.set(key, { ...track });
+          continue;
+        }
+        existing.plays += track.plays;
+        existing.completedCount += track.completedCount;
+        existing.listenMs = sumNullable(existing.listenMs, track.listenMs);
+        if (track.lastPlayedAt > existing.lastPlayedAt) {
+          existing.lastPlayedAt = track.lastPlayedAt;
+        }
+      }
+      // 混合模式下 legacy 部分不可排名，但整体按实测优先排序：
+      // 有 listenMs 的（埋点）排前面，其余按 plays 兜底
+      return [...map.values()].sort(
+        (x, y) => (y.listenMs ?? 0) - (x.listenMs ?? 0) || y.plays - x.plays,
+      );
+    };
+
+    const mergeTypes = (): AnnualReport['byType'] => {
+      const map = new Map<string, { type: string; listenMs: number; plays: number }>();
+      for (const item of [...legacy.byType, ...play.byType]) {
+        const existing = map.get(item.type);
+        if (!existing) {
+          map.set(item.type, { ...item });
+          continue;
+        }
+        existing.listenMs += item.listenMs;
+        existing.plays += item.plays;
+      }
+      return [...map.values()].sort((a, b) => b.listenMs - a.listenMs);
+    };
+
+    const mergeDevices = (): AnnualReport['byDevice'] => {
+      const map = new Map<string, AnnualReport['byDevice'][number]>();
+      for (const item of [...legacy.byDevice, ...play.byDevice]) {
+        const existing = map.get(item.deviceName);
+        if (!existing) {
+          map.set(item.deviceName, { ...item });
+          continue;
+        }
+        existing.plays += item.plays;
+        existing.completedCount += item.completedCount;
+        existing.listenMs = sumNullable(existing.listenMs, item.listenMs);
+      }
+      return [...map.values()].sort((a, b) => b.plays - a.plays);
+    };
+
+    const mergedTracks = mergeTracks();
+    const listenMs = legacy.totals.listenMs + play.totals.listenMs;
+
+    const notes = [
+      '本年度数据按天合并：有播放事件埋点的日期使用端上实测时长，其余日期使用旧表心跳推算（相邻心跳 ≤30 秒视为连续）。',
+      '仅统计 AudioDock 原生曲库，第三方数据源不计入。',
+      ...legacy.notes.filter((note) => note.includes('单曲 / 艺人') || note.includes('单曲为')),
+      '埋点覆盖日期内的单曲 / 艺人次数为实测；覆盖前的数据源不可排名。',
+    ];
+
+    const firstAlbum =
+      legacy.extremes.firstAlbum && play.extremes.firstAlbum
+        ? legacy.extremes.firstAlbum.firstListenedAt < play.extremes.firstAlbum.firstListenedAt
+          ? legacy.extremes.firstAlbum
+          : play.extremes.firstAlbum
+        : legacy.extremes.firstAlbum ?? play.extremes.firstAlbum;
+
+    return {
+      year: play.year,
+      generatedAt: new Date().toISOString(),
+      timezoneOffsetMinutes: tzOffsetMinutes,
+      dataSource: 'mixed',
+      notes,
+      coverage: {
+        listen: mergeCoverage(legacy.coverage.listen, play.coverage.listen),
+        track: mergeCoverage(legacy.coverage.track, play.coverage.track),
+      },
+      totals: {
+        listenMs,
+        listenHours: Number((listenMs / 3_600_000).toFixed(2)),
+        segments: legacy.totals.segments + play.totals.segments,
+        activeDays: legacy.totals.activeDays + play.totals.activeDays,
+        distinctAlbums: mergedAlbums.length,
+        distinctArtists: mergeArtists().length,
+        distinctTracks: mergedTracks.length,
+        completedCount: legacy.totals.completedCount + play.totals.completedCount,
+      },
+      monthly: sumBuckets(legacy.monthly, play.monthly),
+      hourly: legacy.hourly.map((bucket, index) => ({
+        hour: bucket.hour,
+        listenMs: bucket.listenMs + (play.hourly[index]?.listenMs ?? 0),
+      })),
+      weekday: sumBuckets(legacy.weekday, play.weekday),
+      topAlbums: mergedAlbums.slice(0, Math.max(legacy.topAlbums.length, play.topAlbums.length)),
+      topArtists: mergeArtists().slice(0, Math.max(legacy.topArtists.length, play.topArtists.length)),
+      topTracks: mergedTracks.slice(0, Math.max(legacy.topTracks.length, play.topTracks.length)),
+      tracksUnordered: true,
+      byType: mergeTypes(),
+      byDevice: mergeDevices(),
+      extremes: {
+        firstAlbum,
+        latestNightTrack: play.extremes.latestNightTrack ?? legacy.extremes.latestNightTrack,
+        earliestMorningTrack: play.extremes.earliestMorningTrack ?? legacy.extremes.earliestMorningTrack,
+      },
+    };
   }
 
   // ---------------------------------------------------------------- PlayEvent
@@ -473,12 +692,19 @@ export class AnnualReportService {
       startUtc: Date;
       endUtc: Date;
     },
+    /** 这些日期已有 PlayEvent 实测数据，旧表心跳不再重复计入 */
+    excludedDays?: Set<string>,
   ): Promise<AnnualReport> {
-    const albumRows = await this.prisma.userAlbumHistory.findMany({
+    const allAlbumRows = await this.prisma.userAlbumHistory.findMany({
       where: { userId, listenedAt: { gte: ctx.startUtc, lt: ctx.endUtc } },
       select: { albumId: true, listenedAt: true },
       orderBy: { listenedAt: 'asc' },
     });
+    const albumRows = excludedDays?.size
+      ? allAlbumRows.filter(
+          (row) => !excludedDays.has(toLocalParts(row.listenedAt, ctx.tzOffsetMinutes).dayKey),
+        )
+      : allAlbumRows;
 
     const albumIds = [...new Set(albumRows.map((row) => row.albumId))];
     const albums = albumIds.length
@@ -590,7 +816,7 @@ export class AnnualReportService {
       orderBy: { listenedAt: 'asc' },
     });
 
-    const filteredTrackRows = ctx.excludeDeviceNames.length
+    let filteredTrackRows = ctx.excludeDeviceNames.length
       ? trackRows.filter(
           (row) =>
             !ctx.excludeDeviceNames.some((name) =>
@@ -598,6 +824,11 @@ export class AnnualReportService {
             ),
         )
       : trackRows;
+    if (excludedDays?.size) {
+      filteredTrackRows = filteredTrackRows.filter(
+        (row) => !excludedDays.has(toLocalParts(row.listenedAt, ctx.tzOffsetMinutes).dayKey),
+      );
+    }
 
     const trackIds = [...new Set(filteredTrackRows.map((row) => row.trackId))];
     const tracks = trackIds.length

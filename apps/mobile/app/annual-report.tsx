@@ -1,5 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getAnnualReport, type AnnualReport } from "@soundx/services";
+import { Audio } from "expo-av";
 import * as MediaLibrary from "expo-media-library";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -17,13 +19,13 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { captureRef } from "react-native-view-shot";
 import { buildReportPages } from "../src/components/AnnualReport/pages";
-import { AR_COLORS } from "../src/components/AnnualReport/theme";
+import { PAGE_PALETTES } from "../src/components/AnnualReport/theme";
+import { getBaseURL } from "../src/https";
 
 /**
- * 年度收听报告：全屏竖滑卡片 + 保存本地图片。
+ * 年度收听报告：全屏竖滑卡片 + 保存本地图片 + 最常听歌曲 BGM。
  *
  * 口径限制由服务端 `notes` 返回，页面里单独成页展示（见 pages.tsx）。
- * 这里只负责加载、翻页、截图保存。
  */
 export default function AnnualReportScreen() {
   const router = useRouter();
@@ -42,11 +44,16 @@ export default function AnnualReportScreen() {
   const [pageIndex, setPageIndex] = useState(0);
   const [pageHeight, setPageHeight] = useState(0);
   const [saving, setSaving] = useState(false);
-  /** 长图容器只在用户点「保存长图」时才挂载，避免常驻双倍渲染 */
   const [renderLong, setRenderLong] = useState(false);
+  /** 用户是否主动关闭 BGM；一旦关闭本次进入不再自动开启 */
+  const [bgmMuted, setBgmMuted] = useState(false);
+  const [bgmPlaying, setBgmPlaying] = useState(false);
 
   const pageRefs = useRef<(View | null)[]>([]);
   const longRef = useRef<View | null>(null);
+  const bgmSoundRef = useRef<Audio.Sound | null>(null);
+
+  const currentPalette = PAGE_PALETTES[pageIndex % PAGE_PALETTES.length];
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -57,7 +64,7 @@ export default function AnnualReportScreen() {
         tzOffset: -new Date().getTimezoneOffset(),
         topLimit: 10,
       });
-      // 服务端异常会被包成 HTTP 200 + body code，必须校验 code 否则会拿到空 data
+      // 服务端异常会被包成 HTTP 200 + body code，必须校验 code
       if (!response || response.code !== 200 || !response.data) {
         throw new Error(response?.message || "获取年度报告失败");
       }
@@ -76,6 +83,86 @@ export default function AnnualReportScreen() {
 
   const pages = useMemo(() => (report ? buildReportPages(report) : []), [report]);
 
+  // ---- BGM：进入时播放最常听的一首歌，可关闭 ----
+  const stopBgm = useCallback(async () => {
+    try {
+      if (bgmSoundRef.current) {
+        await bgmSoundRef.current.stopAsync();
+        await bgmSoundRef.current.unloadAsync();
+        bgmSoundRef.current = null;
+      }
+    } catch {
+      // 播放器已释放，忽略
+    }
+    setBgmPlaying(false);
+  }, []);
+
+  const startBgm = useCallback(async () => {
+    const track = report?.topTracks?.[0];
+    if (!track?.trackId) return;
+    try {
+      await stopBgm();
+      const baseURL = getBaseURL().replace(/\/$/, "");
+      const uri = `${baseURL}/track/stream/${track.trackId}`;
+      // 年报只统计 AudioDock 原生曲库，/track/stream 走 JwtAuthGuard，
+      // 必须带当前服务端地址的 Bearer token（主播放器由 axios 拦截器注入，这里是独立请求）。
+      const headers: Record<string, string> = {};
+      const token = await AsyncStorage.getItem(`token_${baseURL}`);
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const { sound } = await Audio.Sound.createAsync(
+        { uri, headers },
+        { shouldPlay: true, isLooping: true, volume: 0.7 },
+      );
+      bgmSoundRef.current = sound;
+      setBgmPlaying(true);
+      setBgmMuted(false);
+    } catch {
+      // BGM 失败不影响报告阅读
+      setBgmPlaying(false);
+    }
+  }, [report, stopBgm]);
+
+  // 报告加载完成后自动开启一次 BGM：
+  // - 用户主动关闭过就不再自动开
+  // - 主播放器正在播时不抢音频焦点（避免把用户的歌切掉），点 BGM 按钮才强制播
+  useEffect(() => {
+    if (!report || bgmMuted || !report.topTracks.some((track) => !!track.trackId)) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const player = await import("react-native-track-player");
+        const state = await player.default.getPlaybackState();
+        if (!cancelled && state.state !== player.State.Playing) await startBgm();
+      } catch {
+        if (!cancelled) await startBgm();
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [report?.generatedAt]);
+
+  useEffect(() => {
+    return () => {
+      if (bgmSoundRef.current) {
+        bgmSoundRef.current.stopAsync().catch(() => undefined);
+        bgmSoundRef.current.unloadAsync().catch(() => undefined);
+        bgmSoundRef.current = null;
+      }
+    };
+  }, []);
+
+  const toggleBgm = useCallback(() => {
+    if (bgmPlaying) {
+      setBgmMuted(true);
+      stopBgm();
+    } else {
+      startBgm();
+    }
+  }, [bgmPlaying, startBgm, stopBgm]);
+
+  // ---- 保存图片 ----
   const saveToAlbum = useCallback(async (target: View | null, fileName: string) => {
     if (!target) return;
     const permission = await MediaLibrary.requestPermissionsAsync();
@@ -128,20 +215,25 @@ export default function AnnualReportScreen() {
 
   return (
     <View style={styles.root}>
-      <StatusBar style="light" />
+      <StatusBar style={currentPalette.dark ? "light" : "dark"} />
 
       {loading && (
-        <View style={styles.center}>
-          <ActivityIndicator color={AR_COLORS.accent} />
-          <Text style={styles.centerText}>正在生成你的年度报告…</Text>
+        <View style={[styles.center, { backgroundColor: PAGE_PALETTES[0].bg }]}>
+          <ActivityIndicator color={PAGE_PALETTES[0].accent} />
+          <Text style={[styles.centerText, { color: PAGE_PALETTES[0].sub }]}>
+            正在生成你的年度报告…
+          </Text>
         </View>
       )}
 
       {!loading && !!error && (
-        <View style={styles.center}>
-          <Text style={styles.centerText}>{error}</Text>
-          <TouchableOpacity style={styles.retryBtn} onPress={load}>
-            <Text style={styles.retryText}>重试</Text>
+        <View style={[styles.center, { backgroundColor: PAGE_PALETTES[0].bg }]}>
+          <Text style={[styles.centerText, { color: PAGE_PALETTES[0].sub }]}>{error}</Text>
+          <TouchableOpacity
+            style={[styles.retryBtn, { backgroundColor: PAGE_PALETTES[0].accentSoft }]}
+            onPress={load}
+          >
+            <Text style={[styles.retryText, { color: PAGE_PALETTES[0].accent }]}>重试</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -167,7 +259,7 @@ export default function AnnualReportScreen() {
               }}
               collapsable={false}
             >
-              {page.render({ showCover: true })}
+              {page.render({ showCover: true, paletteIndex: index })}
             </View>
           ))}
         </ScrollView>
@@ -183,9 +275,9 @@ export default function AnnualReportScreen() {
             { width: screenWidth, height: pages.length * pageHeight },
           ]}
         >
-          {pages.map((page) => (
+          {pages.map((page, index) => (
             <View key={page.key} style={{ height: pageHeight }}>
-              {page.render({ showCover: false })}
+              {page.render({ showCover: false, paletteIndex: index })}
             </View>
           ))}
         </View>
@@ -199,30 +291,44 @@ export default function AnnualReportScreen() {
           }
           hitSlop={8}
         >
-          <Ionicons name="chevron-back" size={26} color={AR_COLORS.text} />
+          <Ionicons name="chevron-back" size={26} color={currentPalette.text} />
         </TouchableOpacity>
 
-        {pages.length > 0 && (
-          <Text style={styles.pageIndicator}>
+        <View style={styles.pageIndicatorWrap}>
+          <Text style={[styles.pageIndicator, { color: currentPalette.faint }]}>
             {pageIndex + 1} / {pages.length}
           </Text>
-        )}
-
-        <TouchableOpacity
-          style={styles.saveBtn}
-          onPress={handleSaveMenu}
-          disabled={saving || !report || loading}
-          hitSlop={8}
-        >
-          {saving ? (
-            <ActivityIndicator size="small" color={AR_COLORS.accent} />
-          ) : (
-            <>
-              <Ionicons name="download-outline" size={18} color={AR_COLORS.accent} />
-              <Text style={styles.saveText}>保存</Text>
-            </>
+          {bgmPlaying && (
+            <Ionicons name="musical-notes" size={12} color={currentPalette.accent} />
           )}
-        </TouchableOpacity>
+        </View>
+
+        <View style={styles.topActions}>
+          {/* BGM 开关 */}
+          <TouchableOpacity style={styles.iconBtn} onPress={toggleBgm} hitSlop={8}>
+            <Ionicons
+              name={bgmPlaying ? "volume-medium" : "volume-mute-outline"}
+              size={21}
+              color={currentPalette.text}
+            />
+          </TouchableOpacity>
+          {/* 保存 */}
+          <TouchableOpacity
+            style={styles.saveBtn}
+            onPress={handleSaveMenu}
+            disabled={saving || !report || loading}
+            hitSlop={8}
+          >
+            {saving ? (
+              <ActivityIndicator size="small" color={currentPalette.accent} />
+            ) : (
+              <>
+                <Ionicons name="download-outline" size={18} color={currentPalette.accent} />
+                <Text style={[styles.saveText, { color: currentPalette.accent }]}>保存</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
       </View>
     </View>
   );
@@ -231,12 +337,9 @@ export default function AnnualReportScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: AR_COLORS.bg,
+    backgroundColor: PAGE_PALETTES[0].bg,
   },
   scroll: {
-    flex: 1,
-  },
-  measure: {
     flex: 1,
   },
   center: {
@@ -247,7 +350,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
   },
   centerText: {
-    color: AR_COLORS.sub,
     fontSize: 14,
     textAlign: "center",
   },
@@ -255,10 +357,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingVertical: 10,
     borderRadius: 20,
-    backgroundColor: AR_COLORS.accentSoft,
   },
   retryText: {
-    color: AR_COLORS.accent,
     fontSize: 14,
     fontWeight: "600",
   },
@@ -267,7 +367,6 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     zIndex: -1,
-    backgroundColor: AR_COLORS.bg,
   },
   topBar: {
     position: "absolute",
@@ -286,19 +385,26 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  pageIndicatorWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
   pageIndicator: {
-    color: AR_COLORS.faint,
     fontSize: 12,
+  },
+  topActions: {
+    flexDirection: "row",
+    alignItems: "center",
   },
   saveBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
     height: 40,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
   },
   saveText: {
-    color: AR_COLORS.accent,
     fontSize: 14,
     fontWeight: "600",
   },
