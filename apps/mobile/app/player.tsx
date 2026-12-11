@@ -2378,6 +2378,8 @@ export function PlayerDetailView({
                         size={landscapeVinylSize}
                         isPlaying={isPlaying}
                         title={currentTrack.name}
+                        artist={currentTrack.artist}
+                        accentColor={coverColor}
                         onLayout={(e) => setArtworkHeight(e.nativeEvent.layout.height)}
                       />
                     ) : (
@@ -2529,6 +2531,8 @@ export function PlayerDetailView({
                       size={vinylSize}
                       isPlaying={isPlaying}
                       title={currentTrack.name}
+                      artist={currentTrack.artist}
+                      accentColor={coverColor}
                     />
                   ) : (
                     <ProgressiveImage

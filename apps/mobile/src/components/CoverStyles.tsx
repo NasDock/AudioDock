@@ -1,11 +1,18 @@
 /**
  * 播放页扩展封面样式：CD 镭射光盘 / 复古卡带 / 拍立得 / 沉浸光晕。
  *
- * 与 VinylCover.tsx 同源写法：RN Animated（JS driver，暂停停在当前帧、恢复续转）
- * + react-native-svg 绘制纹理；封面统一走 ProgressiveImage（带 headers，飞牛鉴权可用）。
+ * 视觉参考（播放器四种封面视觉稿）：
+ * - cassette：棕色外壳 + 米色标签（小封面 + SIDE A · 60 MIN + 歌名）+ 黑色窗口内米色辐条转轴；
+ * - cd：整张封面铺满圆盘 + 银色同心反光环 + 中心孔；
+ * - ambient：中心方形封面 + 外围长短交替的放射线（颜色取封面主题色）+ 呼吸光晕；
+ * - polaroid：多张相纸堆叠 + 底部手写体歌名 / 歌手 / 日期（静态）。
+ *
+ * 动效：播放时 CD 整盘旋转、磁带双转轴旋转、光晕放射线旋转 + 呼吸；
+ * 拍立得保持静止。暂停停在当前帧，恢复从当前角度续转（同 VinylCover）。
+ * 封面统一走 ProgressiveImage（带 headers，飞牛鉴权可用）。
  * square/vinyl 两种原有样式不在此文件，仍由 player.tsx 直接渲染。
  */
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import {
   Animated,
   Easing,
@@ -17,9 +24,8 @@ import {
 import Svg, {
   Circle,
   Defs,
-  Ellipse,
+  Line,
   LinearGradient,
-  Path,
   RadialGradient,
   Rect,
   Stop,
@@ -34,7 +40,17 @@ interface ArtProps {
   size: number;
   isPlaying: boolean;
   onLayout?: (event: LayoutChangeEvent) => void;
+  /** 拍立得相纸 / 卡带标签上的歌名 */
+  title?: string;
+  /** 拍立得相纸上的歌手名 */
+  artist?: string;
+  /** 封面主题色（光晕放射线 / 光晕背景着色，取自 useCoverVisual） */
+  accentColor?: { r: number; g: number; b: number } | null;
 }
+
+/** SVG Defs 的 id 必须每个实例唯一：横屏封面轮播会同时挂载多个 */
+let svgInstanceCounter = 0;
+const useSvgId = () => useRef(`cs${++svgInstanceCounter}`).current;
 
 /** 旋转 hook：暂停停在当前帧，恢复从当前角度续转（对齐 VinylCover） */
 function useSpin(isPlaying: boolean, duration: number) {
@@ -69,132 +85,166 @@ const spinStyle = (rotate: Animated.AnimatedInterpolation<string>) => ({
   transform: [{ rotate }],
 });
 
+const coverImage = (
+  uri: string,
+  placeholderUri: string | undefined,
+  headers: Record<string, string> | undefined,
+  width: number,
+  height: number,
+  borderRadius: number,
+) => (
+  <ProgressiveImage
+    source={{ uri, headers }}
+    placeholderSource={{ uri: placeholderUri || uri, headers }}
+    style={{ width, height, borderRadius }}
+  />
+);
+
 // ─────────────────────────────────────────────────────────────────
-// CD 镭射光盘：银灰底盘 + 彩虹折射扇区 + 内圈反光 + 中心孔 + 圆形封面标签
-const CD_COLORS = [
-  "#ff7a96", "#ffd67a", "#8cffbe", "#7ad6ff", "#aa96ff", "#ff7ad6", "#ffd67a", "#8cffbe",
-];
-
-const polar = (cx: number, cy: number, r: number, deg: number) => {
-  const a = ((deg - 90) * Math.PI) / 180;
-  return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
-};
-const sector = (cx: number, cy: number, r: number, start: number, end: number) => {
-  const p1 = polar(cx, cy, r, end);
-  const p2 = polar(cx, cy, r, start);
-  const large = end - start > 180 ? 1 : 0;
-  return `M ${cx} ${cy} L ${p1.x} ${p1.y} A ${r} ${r} 0 ${large} 0 ${p2.x} ${p2.y} Z`;
-};
-
-export const CdCover: React.FC<ArtProps> = ({ uri, placeholderUri, headers, size, isPlaying, onLayout }) => {
-  const rotate = useSpin(isPlaying, 6000);
+// CD 镭射光盘：整张封面作圆盘 + 银色同心反光环 + 中心孔（播放时整盘旋转）
+export const CdCover: React.FC<ArtProps> = ({
+  uri,
+  placeholderUri,
+  headers,
+  size,
+  isPlaying,
+  onLayout,
+}) => {
+  const rotate = useSpin(isPlaying, 8000);
+  const svgId = useSvgId();
   const c = size / 2;
-  const labelR = size * 0.175;
-  const wedgeR = size * 0.48;
-  const wedges = CD_COLORS.map((color, i) => ({ color, d: sector(c, c, wedgeR, i * 45, (i + 1) * 45) }));
 
   return (
     <View style={{ width: size, height: size }} onLayout={onLayout}>
-      {/* 静态底盘 */}
-      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
-        <Defs>
-          <RadialGradient id="cdBase" cx="50%" cy="50%" r="50%">
-            <Stop offset="0" stopColor="#eef1f5" />
-            <Stop offset="0.7" stopColor="#d8dde4" />
-            <Stop offset="1" stopColor="#b9c0c9" />
-          </RadialGradient>
-        </Defs>
-        <Circle cx={c} cy={c} r={c} fill="url(#cdBase)" />
-      </Svg>
-      {/* 旋转层：彩虹折射 + 内圈 + 封面标签 */}
       <Animated.View style={[StyleSheet.absoluteFill, spinStyle(rotate)]}>
-        <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
-          {wedges.map((w, i) => (
-            <Path key={i} d={w.d} fill={w.color} fillOpacity={0.22} />
-          ))}
-          <Circle cx={c} cy={c} r={size * 0.41} fill="none" stroke="#ffffff" strokeOpacity={0.45} strokeWidth={1.5} />
-          <Circle cx={c} cy={c} r={labelR + 4} fill="none" stroke="#ffffff" strokeOpacity={0.55} strokeWidth={2} />
+        {/* 封面铺满圆盘 */}
+        {coverImage(uri, placeholderUri, headers, size, size, c)}
+        {/* 银色 CD 同心环：外圈金属反光 + 内圈塑料 + 中心孔 */}
+        <Svg width={size} height={size} style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Defs>
+            <LinearGradient id={`${svgId}-sheen`} x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor="#ffffff" stopOpacity={0.9} />
+              <Stop offset="0.35" stopColor="#c9d2dc" stopOpacity={0.35} />
+              <Stop offset="0.6" stopColor="#ffffff" stopOpacity={0.7} />
+              <Stop offset="1" stopColor="#9aa5b1" stopOpacity={0.3} />
+            </LinearGradient>
+          </Defs>
+          <Circle cx={c} cy={c} r={size * 0.245} fill="none" stroke={`url(#${svgId}-sheen)`} strokeWidth={size * 0.09} />
+          <Circle cx={c} cy={c} r={size * 0.245} fill="none" stroke="#ffffff" strokeOpacity={0.28} strokeWidth={1} />
+          <Circle cx={c} cy={c} r={size * 0.155} fill="#ffffff" fillOpacity={0.12} />
+          <Circle cx={c} cy={c} r={size * 0.155} fill="none" stroke="#ffffff" strokeOpacity={0.5} strokeWidth={size * 0.012} />
+          <Circle cx={c} cy={c} r={size * 0.09} fill="none" stroke="#ffffff" strokeOpacity={0.3} strokeWidth={size * 0.008} />
+          <Circle cx={c} cy={c} r={size * 0.038} fill="#1b1b1b" stroke="#ffffff" strokeOpacity={0.8} strokeWidth={size * 0.008} />
         </Svg>
-        <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]}>
-          <ProgressiveImage
-            source={{ uri, headers }}
-            placeholderSource={{ uri: placeholderUri || uri, headers }}
-            style={{ width: labelR * 2, height: labelR * 2, borderRadius: labelR }}
-          />
-        </View>
       </Animated.View>
-      {/* 中心孔（静止） */}
-      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
-        <Circle cx={c} cy={c} r={size * 0.026} fill="#111" stroke="#ffffff" strokeOpacity={0.7} strokeWidth={2} />
-      </Svg>
     </View>
   );
 };
 
 // ─────────────────────────────────────────────────────────────────
-// 复古卡带：深灰圆角外壳 + 两个旋转卷轴 + 中央标签（封面）
-export const CassetteCover: React.FC<ArtProps> = ({ uri, placeholderUri, headers, size, isPlaying, onLayout }) => {
-  const rotate = useSpin(isPlaying, 3200);
+// 复古卡带：棕色外壳 + 米色标签 + 黑色窗口内两个米色辐条转轴（播放时转轴旋转）
+export const CassetteCover: React.FC<ArtProps> = ({
+  uri,
+  placeholderUri,
+  headers,
+  size,
+  isPlaying,
+  onLayout,
+  title,
+}) => {
+  const spin = useSpin(isPlaying, 3200);
+  const svgId = useSvgId();
   const w = size;
-  const h = size * 0.64;
+  const h = size * 0.65;
   const reelR = size * 0.115;
-  const reelY = h * 0.7;
+  const reelY = h * 0.71;
 
   const reel = (cx: number) => (
-    <Animated.View style={[{ position: "absolute", left: cx - reelR, top: reelY - reelR, width: reelR * 2, height: reelR * 2 }, spinStyle(rotate)]}>
+    <Animated.View
+      style={[
+        {
+          position: "absolute",
+          left: cx - reelR,
+          top: reelY - reelR,
+          width: reelR * 2,
+          height: reelR * 2,
+        },
+        spinStyle(spin),
+      ]}
+    >
       <Svg width={reelR * 2} height={reelR * 2}>
         <Defs>
-          <RadialGradient id="reelHub" cx="50%" cy="50%" r="50%">
-            <Stop offset="0" stopColor="#1a1a1a" />
-            <Stop offset="0.35" stopColor="#1a1a1a" />
-            <Stop offset="0.36" stopColor="#c9ccd2" />
-            <Stop offset="1" stopColor="#8f939b" />
+          <RadialGradient id={`${svgId}-reel`} cx="50%" cy="50%" r="50%">
+            <Stop offset="0" stopColor="#fbf3df" />
+            <Stop offset="0.75" stopColor="#e6d8b8" />
+            <Stop offset="1" stopColor="#c9b891" />
           </RadialGradient>
         </Defs>
-        <Circle cx={reelR} cy={reelR} r={reelR} fill="url(#reelHub)" stroke="#55585f" strokeWidth={2} />
-        {[0, 60, 120, 180, 240, 300].map((deg) => {
-          const a = (deg * Math.PI) / 180;
-          return (
-            <Ellipse
-              key={deg}
-              cx={reelR + Math.cos(a) * reelR * 0.62}
-              cy={reelR + Math.sin(a) * reelR * 0.62}
-              rx={reelR * 0.16}
-              ry={reelR * 0.28}
-              fill="#2a2c31"
-            />
-          );
-        })}
-        <Circle cx={reelR} cy={reelR} r={reelR * 0.18} fill="#111" />
+        <Circle cx={reelR} cy={reelR} r={reelR} fill={`url(#${svgId}-reel)`} stroke="#b7a781" strokeWidth={1.5} />
+        {Array.from({ length: 8 }, (_, i) => (
+          <Rect
+            key={i}
+            x={reelR - size * 0.009}
+            y={reelR - reelR * 0.82}
+            width={size * 0.018}
+            height={reelR * 0.6}
+            rx={size * 0.004}
+            fill="#4a3a2a"
+            transform={`rotate(${i * 45} ${reelR} ${reelR})`}
+          />
+        ))}
+        <Circle cx={reelR} cy={reelR} r={reelR * 0.2} fill="#1a1610" stroke="#d6c8a6" strokeWidth={1.5} />
       </Svg>
     </Animated.View>
   );
 
   return (
     <View style={{ width: w, height: h }} onLayout={onLayout}>
-      <Svg width={w} height={h} style={StyleSheet.absoluteFill}>
+      {/* 棕色外壳 + 黑色带窗 */}
+      <Svg width={w} height={h} style={StyleSheet.absoluteFill} pointerEvents="none">
         <Defs>
-          <LinearGradient id="cassetteShell" x1="0" y1="0" x2="0.3" y2="1">
-            <Stop offset="0" stopColor="#3a3d44" />
-            <Stop offset="0.5" stopColor="#212329" />
-            <Stop offset="1" stopColor="#17181c" />
+          <LinearGradient id={`${svgId}-shell`} x1="0" y1="0" x2="0.25" y2="1">
+            <Stop offset="0" stopColor="#5b4836" />
+            <Stop offset="0.45" stopColor="#3e3025" />
+            <Stop offset="1" stopColor="#271e17" />
           </LinearGradient>
         </Defs>
-        <Rect x={0} y={0} width={w} height={h} rx={size * 0.05} fill="url(#cassetteShell)" />
-        <Rect x={w * 0.06} y={h * 0.08} width={w * 0.88} height={h * 0.52} rx={6} fill="#ffffff" fillOpacity={0.06} stroke="#ffffff" strokeOpacity={0.14} />
-        <Rect x={w * 0.31} y={h * 0.62} width={w * 0.38} height={h * 0.3} rx={h * 0.15} fill="#000000" fillOpacity={0.45} />
-        {/* 螺丝孔 */}
-        {[[w * 0.05, h * 0.12], [w * 0.95, h * 0.12], [w * 0.05, h * 0.88], [w * 0.95, h * 0.88]].map(([sx, sy], i) => (
-          <Circle key={i} cx={sx} cy={sy} r={size * 0.014} fill="#0c0d10" stroke="#5a5d64" strokeWidth={1} />
+        <Rect x={0} y={0} width={w} height={h} rx={size * 0.045} fill={`url(#${svgId}-shell)`} stroke="#6a5742" strokeWidth={1} />
+        <Rect x={w * 0.12} y={h * 0.47} width={w * 0.76} height={h * 0.44} rx={size * 0.03} fill="#14110e" stroke="#000000" strokeOpacity={0.6} strokeWidth={1} />
+        {/* 四角螺丝 */}
+        {[
+          [w * 0.045, h * 0.1],
+          [w * 0.955, h * 0.1],
+          [w * 0.045, h * 0.9],
+          [w * 0.955, h * 0.9],
+        ].map(([sx, sy], i) => (
+          <Circle key={i} cx={sx} cy={sy} r={size * 0.014} fill="#1b1611" stroke="#8a7258" strokeWidth={1} />
         ))}
       </Svg>
-      {/* 标签封面 */}
-      <View style={{ position: "absolute", left: w * 0.07, top: h * 0.1, width: w * 0.86, height: h * 0.47 }}>
-        <ProgressiveImage
-          source={{ uri, headers }}
-          placeholderSource={{ uri: placeholderUri || uri, headers }}
-          style={{ width: "100%", height: "100%", borderRadius: 4 }}
-        />
+      {/* 米色标签：左侧小封面 + SIDE A · 60 MIN + 歌名 */}
+      <View
+        style={{
+          position: "absolute",
+          left: w * 0.07,
+          top: h * 0.07,
+          width: w * 0.86,
+          height: h * 0.35,
+          flexDirection: "row",
+          alignItems: "center",
+          paddingHorizontal: size * 0.022,
+          backgroundColor: "#f0e7d2",
+          borderRadius: size * 0.012,
+        }}
+      >
+        {coverImage(uri, placeholderUri, headers, h * 0.27, h * 0.27, size * 0.006)}
+        <View style={{ flex: 1, marginLeft: size * 0.028 }}>
+          <Text style={{ fontSize: size * 0.031, color: "#91866f", letterSpacing: 1.2 }}>
+            SIDE A · 60 MIN
+          </Text>
+          <Text numberOfLines={1} style={{ fontSize: size * 0.045, color: "#332b21", marginTop: size * 0.012 }}>
+            {title || ""}
+          </Text>
+        </View>
       </View>
       {reel(w * 0.31)}
       {reel(w * 0.69)}
@@ -203,74 +253,176 @@ export const CassetteCover: React.FC<ArtProps> = ({ uri, placeholderUri, headers
 };
 
 // ─────────────────────────────────────────────────────────────────
-// 拍立得：白色相纸 + 底部宽留白 + 轻微倾斜 + 柔和投影（静态）
-export const PolaroidCover: React.FC<ArtProps & { title?: string }> = ({ uri, placeholderUri, headers, size, onLayout, title }) => {
-  const pad = size * 0.055;
+// 拍立得：多张相纸堆叠 + 底部歌名 / 歌手 / 日期（静态，不随播放动）
+const POLAROID_MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+export const PolaroidCover: React.FC<ArtProps> = ({
+  uri,
+  placeholderUri,
+  headers,
+  size,
+  onLayout,
+  title,
+  artist,
+}) => {
+  const dateLabel = useMemo(() => {
+    const d = new Date();
+    return `${POLAROID_MONTHS[d.getMonth()]} ${String(d.getDate()).padStart(2, "0")}`;
+  }, []);
+  const photo = size * 0.8;
+  const pad = size * 0.045;
   const foot = size * 0.16;
-  return (
+  const paperW = photo + pad * 2;
+  const paperH = photo + pad + foot;
+
+  const paper = (rotate: string, opacity: number, withText: boolean) => (
     <View
-      onLayout={onLayout}
+      pointerEvents="none"
       style={{
-        width: size + pad * 2,
+        position: "absolute",
+        width: paperW,
+        height: paperH,
+        backgroundColor: withText ? "#f8f7f3" : "#e9e6dd",
         padding: pad,
         paddingBottom: foot,
-        backgroundColor: "#f6f6f3",
-        borderRadius: 4,
-        transform: [{ rotate: "-3deg" }],
+        borderRadius: size * 0.008,
+        transform: [{ rotate }],
         shadowColor: "#000",
-        shadowOffset: { width: 0, height: 12 },
-        shadowOpacity: 0.5,
-        shadowRadius: 18,
-        elevation: 12,
+        shadowOffset: { width: 0, height: 10 },
+        shadowOpacity: withText ? 0.45 : 0.25,
+        shadowRadius: 16,
+        elevation: withText ? 10 : 6,
+        opacity,
       }}
     >
-      <ProgressiveImage
-        source={{ uri, headers }}
-        placeholderSource={{ uri: placeholderUri || uri, headers }}
-        style={{ width: size, height: size, borderRadius: 2 }}
-      />
-      {title ? (
-        <Text numberOfLines={1} style={{ marginTop: size * 0.05, textAlign: "center", color: "#555", fontSize: size * 0.045, fontStyle: "italic" }}>
-          {title}
-        </Text>
+      {coverImage(uri, placeholderUri, headers, photo, photo, size * 0.004)}
+      {withText ? (
+        <View style={{ position: "absolute", left: pad, right: pad, bottom: foot * 0.3, flexDirection: "row", alignItems: "center" }}>
+          <Text numberOfLines={1} style={{ flex: 1, fontStyle: "italic", fontSize: size * 0.04, color: "#4a453e" }}>
+            {title || ""}
+            {artist ? ` · ${artist}` : ""}
+          </Text>
+          <Text style={{ fontSize: size * 0.03, color: "#9a9388", marginLeft: size * 0.02 }}>{dateLabel}</Text>
+        </View>
       ) : null}
+    </View>
+  );
+
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }} onLayout={onLayout}>
+      <View pointerEvents="none" style={{ position: "absolute", width: size * 0.86, height: size * 0.86, borderRadius: size * 0.43, backgroundColor: "#e3c9b5", opacity: 0.1 }} />
+      {paper("-9deg", 0.75, false)}
+      {paper("7deg", 0.85, false)}
+      {paper("-2deg", 1, true)}
     </View>
   );
 };
 
 // ─────────────────────────────────────────────────────────────────
-// 沉浸光晕：封面居中 + 放大封面副本作光晕 + 呼吸缩放（播放时）
-export const AmbientCover: React.FC<ArtProps> = ({ uri, placeholderUri, headers, size, isPlaying, onLayout }) => {
-  const rotation = useRef(new Animated.Value(0)).current;
+// 沉浸光晕：中心方形封面 + 放射线（颜色跟随封面主题色，播放时缓慢旋转 + 呼吸）
+/** 取色未就绪时的中性兜底（对齐旧版玫瑰粉，避免首帧无颜色） */
+const FALLBACK_ACCENT = { r: 201, g: 143, b: 152 };
+const rgbStr = (c: { r: number; g: number; b: number }) => `rgb(${c.r}, ${c.g}, ${c.b})`;
+/** 向白色混合，用于亮色放射线 */
+const tintRgb = (c: { r: number; g: number; b: number }, factor: number) => ({
+  r: Math.round(c.r + (255 - c.r) * factor),
+  g: Math.round(c.g + (255 - c.g) * factor),
+  b: Math.round(c.b + (255 - c.b) * factor),
+});
+
+export const AmbientCover: React.FC<ArtProps> = ({
+  uri,
+  placeholderUri,
+  headers,
+  size,
+  isPlaying,
+  accentColor,
+  onLayout,
+}) => {
+  const svgId = useSvgId();
+  const accent = accentColor ?? FALLBACK_ACCENT;
+  const rayColor = rgbStr(accent);
+  const brightRayColor = rgbStr(tintRgb(accent, 0.35));
+  const spin = useSpin(isPlaying, 24000);
+  const breath = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(rotation, { toValue: 1, duration: 2250, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
-        Animated.timing(rotation, { toValue: 0, duration: 2250, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+        Animated.timing(breath, { toValue: 1, duration: 2600, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+        Animated.timing(breath, { toValue: 0, duration: 2600, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
       ]),
     );
     if (isPlaying) loop.start();
-    else { loop.stop(); rotation.setValue(0); }
+    else loop.stop(); // 停在当前帧，恢复时续接
     return () => loop.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaying]);
-  const glowScale = rotation.interpolate({ inputRange: [0, 1], outputRange: [1.02, 1.18] });
-  const glowOpacity = rotation.interpolate({ inputRange: [0, 1], outputRange: [0.45, 0.7] });
+
+  const rayScale = breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] });
+  const rayOpacity = breath.interpolate({ inputRange: [0, 1], outputRange: [0.75, 1] });
+  const c = size / 2;
+  const rays = useMemo(
+    () =>
+      Array.from({ length: 72 }, (_, i) => {
+        const long = i % 2 === 0;
+        const deg = i * 5;
+        const a = ((deg - 90) * Math.PI) / 180;
+        const r1 = size * 0.3;
+        const r2 = size * (long ? 0.475 : 0.4);
+        return {
+          key: i,
+          x1: c + r1 * Math.cos(a),
+          y1: c + r1 * Math.sin(a),
+          x2: c + r2 * Math.cos(a),
+          y2: c + r2 * Math.sin(a),
+          long,
+          bright: i % 4 === 0,
+        };
+      }),
+    [c, size],
+  );
 
   return (
     <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }} onLayout={onLayout}>
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: glowOpacity, transform: [{ scale: glowScale }] }]} pointerEvents="none">
-        <ProgressiveImage
-          source={{ uri, headers }}
-          placeholderSource={{ uri: placeholderUri || uri, headers }}
-          style={{ width: "100%", height: "100%", borderRadius: size / 2 }}
-        />
+      {/* 放射线层：播放时旋转 + 呼吸；封面保持静止 */}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            opacity: rayOpacity,
+            transform: [{ rotate: spin }, { scale: rayScale }],
+          },
+        ]}
+      >
+        <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+          <Defs>
+            <RadialGradient id={`${svgId}-halo`} cx="50%" cy="50%" r="50%">
+              <Stop offset="0.45" stopColor={rayColor} stopOpacity={0.22} />
+              <Stop offset="1" stopColor={rayColor} stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <Circle cx={c} cy={c} r={c} fill={`url(#${svgId}-halo)`} />
+          {rays.map((r) => (
+            <Line
+              key={r.key}
+              x1={r.x1}
+              y1={r.y1}
+              x2={r.x2}
+              y2={r.y2}
+              stroke={r.bright ? brightRayColor : rayColor}
+              strokeWidth={r.long ? size * 0.008 : size * 0.005}
+              strokeLinecap="round"
+              opacity={r.long ? 0.85 : 0.55}
+            />
+          ))}
+          <Circle cx={c} cy={c} r={size * 0.285} fill="none" stroke={rayColor} strokeOpacity={0.35} strokeWidth={1} />
+          <Circle cx={c} cy={c} r={size * 0.3} fill="none" stroke={rayColor} strokeOpacity={0.2} strokeWidth={1} />
+        </Svg>
       </Animated.View>
-      <ProgressiveImage
-        source={{ uri, headers }}
-        placeholderSource={{ uri: placeholderUri || uri, headers }}
-        style={{ width: size * 0.76, height: size * 0.76, borderRadius: size * 0.08, shadowColor: "#000", shadowOffset: { width: 0, height: 20 }, shadowOpacity: 0.55, shadowRadius: 30, elevation: 14 }}
-      />
+      <View style={{ shadowColor: "#000", shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.5, shadowRadius: 20, elevation: 12 }}>
+        {coverImage(uri, placeholderUri, headers, size * 0.52, size * 0.52, size * 0.03)}
+      </View>
     </View>
   );
 };
@@ -278,7 +430,6 @@ export const AmbientCover: React.FC<ArtProps> = ({ uri, placeholderUri, headers,
 /** 样式分发：square/vinyl 由调用方处理，此处仅分发四种扩展样式 */
 export interface StyledCoverProps extends ArtProps {
   style: Exclude<CoverStyle, "square" | "vinyl">;
-  title?: string;
 }
 
 export const StyledCover: React.FC<StyledCoverProps> = (props) => {
