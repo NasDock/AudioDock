@@ -39,6 +39,7 @@ const ProductUpdates = lazy(() => import("./pages/ProductUpdates/index"));
 const MemberLogin = lazy(() => import("./pages/MemberLogin/index"));
 const MemberBenefits = lazy(() => import("./pages/MemberBenefits/index"));
 const MemberDetail = lazy(() => import("./pages/MemberDetail/index"));
+const AnnualReport = lazy(() => import("./pages/AnnualReport/index"));
 
 import { theme } from "antd";
 import { useEffect, useRef } from "react";
@@ -230,6 +231,7 @@ const AppContent = () => {
         <Route path="/artists" element={<ArtistList />} />
         <Route path="/playlist/:id" element={<PlaylistDetail />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/annual-report" element={<AnnualReport />} />
         <Route path="/folders" element={<Folder />} />
         <Route path="/folder/:id" element={<Folder />} />
         <Route path="/downloads" element={<Downloads />} />

@@ -23,6 +23,7 @@
     "pages/ScanPage",
     "pages/ScanConfirmPage",
     "pages/ProductUpdatesPage",
-    "pages/AccessTokenPage"
+    "pages/AccessTokenPage",
+    "pages/AnnualReportPage"
   ]
 }

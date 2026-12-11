@@ -1,0 +1,357 @@
+.ar-root {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.ar-swiper,
+.ar-page {
+  width: 100%;
+  height: 100%;
+}
+
+.ar-page {
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.ar-glow {
+  position: absolute;
+  border-radius: 50%;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.ar-glow-top {
+  width: 500rpx;
+  height: 500rpx;
+  top: -180rpx;
+  right: -180rpx;
+}
+
+.ar-glow-bottom {
+  width: 400rpx;
+  height: 400rpx;
+  bottom: -160rpx;
+  left: -160rpx;
+}
+
+.ar-page-inner {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 180rpx 48rpx 80rpx;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow-y: auto;
+}
+
+.ar-kicker {
+  font-size: 24rpx;
+  font-weight: 600;
+  letter-spacing: 3rpx;
+  margin-bottom: 20rpx;
+}
+
+.ar-cover-year {
+  font-size: 170rpx;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -8rpx;
+}
+
+.ar-cover-subtitle {
+  font-size: 38rpx;
+  margin-top: 16rpx;
+}
+
+.ar-title {
+  font-size: 56rpx;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: pre-line;
+  margin-bottom: 20rpx;
+}
+
+.ar-narrative {
+  font-size: 28rpx;
+  line-height: 1.8;
+  margin-bottom: 34rpx;
+}
+
+.ar-footnote {
+  font-size: 22rpx;
+  line-height: 1.7;
+  white-space: pre-line;
+  margin-top: 34rpx;
+}
+
+.ar-stats {
+  display: flex;
+  gap: 18rpx;
+}
+
+.ar-stat-tile {
+  flex: 1;
+  border-radius: 28rpx;
+  padding: 32rpx 12rpx;
+  text-align: center;
+}
+
+.ar-stat-value {
+  display: block;
+  font-size: 44rpx;
+  font-weight: 700;
+}
+
+.ar-stat-label {
+  display: block;
+  font-size: 22rpx;
+  margin-top: 10rpx;
+}
+
+.ar-bars {
+  margin-top: 20rpx;
+}
+
+.ar-bar-track,
+.ar-bar-labels {
+  display: flex;
+  align-items: flex-end;
+  gap: 6rpx;
+}
+
+.ar-bar-labels {
+  margin-top: 14rpx;
+  align-items: center;
+}
+
+.ar-bar-slot {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.ar-bar {
+  width: 100%;
+  border-radius: 6rpx 6rpx 0 0;
+}
+
+.ar-hbars {
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+  margin-top: 24rpx;
+}
+
+.ar-hbar-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.ar-hbar-label {
+  width: 80rpx;
+  font-size: 26rpx;
+  flex-shrink: 0;
+}
+
+.ar-hbar-track {
+  flex: 1;
+  height: 18rpx;
+  border-radius: 9rpx;
+  overflow: hidden;
+}
+
+.ar-hbar-fill {
+  height: 100%;
+  border-radius: 9rpx;
+}
+
+.ar-hbar-value {
+  width: 190rpx;
+  text-align: right;
+  font-size: 22rpx;
+  flex-shrink: 0;
+}
+
+.ar-ranks {
+  margin-top: 12rpx;
+}
+
+.ar-rank-row {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid transparent;
+}
+
+.ar-rank-index {
+  width: 34rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.ar-rank-cover {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 14rpx;
+  flex-shrink: 0;
+}
+
+.ar-rank-cover-round {
+  border-radius: 36rpx;
+}
+
+.ar-rank-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ar-rank-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ar-rank-subtitle {
+  font-size: 22rpx;
+  margin-top: 4rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ar-rank-right {
+  font-size: 22rpx;
+  flex-shrink: 0;
+}
+
+.ar-devices {
+  margin-top: 40rpx;
+}
+
+.ar-device-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 20rpx;
+  padding: 14rpx 0;
+  border-bottom: 1rpx solid transparent;
+  font-size: 26rpx;
+}
+
+.ar-highlights {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+  margin-top: 16rpx;
+}
+
+.ar-highlight {
+  border-radius: 28rpx;
+  padding: 28rpx 32rpx;
+}
+
+.ar-highlight-label {
+  font-size: 22rpx;
+  letter-spacing: 2rpx;
+  margin-bottom: 12rpx;
+}
+
+.ar-highlight-title {
+  font-size: 34rpx;
+  font-weight: 700;
+}
+
+.ar-highlight-desc {
+  font-size: 24rpx;
+  margin-top: 10rpx;
+}
+
+.ar-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+  margin-top: 16rpx;
+}
+
+.ar-note-row {
+  display: flex;
+  gap: 16rpx;
+  font-size: 26rpx;
+  line-height: 1.7;
+}
+
+.ar-center {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.ar-center-text {
+  font-size: 28rpx;
+  color: #666;
+}
+
+.ar-retry {
+  margin-top: 32rpx;
+  padding: 14rpx 48rpx;
+  border: 1rpx solid #999;
+  border-radius: 40rpx;
+  font-size: 28rpx;
+}
+
+.ar-top-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 160rpx;
+  padding: 80rpx 32rpx 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 10;
+}
+
+.ar-back {
+  width: 80rpx;
+  height: 80rpx;
+  display: flex;
+  align-items: center;
+}
+
+.ar-page-indicator {
+  font-size: 24rpx;
+}
+
+.ar-save {
+  padding: 12rpx 28rpx;
+}
+
+.ar-export-canvas {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  width: 375px;
+  height: 667px;
+}
