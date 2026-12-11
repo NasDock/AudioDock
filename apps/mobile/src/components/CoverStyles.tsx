@@ -30,6 +30,7 @@ import Svg, {
   Stop,
 } from "react-native-svg";
 import type { CoverStyle } from "../store/playerSkin";
+import { barEnergy, beatEnvelope, rhythmSeed } from "../utils/audioRhythm";
 import ProgressiveImage from "./ProgressiveImage";
 
 interface ArtProps {
@@ -398,6 +399,7 @@ export const AmbientCover: React.FC<ArtProps> = ({
   size,
   isPlaying,
   accentColor,
+  title,
   onLayout,
 }) => {
   const svgId = useSvgId();
@@ -412,10 +414,12 @@ export const AmbientCover: React.FC<ArtProps> = ({
   const drift1 = usePingPong(isPlaying, 9000);
   const drift2 = usePingPong(isPlaying, 11000, 0.6);
   const drift3 = usePingPong(isPlaying, 8000, 0.25);
-  const ring1 = usePingPong(isPlaying, 1800);
-  const ring2 = usePingPong(isPlaying, 1800, 0.6);
-  const ring3 = usePingPong(isPlaying, 1800, 0.3);
-  const breathe = usePingPong(isPlaying, 1800);
+  // 光环 / 封面呼吸不再走固定周期，改由本地音律包络驱动（切歌换种子）
+  const seed = useMemo(() => rhythmSeed(uri || title), [uri, title]);
+  const ring1 = useRef(new Animated.Value(0.2)).current;
+  const ring2 = useRef(new Animated.Value(0.2)).current;
+  const ring3 = useRef(new Animated.Value(0.2)).current;
+  const breathe = useRef(new Animated.Value(0.2)).current;
 
   // 环形频谱：56 根竖条用三段正弦叠加驱动高度/透明度（对齐 demo 的 e 公式）
   const bars = useRef<Animated.Value[]>(
@@ -430,24 +434,33 @@ export const AmbientCover: React.FC<ArtProps> = ({
     [bars],
   );
   const timeRef = useRef(0);
+  const lastTsRef = useRef(0);
   useEffect(() => {
-    if (!isPlaying) return; // 暂停停帧，保留当前频谱形态
+    if (!isPlaying) {
+      lastTsRef.current = 0; // 暂停停帧，恢复时避免一次大跳
+      return;
+    }
     let raf = 0;
-    const frame = () => {
-      const t = (timeRef.current += 0.045);
+    const frame = (ts: number) => {
+      const dt = lastTsRef.current === 0 ? 0.016 : Math.min(0.05, (ts - lastTsRef.current) / 1000);
+      lastTsRef.current = ts;
+      const t = (timeRef.current += dt);
+      // 本地解析：拍点 + 频段谐波 → 56 根频谱条与三圈光环随音律起伏
       for (let i = 0; i < AMBIENT_BARS; i++) {
-        const e =
-          Math.abs(Math.sin(t + i * 0.42)) * 0.5 +
-          Math.abs(Math.sin(t * 1.7 + i * 0.19)) * 0.3 +
-          Math.abs(Math.cos(t * 0.7 + i * 0.8)) * 0.2;
-        bars[i].setValue(e);
+        bars[i].setValue(barEnergy(t, seed, i, AMBIENT_BARS));
       }
+      ring1.setValue(beatEnvelope(t, seed));
+      ring2.setValue(beatEnvelope(t, seed, 0.33));
+      ring3.setValue(beatEnvelope(t, seed, 0.66));
+      breathe.setValue(beatEnvelope(t, seed, 0.15));
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPlaying]);
+    return () => {
+      cancelAnimationFrame(raf);
+      lastTsRef.current = 0;
+    };
+  }, [isPlaying, seed, bars, ring1, ring2, ring3, breathe]);
 
   const radius = size * 0.433; // 频谱环半径（demo 186/430）
   const barW = Math.max(1.5, size * 0.007);

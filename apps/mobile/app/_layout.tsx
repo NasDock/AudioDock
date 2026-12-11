@@ -36,6 +36,7 @@ import { UpdateModal } from "../src/components/UpdateModal";
 import { useCheckUpdate } from "../hooks/useCheckUpdate";
 import { PromotionDialog } from "../src/components/PromotionDialog";
 import { useCheckPromotion } from "../hooks/useCheckPromotion";
+import { NoticeProvider } from "../src/context/NoticeContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 function RootLayoutNav() {
@@ -335,7 +336,6 @@ function RootLayoutNav() {
     checkUpdate,
     startUpdate,
     ignoreUpdate,
-    cancelUpdate,
   } = useCheckUpdate();
   const hasAutoCheckedRef = useRef(false);
   useEffect(() => {
@@ -352,8 +352,13 @@ function RootLayoutNav() {
     promotion,
     checkPromotion,
     ignorePromotion,
-    dismissPromotion,
   } = useCheckPromotion();
+
+  // 通知入口：检测结果驱动图标，弹窗可见性独立，用户点击才弹。
+  const [updateModalOpen, setUpdateModalOpen] = React.useState(false);
+  const [promotionModalOpen, setPromotionModalOpen] = React.useState(false);
+  const hasUpdate = !!updateInfo;
+  const hasPromotion = !!promotion && !isVip;
   const hasAutoCheckedPromotionRef = useRef(false);
   useEffect(() => {
     if (hasAutoCheckedPromotionRef.current) return;
@@ -632,7 +637,15 @@ function RootLayoutNav() {
   );
 
   return (
-    <>
+    <NoticeProvider
+      value={{
+        hasUpdate,
+        hasPromotion,
+        openUpdate: () => setUpdateModalOpen(true),
+        openPromotion: () => setPromotionModalOpen(true),
+      }}
+    >
+      <>
       <View style={[styles.pageRoot, { paddingBottom: screenBottomInset }]}>
         {showCarLayout ? (
           <View
@@ -692,21 +705,31 @@ function RootLayoutNav() {
       )}
       <PrivacyAgreementDialog />
       <UpdateModal
-        visible={!!updateInfo}
+        visible={updateModalOpen && !!updateInfo}
         updateInfo={updateInfo}
         opening={openingStore}
         progress={progress}
-        onUpdate={startUpdate}
-        onIgnore={ignoreUpdate}
-        onClose={cancelUpdate}
+        onUpdate={() => {
+          setUpdateModalOpen(false);
+          void startUpdate();
+        }}
+        onIgnore={() => {
+          setUpdateModalOpen(false);
+          void ignoreUpdate();
+        }}
+        onClose={() => setUpdateModalOpen(false)}
       />
       <PromotionDialog
-        visible={!!promotion && !isVip}
+        visible={promotionModalOpen && hasPromotion}
         promotion={promotion}
-        onClose={dismissPromotion}
-        onIgnore={ignorePromotion}
+        onClose={() => setPromotionModalOpen(false)}
+        onIgnore={() => {
+          setPromotionModalOpen(false);
+          void ignorePromotion();
+        }}
       />
-    </>
+      </>
+    </NoticeProvider>
   );
 }
 

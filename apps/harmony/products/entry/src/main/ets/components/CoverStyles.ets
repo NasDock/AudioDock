@@ -7,6 +7,7 @@
  * - 渐变颜色用 8 位 #AARRGGBB；封面统一走 CoverImage（含飞牛鉴权/预热落盘）。
  */
 import { CoverImage } from './CoverImage';
+import { beatEnvelope, rhythmSeed } from '../utils/AudioRhythm';
 
 @Component
 export struct CdCover {
@@ -308,12 +309,17 @@ export struct AmbientCover {
   @Prop discSize: number = 290;
   @Prop fallbackText: string = '?';
   @Prop @Watch('onPlayingChange') isPlaying: boolean = false;
+  /** 曲目标识（封面 URL / 歌名），切歌换种子 → 波纹节奏随之变化 */
+  @Prop rhythmSeedText: string = '';
 
   @State private breath: number = 0;
   private breathTimer: number = -1;
-  private rising: boolean = true;
+  private seed: number = 7;
+  private startTime: number = 0;
 
   aboutToAppear(): void {
+    this.seed = rhythmSeed(this.rhythmSeedText.length > 0 ? this.rhythmSeedText : this.fallbackText);
+    this.startTime = Date.now();
     if (this.isPlaying) this.startBreath();
   }
 
@@ -329,21 +335,9 @@ export struct AmbientCover {
   private startBreath(): void {
     if (this.breathTimer !== -1) return;
     this.breathTimer = setInterval((): void => {
-      // 0↔1 呼吸，约 4.5s 一个来回
-      const step: number = 0.022;
-      if (this.rising) {
-        this.breath += step;
-        if (this.breath >= 1) {
-          this.breath = 1;
-          this.rising = false;
-        }
-      } else {
-        this.breath -= step;
-        if (this.breath <= 0) {
-          this.breath = 0;
-          this.rising = true;
-        }
-      }
+      // 本地音律包络：拍点衰减 + 小节起伏，随播放时钟起伏（不再固定 4.5s 周期）
+      const t: number = (Date.now() - this.startTime) / 1000;
+      this.breath = beatEnvelope(t, this.seed, 0);
     }, 50);
   }
 
@@ -365,6 +359,22 @@ export struct AmbientCover {
 
   build() {
     Stack() {
+      // 波纹环：随本地拍点缩放/显隐，三层错峰（镜像 desktop 的 ambientRipple）
+      Column()
+        .width(this.discSize * 1.18)
+        .height(this.discSize * 1.18)
+        .borderRadius(this.discSize * 0.59)
+        .border({ width: 1, color: '#59FFFFFF' })
+        .opacity(0.05 + this.breath * 0.22)
+        .scale({ x: 0.88 + this.breath * 0.18, y: 0.88 + this.breath * 0.18 })
+      Column()
+        .width(this.discSize * 1.36)
+        .height(this.discSize * 1.36)
+        .borderRadius(this.discSize * 0.68)
+        .border({ width: 1, color: '#3DFFFFFF' })
+        .opacity(0.03 + this.breath * 0.14)
+        .scale({ x: 0.92 + this.breath * 0.14, y: 0.92 + this.breath * 0.14 })
+
       // 光晕层：放大的封面副本 + 呼吸缩放/透明度
       CoverImage({
         path: this.path,

@@ -57,6 +57,7 @@ import {
   Typography,
 } from "antd";
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { beatEnvelope, rhythmSeed } from "../../utils/audioRhythm";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import ClockOutlined from "../../assets/clock.svg?react";
@@ -322,6 +323,35 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
 
   // 监听插件写入的 --ad-detail-cover-style，决定封面渲染样式（六种：square/vinyl/cd/cassette/polaroid/ambient）
   const [coverStyle, setCoverStyle] = useState<CoverStyle>("square");
+
+  // 动感光晕：本地音律包络写 CSS 变量驱动波纹，避免每帧 setState 重渲染播放器。
+  // 时钟为本地 rAF 时间，切歌换种子 → 节拍随之变化；暂停时清零停帧。
+  const ambientRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ambientRef.current;
+    if (coverStyle !== "ambient" || !isPlaying || !el) return;
+    const seed = rhythmSeed(currentTrack?.cover || currentTrack?.name || "");
+    let raf = 0;
+    let last = 0;
+    let t = 0;
+    const frame = (ts: number) => {
+      const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0.016;
+      last = ts;
+      t += dt;
+      el.style.setProperty("--ad-rhythm", String(beatEnvelope(t, seed)));
+      el.style.setProperty("--ad-rhythm-2", String(beatEnvelope(t, seed, 0.33)));
+      el.style.setProperty("--ad-rhythm-3", String(beatEnvelope(t, seed, 0.66)));
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(raf);
+      el.style.setProperty("--ad-rhythm", "0");
+      el.style.setProperty("--ad-rhythm-2", "0");
+      el.style.setProperty("--ad-rhythm-3", "0");
+    };
+  }, [coverStyle, isPlaying, currentTrack?.id]);
+
   // 监听 --ad-detail-tonearm（"none" | "basic"），决定唱针装饰
   const [tonearm, setTonearm] = useState<"none" | "basic">("none");
   useEffect(() => {
@@ -2860,12 +2890,20 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
                       ? `${styles.fullPlayerCoverAmbient} ${isPlaying ? styles.ambientBreathing : ""}`
                       : styles.fullPlayerCoverSquare
                   }
+                  ref={coverStyle === "ambient" ? ambientRef : undefined}
                   style={
                     coverStyle === "ambient"
                       ? ({ "--ad-ambient-cover": `url("${resolveArtworkUri(currentTrack, { width: 300, format: "webp", quality: 70 })}")` } as React.CSSProperties)
                       : undefined
                   }
                 >
+                  {coverStyle === "ambient" && (
+                    <>
+                      <div className={styles.ambientRipple} aria-hidden />
+                      <div className={`${styles.ambientRipple} ${styles.ambientRippleB}`} aria-hidden />
+                      <div className={`${styles.ambientRipple} ${styles.ambientRippleC}`} aria-hidden />
+                    </>
+                  )}
                   <LazyImage
                     src={resolveArtworkUri(currentTrack, { width: 600, format: "webp", quality: 80 })}
                     placeholderSrc={coverPlaceholderUri}

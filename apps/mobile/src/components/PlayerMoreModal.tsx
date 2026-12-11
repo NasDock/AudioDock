@@ -16,6 +16,7 @@ import {
     StyleSheet,
     Text,
     TouchableOpacity,
+    useWindowDimensions,
     View
 } from "react-native";
 import { Modal } from "react-native";
@@ -66,6 +67,9 @@ export const PlayerMoreModal: React.FC<PlayerMoreModalProps> = ({
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { user, device } = useAuth();
+  // 横屏时屏幕高度有限，竖排列表会挤出屏幕 → 改用居中宫格
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const isLandscape = windowWidth > windowHeight;
 
   // ✨ 从 Context 获取全局设置
   const {
@@ -460,15 +464,29 @@ export const PlayerMoreModal: React.FC<PlayerMoreModalProps> = ({
         onRequestClose={onClose}
         supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}
       >
-        <Pressable style={styles.backdrop} onPress={onClose}>
-          <View style={styles.bottomSheetWrapper}>
+        <Pressable
+          style={isLandscape ? styles.centeredBackdrop : styles.backdrop}
+          onPress={onClose}
+        >
+          <View
+            style={isLandscape ? styles.centeredModalWrapper : styles.bottomSheetWrapper}
+          >
             <View
-              style={{ width: "100%", maxWidth: 450, alignSelf: "center" }}
+              style={{
+                width: "100%",
+                maxWidth: isLandscape ? 720 : 450,
+                alignSelf: "center",
+              }}
             >
               <View
                 style={[
                   styles.modalContent,
-                  { backgroundColor: colors.card, paddingBottom: insets.bottom },
+                  isLandscape && styles.centeredModalContent,
+                  {
+                    backgroundColor: colors.card,
+                    paddingBottom: isLandscape ? 16 : insets.bottom,
+                    maxHeight: isLandscape ? windowHeight - 40 : undefined,
+                  },
                 ]}
               >
                 <View style={styles.handle} />
@@ -587,41 +605,52 @@ export const PlayerMoreModal: React.FC<PlayerMoreModalProps> = ({
                   </View>
                 )}
 
-                {standardOptions
-                  .filter(opt => !opt.hidden)
-                  .map((option, index) => (
-                  <TouchableOpacity
-                    key={index}
-                    style={[
-                      styles.option,
-                      { borderBottomColor: colors.border },
-                      option.disabled && styles.optionDisabled,
-                    ]}
-                    onPress={option.onPress}
-                    disabled={option.disabled}
-                  >
-                    <Ionicons
-                      name={option.icon as any}
-                      size={24}
-                      color={option.disabled ? colors.secondary : colors.text}
-                    />
-                    <Text
+                <View
+                  style={[
+                    styles.optionsGrid,
+                    isLandscape && styles.optionsGridLandscape,
+                  ]}
+                >
+                  {standardOptions
+                    .filter(opt => !opt.hidden)
+                    .map((option, index) => (
+                    <TouchableOpacity
+                      key={index}
                       style={[
-                        styles.optionText,
-                        {
-                          color: option.disabled ? colors.secondary : colors.text,
-                        },
+                        styles.option,
+                        isLandscape && styles.optionGrid,
+                        { borderBottomColor: colors.border },
+                        option.disabled && styles.optionDisabled,
                       ]}
+                      onPress={option.onPress}
+                      disabled={option.disabled}
                     >
-                      {option.label}
-                    </Text>
-                    <Ionicons
-                      name="chevron-forward"
-                      size={20}
-                      color={colors.secondary}
-                    />
-                  </TouchableOpacity>
-                ))}
+                      <Ionicons
+                        name={option.icon as any}
+                        size={isLandscape ? 22 : 24}
+                        color={option.disabled ? colors.secondary : colors.text}
+                      />
+                      <Text
+                        style={[
+                          styles.optionText,
+                          isLandscape && styles.optionTextGrid,
+                          {
+                            color: option.disabled ? colors.secondary : colors.text,
+                          },
+                        ]}
+                      >
+                        {option.label}
+                      </Text>
+                      {!isLandscape && (
+                        <Ionicons
+                          name="chevron-forward"
+                          size={20}
+                          color={colors.secondary}
+                        />
+                      )}
+                    </TouchableOpacity>
+                  ))}
+                </View>
               </View>
             </View>
           </View>
@@ -1026,12 +1055,28 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 4,
   },
+  optionsGrid: {},
+  optionsGridLandscape: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    paddingHorizontal: 8,
+  },
   option: {
     flexDirection: "row",
     alignItems: "center",
     paddingVertical: 16,
     paddingHorizontal: 20,
     borderBottomWidth: 0.5,
+  },
+  optionGrid: {
+    width: "25%",
+    flexDirection: "column",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingVertical: 12,
+    paddingHorizontal: 4,
+    borderBottomWidth: 0,
+    borderRadius: 12,
   },
   optionDisabled: {
     opacity: 0.5,
@@ -1040,6 +1085,13 @@ const styles = StyleSheet.create({
     fontSize: 16,
     flex: 1,
     marginLeft: 16,
+  },
+  optionTextGrid: {
+    fontSize: 12,
+    flex: 0,
+    marginLeft: 0,
+    marginTop: 6,
+    textAlign: "center",
   },
   audiobookControls: {
     flexDirection: "row",

@@ -35,6 +35,7 @@ import { initBaseURL } from "@/src/https";
 import { Image as ExpoImage } from "expo-image";
 import { CachedImage } from "../../src/components/CachedImage";
 import { useAuth } from "../../src/context/AuthContext";
+import { useNotice } from "../../src/context/NoticeContext";
 import { useSettings } from "../../src/context/SettingsContext";
 import { useTheme } from "../../src/context/ThemeContext";
 import { cacheUtils } from "../../src/utils/cache";
@@ -62,6 +63,7 @@ export default function HomeScreen() {
   } = usePlayer();
   const { mode, setMode } = usePlayMode();
   const { user, sourceType } = useAuth();
+  const { hasUpdate, hasPromotion, openUpdate, openPromotion } = useNotice();
   const { recommendationLikeRatio } = useSettings();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -414,6 +416,24 @@ export default function HomeScreen() {
           )}
           <Text style={[styles.headerTitle, { color: colors.text }]}>{t("homePage.title")}</Text>
           <View style={styles.headerRight}>
+            {hasPromotion && (
+              <TouchableOpacity
+                onPress={openPromotion}
+                style={[styles.modeToggle, { backgroundColor: colors.card, marginRight: 10 }]}
+                accessibilityLabel={t("header.promotionNotice", "当前有优惠活动")}
+              >
+                <Ionicons name="notifications-outline" size={20} color="#D4AF37" />
+              </TouchableOpacity>
+            )}
+            {hasUpdate && (
+              <TouchableOpacity
+                onPress={openUpdate}
+                style={[styles.modeToggle, { backgroundColor: colors.card, marginRight: 10 }]}
+                accessibilityLabel={t("header.updateNotice", "发现新版本")}
+              >
+                <Ionicons name="download-outline" size={20} color={colors.primary} />
+              </TouchableOpacity>
+            )}
             {mode === "MUSIC" && sourceType !== "Emby" && (
               <TouchableOpacity
                 onPress={() => {

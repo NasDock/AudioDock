@@ -42,7 +42,7 @@ const MemberDetail = lazy(() => import("./pages/MemberDetail/index"));
 const AnnualReport = lazy(() => import("./pages/AnnualReport/index"));
 
 import { theme } from "antd";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import InviteListener from "./components/InviteListener";
 import MiniPlayer from "./components/MiniPlayer";
 import UpdateModal from "./components/UpdateModal";
@@ -89,10 +89,16 @@ const AppContent = () => {
   const [messageApi, contextHolder] = message.useMessage();
   const { token, user } = useAuthStore();
 
-  const { checkUpdate, updateInfo, cancelUpdate, startDownload } = useCheckUpdate();
-  const { promotion, checkPromotion, ignorePromotion, dismissPromotion } =
-    useCheckPromotion();
+  const { checkUpdate, updateInfo, startDownload } = useCheckUpdate();
+  const { promotion, checkPromotion, ignorePromotion } = useCheckPromotion();
   const isVip = useLocalVipStatus();
+
+  // 新版本 / 活动只在首页标题栏显示图标，用户点击后才弹窗，避免启动即打扰。
+  // 检测结果（updateInfo / promotion）保留在 hook 里驱动图标；弹窗可见性独立。
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [promotionModalOpen, setPromotionModalOpen] = useState(false);
+  const hasUpdate = !!updateInfo;
+  const hasPromotion = !!promotion && !isVip;
 
   useEffect(() => {
     // Check update on startup
@@ -313,7 +319,12 @@ const AppContent = () => {
                                   overflow: "hidden",
                                 }}
                               >
-                                <Header />
+                                <Header
+                                hasUpdate={hasUpdate}
+                                hasPromotion={hasPromotion}
+                                onOpenUpdate={() => setUpdateModalOpen(true)}
+                                onOpenPromotion={() => setPromotionModalOpen(true)}
+                              />
                                 {mainRoutes}
                               </div>
                             </div>
@@ -335,7 +346,12 @@ const AppContent = () => {
                                 overflow: "hidden",
                               }}
                             >
-                              <Header />
+                              <Header
+                                hasUpdate={hasUpdate}
+                                hasPromotion={hasPromotion}
+                                onOpenUpdate={() => setUpdateModalOpen(true)}
+                                onOpenPromotion={() => setPromotionModalOpen(true)}
+                              />
                               {mainRoutes}
                             </div>
                           </div>
@@ -350,16 +366,19 @@ const AppContent = () => {
                           }
                         />
                         <UpdateModal
-                          visible={!!updateInfo}
+                          visible={updateModalOpen && !!updateInfo}
                           updateInfo={updateInfo}
-                          onCancel={cancelUpdate}
+                          onCancel={() => setUpdateModalOpen(false)}
                           onDownload={startDownload}
                         />
                         <PromotionModal
-                          visible={!!promotion && !isVip}
+                          visible={promotionModalOpen && hasPromotion}
                           promotion={promotion}
-                          onClose={dismissPromotion}
-                          onIgnore={ignorePromotion}
+                          onClose={() => setPromotionModalOpen(false)}
+                          onIgnore={() => {
+                            setPromotionModalOpen(false);
+                            ignorePromotion();
+                          }}
                         />
                         <InviteListener />
                       </div>

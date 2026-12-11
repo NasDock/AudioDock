@@ -1,9 +1,17 @@
 import router from '@ohos.router';
+import promptAction from '@ohos.promptAction';
 import { buildTheme } from 'features_ui';
 import type { Theme, ThemeMode } from 'features_ui';
 import { kvStore } from 'features_storage';
 import { plusApi, setPlusAuthToken } from 'features_network';
 import type { VipCurrentLowestPriceData } from 'features_network';
+import { t } from 'features_i18n';
+import { Logger } from 'audiodock_common';
+import {
+  getLatestVersion, fetchReleaseBody, compareVersions, classifyRelease,
+} from '../services/updateService';
+import type { UpdateInfo } from '../services/updateService';
+import { jumpToAppMarket } from '../utils/browserUtils';
 import { GlobalBottomBar } from '../components/GlobalBottomBar';
 import { PromotionDialog } from '../components/PromotionDialog';
 import { MainPageContent } from './MainPage';
@@ -23,6 +31,12 @@ const PENDING_NAV_DEST_KEY = 'pendingNavDest';
 
 /** kvStore key：用户主动忽略的活动 ID（同一活动不再弹窗） */
 const IGNORED_PROMOTION_KEY = 'ignored_promotion_activity_id';
+
+/** kvStore key：用户主动忽略的版本号（同一版本不再提示） */
+const IGNORED_UPDATE_KEY = 'ignored_version';
+
+/** 本地版本号：与 SettingsPage 保持一致 */
+const LOCAL_VERSION = '1.2.0.1';
 
 /** NavDestination 详情页 param：ArkTS 严格模式不允许内联对象字面量，必须显式类/接口。 */
 interface DetailNavParam {
@@ -64,7 +78,12 @@ struct RootShellPage {
   @StorageLink('carModeEnabled') carModeEnabled: boolean = false;
   @State theme: Theme = buildTheme('light');
   @State promotion: VipCurrentLowestPriceData | null = null;
-  @State showPromotion: boolean = false;
+  // 通知入口：检测结果只驱动首页标题栏图标，弹窗由 *Open 标记控制（用户点击才弹）。
+  @StorageLink('noticeHasPromotion') noticeHasPromotion: boolean = false;
+  @StorageLink('noticeHasUpdate') noticeHasUpdate: boolean = false;
+  @StorageLink('noticePromotionOpen') noticePromotionOpen: boolean = false;
+  @StorageLink('noticeUpdateOpen') @Watch('onNoticeUpdateOpen') noticeUpdateOpen: boolean = false;
+  @State updateInfo: UpdateInfo | null = null;
   // 沉浸式避让区高度（vp，由 services/systemBar publishAvoidArea 下发）
   @StorageProp('statusBarHeightVp') statusBarHeightVp: number = 0;
   @StorageProp('navBarHeightVp') navBarHeightVp: number = 0;
@@ -79,10 +98,60 @@ struct RootShellPage {
     if (this.pathStack.size() === 0) {
       this.pathStack.pushPath({ name: 'MainTabs' });
     }
-    // 延迟检测优惠活动（等页面渲染完成后触发，仅一次）
+    // 延迟检测优惠活动 / 新版本（等页面渲染完成后触发，仅一次）。
+    // 检测到只点亮首页图标，不再自动弹窗打扰用户。
     setTimeout(() => {
       this.checkPromotion();
+      this.checkUpdateSilent();
     }, 2000);
+  }
+
+  /** 首页图标点击后弹出更新说明；忽略/关闭只影响弹窗，图标仍在直到用户忽略该版本。 */
+  onNoticeUpdateOpen(): void {
+    if (!this.noticeUpdateOpen || this.updateInfo === null) return;
+    AppStorage.setOrCreate<boolean>('noticeUpdateOpen', false);
+    const info: UpdateInfo = this.updateInfo;
+    const body: string = info.body.length > 0 ? info.body : info.version;
+    promptAction.showDialog({
+      title: t('settings.updateAvailable', [['version', info.version]]),
+      message: body,
+      buttons: [
+        { text: t('common.close'), color: this.theme.colors.textSecondary },
+        { text: t('settings.goUpdate'), color: this.theme.colors.primary },
+      ],
+    }).then((res): void => {
+      if (res.index === 1) {
+        jumpToAppMarket(getContext(this));
+      }
+    }).catch((e: Error): void => {
+      Logger.w('RootShellPage', `update dialog failed: ${String(e)}`);
+    });
+  }
+
+  /** 启动时静默检查新版本：结果只存起来供首页图标与点击弹窗使用。 */
+  private async checkUpdateSilent(): Promise<void> {
+    try {
+      const latestTag: string = await getLatestVersion();
+      if (latestTag.length === 0) return;
+      const ignoredRaw: string | null = await kvStore.get(IGNORED_UPDATE_KEY);
+      if (ignoredRaw !== null && latestTag === ignoredRaw) return;
+      const localVer: string = `v${LOCAL_VERSION}`;
+      if (compareVersions(latestTag, localVer) <= 0) return;
+      const info = await fetchReleaseBody(latestTag);
+      const body: string = info?.body ?? '';
+      // 与当前端无关的发布不点亮图标
+      if (classifyRelease(body, 'hm') === 'none') return;
+      const updateInfo: UpdateInfo = {
+        version: latestTag,
+        body: body,
+        publishedAt: info?.publishedAt ?? '',
+        htmlUrl: info?.htmlUrl ?? '',
+      };
+      this.updateInfo = updateInfo;
+      AppStorage.setOrCreate<boolean>('noticeHasUpdate', true);
+    } catch (e) {
+      Logger.w('RootShellPage', `silent update check failed: ${String(e)}`);
+    }
   }
 
   /** 启动时检测优惠活动：有活动且未被忽略则弹窗 */
@@ -105,7 +174,8 @@ struct RootShellPage {
       if (pricing.activityId === ignored) return;
 
       this.promotion = pricing;
-      this.showPromotion = true;
+      // 只点亮首页图标，不再自动弹窗
+      AppStorage.setOrCreate<boolean>('noticeHasPromotion', true);
     } catch (e) {
       // 接口异常静默失败，不弹窗
     }
@@ -131,19 +201,19 @@ struct RootShellPage {
     }
   }
 
-  /** 忽略当前活动（勾选「忽略此活动」后关闭时调用，写入 kvStore） */
+  /** 忽略当前活动（勾选「忽略此活动」后关闭时调用，写入 kvStore，图标一并熄灭） */
   private ignorePromotion(): void {
     if (this.promotion?.activityId) {
       kvStore.set(IGNORED_PROMOTION_KEY, this.promotion.activityId).catch(() => {});
     }
-    this.showPromotion = false;
+    AppStorage.setOrCreate<boolean>('noticePromotionOpen', false);
+    AppStorage.setOrCreate<boolean>('noticeHasPromotion', false);
     this.promotion = null;
   }
 
-  /** 关闭弹窗（「下次再说」，不忽略，下次启动仍会再询问） */
+  /** 关闭弹窗（「下次再说」，活动仍在，首页图标保留） */
   private dismissPromotion(): void {
-    this.showPromotion = false;
-    this.promotion = null;
+    AppStorage.setOrCreate<boolean>('noticePromotionOpen', false);
   }
 
   /** 「去查看」→ 跳会员权益页 */
@@ -235,7 +305,7 @@ struct RootShellPage {
 
   /** 弹窗展示期间拦截返回键：用户必须通过按钮做出明确选择 */
   onBackPress(): boolean {
-    return this.showPromotion;
+    return this.noticePromotionOpen;
   }
 
   build() {
@@ -261,8 +331,8 @@ struct RootShellPage {
         GlobalBottomBar({ pathStack: this.pathStack })
       }
 
-      // 全局优惠活动弹窗（照抄 Index.ets 的 Stack 遮罩模式）
-      if (this.showPromotion) {
+      // 全局优惠活动弹窗：仅当用户点了首页标题栏图标才显示
+      if (this.noticePromotionOpen && this.promotion !== null) {
         Column() {
           PromotionDialog({
             theme: this.theme,

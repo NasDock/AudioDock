@@ -689,6 +689,11 @@
 // ─────────────────────────────────────────────────────────────
 // 沉浸光晕：封面居中 + 呼吸发光光晕（光晕由封面色近似，用 filter blur 的封面副本实现）
 .fullPlayerCoverAmbient {
+  // 波纹能量由本地音律包络每帧写入（0..1），三层错峰
+  --ad-rhythm: 0;
+  --ad-rhythm-2: 0;
+  --ad-rhythm-3: 0;
+
   position: relative;
   display: flex;
   align-items: center;
@@ -707,14 +712,37 @@
     background-size: cover;
     background-position: center;
     filter: blur(52px) saturate(1.6) brightness(0.9);
-    opacity: 0.75;
     z-index: 0;
-    transform: scale(0.92);
-    animation: ambientBreathe 4.5s ease-in-out infinite;
-    animation-play-state: paused;
+    // 旧固定周期动画：animation: ambientBreathe 4.5s ease-in-out infinite;
+    // 改为随本地音律起伏，暂停时变量归零 → 停在当前态
+    transform: scale(calc(0.92 + var(--ad-rhythm) * 0.16));
+    opacity: calc(0.55 + var(--ad-rhythm) * 0.32);
   }
-  &.ambientBreathing::before {
-    animation-play-state: running;
+
+  // 三层主题色波纹环，半径/透明度由错峰节拍驱动
+  .ambientRipple {
+    position: absolute;
+    width: 300px;
+    height: 300px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    box-shadow: 0 0 24px rgba(255, 255, 255, 0.1);
+    pointer-events: none;
+    z-index: 0;
+    transform: scale(calc(0.82 + var(--ad-rhythm) * 0.34));
+    opacity: calc(0.06 + var(--ad-rhythm) * 0.26);
+  }
+  .ambientRippleB {
+    width: 380px;
+    height: 380px;
+    transform: scale(calc(0.86 + var(--ad-rhythm-2) * 0.3));
+    opacity: calc(0.04 + var(--ad-rhythm-2) * 0.18);
+  }
+  .ambientRippleC {
+    width: 460px;
+    height: 460px;
+    transform: scale(calc(0.9 + var(--ad-rhythm-3) * 0.26));
+    opacity: calc(0.03 + var(--ad-rhythm-3) * 0.12);
   }
 
   .fullPlayerCover {

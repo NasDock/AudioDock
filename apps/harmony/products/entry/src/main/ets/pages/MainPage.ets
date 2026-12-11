@@ -77,6 +77,9 @@ export struct HomeTab {
   @State isRadioMode: boolean = false;
   @State likedIds: string[] = [];
   @StorageLink('themeMode') @Watch('onThemeModeChange') themeMode: ThemeMode = 'light';
+  // 版本更新 / 活动通知：RootShellPage 只检测并点亮标记，用户点图标才弹窗。
+  @StorageLink('noticeHasUpdate') noticeHasUpdate: boolean = false;
+  @StorageLink('noticeHasPromotion') noticeHasPromotion: boolean = false;
   // 调整顺序页保存时会写入该值，触发首页按最新 section_order 重排。
   @StorageLink('sectionOrderVersion') @Watch('onSectionOrderChange') sectionOrderVersion: number = 0;
   @State theme: Theme = buildTheme('light');
@@ -509,6 +512,24 @@ export struct HomeTab {
           Text(t('homePage.title'))
             .fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.theme.colors.text)
           Row() {
+            if (this.noticeHasPromotion) {
+              Button() {
+                AppIcon({ name: 'crown', iconSize: 18, color: '#D4AF37' })
+              }
+              .width(36).height(36)
+              .backgroundColor('#FFF8E1')
+              .borderRadius(18).margin({ right: 8 })
+              .onClick(() => { AppStorage.setOrCreate<boolean>('noticePromotionOpen', true); })
+            }
+            if (this.noticeHasUpdate) {
+              Button() {
+                AppIcon({ name: 'cloud-download-outline', iconSize: 18, color: this.theme.colors.primary })
+              }
+              .width(36).height(36)
+              .backgroundColor(this.theme.colors.surface)
+              .borderRadius(18).margin({ right: 8 })
+              .onClick(() => { AppStorage.setOrCreate<boolean>('noticeUpdateOpen', true); })
+            }
             if (this.mode === 'MUSIC') {
               Button() {
                 AppIcon({ name: 'radio', iconSize: 18, color: this.isRadioMode ? this.theme.colors.primary : this.theme.colors.text })

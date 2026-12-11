@@ -11,6 +11,7 @@ import { useAuth } from '../../context/AuthContext';
 import { PlayMode, usePlayer } from '../../context/PlayerContext';
 import { usePlayerSkin, type CoverStyle } from '../../store/playerSkin';
 import { usePlayMode } from '../../utils/playMode';
+import { beatEnvelope, rhythmSeed } from '../../utils/audioRhythm';
 import { resolvePlayerCoverSrc } from '../../utils/coverPrefetch';
 import { fetchDominantColor, getCachedDominantColor, rgbToHex, type Rgb } from '../../utils/dominantColor';
 import { isMvSupported } from '../../utils/mvSupport';
@@ -143,6 +144,21 @@ export default function Player() {
   const [tempSkipTime, setTempSkipTime] = useState(30);
   const [isMiDeviceSelectorVisible, setIsMiDeviceSelectorVisible] = useState(false);
   const [isCastingToMi, setIsCastingToMi] = useState(false);
+  // 动感光晕波纹：本地音律包络（100ms 一帧，仅播放 + ambient 样式时运行）
+  const [rhythm, setRhythm] = useState(0);
+
+  useEffect(() => {
+    if (!isPlaying || coverStyle !== 'ambient') {
+      setRhythm(0);
+      return;
+    }
+    const seed = rhythmSeed(`${currentTrack?.cover ?? ''}${currentTrack?.name ?? ''}`);
+    const start = Date.now();
+    const timer = setInterval(() => {
+      setRhythm(beatEnvelope((Date.now() - start) / 1000, seed));
+    }, 100);
+    return () => clearInterval(timer);
+  }, [isPlaying, coverStyle, currentTrack?.id]);
 
   // 封面主题色：首帧同步读缓存，未命中再异步取（对齐 mobile/hm 的封面色着色逻辑）
   const [coverRgb, setCoverRgb] = useState<Rgb | null>(() =>
@@ -699,6 +715,8 @@ const handleOpenMore = () => {
                                     </View>
                                 ) : coverStyle === 'ambient' ? (
                                     <View className='cover-ambient'>
+                                        <View className='cover-ambient-ripple' style={{ transform: `scale(${(0.82 + rhythm * 0.34).toFixed(3)})`, opacity: 0.06 + rhythm * 0.26 }} />
+                                        <View className='cover-ambient-ripple cover-ambient-ripple-b' style={{ transform: `scale(${(0.88 + rhythm * 0.26).toFixed(3)})`, opacity: 0.04 + rhythm * 0.16 }} />
                                         <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='cover-ambient-glow' mode='aspectFill' webp />
                                         <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='cover-ambient-main' mode='aspectFill' webp />
                                     </View>

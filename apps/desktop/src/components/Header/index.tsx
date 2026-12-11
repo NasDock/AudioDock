@@ -1,6 +1,8 @@
 import {
   AppstoreOutlined,
   AudioOutlined,
+  BellOutlined,
+  CloudDownloadOutlined,
   // BorderOutlined, // 已随 winControls 迁移到 TitleBar
   // CloseOutlined, // 已随 winControls 迁移到 TitleBar
   CrownFilled,
@@ -381,7 +383,21 @@ const getAvatarUrl = (path?: string | null, fallbackSeed?: string) => {
   return resolveArtworkUri(path, { width: 128 }) || dicebear;
 };
 
-const Header: React.FC = () => {
+interface HeaderProps {
+  /** 有新版本时标题栏显示下载图标，点击才弹更新弹窗 */
+  hasUpdate?: boolean;
+  /** 有活动时标题栏显示铃铛图标，点击才弹活动弹窗 */
+  hasPromotion?: boolean;
+  onOpenUpdate?: () => void;
+  onOpenPromotion?: () => void;
+}
+
+const Header: React.FC<HeaderProps> = ({
+  hasUpdate,
+  hasPromotion,
+  onOpenUpdate,
+  onOpenPromotion,
+}) => {
   const message = useMessage();
   const navigate = useNavigate();
   const location = useLocation();
@@ -1023,6 +1039,28 @@ const Header: React.FC = () => {
 
       {/* User Actions */}
       <div className={styles.userActions} data-tauri-no-drag>
+        {hasPromotion && (
+          <Tooltip title={t("header.promotionNotice", "当前有优惠活动")}>
+            <div
+              className={styles.actionIcon}
+              style={{ ...actionIconStyle, color: "#FFD700" }}
+              onClick={() => onOpenPromotion?.()}
+            >
+              <BellOutlined />
+            </div>
+          </Tooltip>
+        )}
+        {hasUpdate && (
+          <Tooltip title={t("header.updateNotice", "发现新版本")}>
+            <div
+              className={styles.actionIcon}
+              style={{ ...actionIconStyle, color: token.colorPrimary }}
+              onClick={() => onOpenUpdate?.()}
+            >
+              <CloudDownloadOutlined />
+            </div>
+          </Tooltip>
+        )}
         {playMode === TrackType.MUSIC &&
           !isThirdPartySource() && (
             <Tooltip title={t("header.scenarioRadio")}>

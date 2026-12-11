@@ -177,6 +177,21 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    // 波纹环：transform/opacity 由本地音律包络每 100ms 更新（见 index.tsx rhythm）
+    .cover-ambient-ripple {
+      position: absolute;
+      width: 440rpx;
+      height: 440rpx;
+      border-radius: 50%;
+      border: 2rpx solid rgba(255, 255, 255, 0.45);
+      box-shadow: 0 0 24rpx rgba(255, 255, 255, 0.1);
+      pointer-events: none;
+    }
+    .cover-ambient-ripple-b {
+      width: 540rpx;
+      height: 540rpx;
+      border-color: rgba(255, 255, 255, 0.26);
+    }
     .cover-ambient-glow {
       position: absolute;
       width: 440rpx;

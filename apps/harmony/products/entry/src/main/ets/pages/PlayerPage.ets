@@ -1658,6 +1658,7 @@ struct PlayerPage {
                 discSize: this.landscapeVinylSize(),
                 fallbackText: (this.current()?.title ?? '?').substring(0, 1),
                 isPlaying: this.view.isPlaying,
+                rhythmSeedText: (this.current()?.coverUrl ?? '') + (this.current()?.title ?? ''),
               })
                 .onClick((): void => this.handleLandscapeCoverClick());
             } else {
@@ -1876,6 +1877,7 @@ struct PlayerPage {
               discSize: this.vinylSize(),
               fallbackText: (this.current()?.title ?? '?').substring(0, 1),
               isPlaying: this.view.isPlaying,
+              rhythmSeedText: (this.current()?.coverUrl ?? '') + (this.current()?.title ?? ''),
             })
               .onClick(() => { this.showLyrics = true; });
           } else {
@@ -2626,45 +2628,83 @@ struct PlayerPage {
         .border({ width: { bottom: 1 }, color: { bottom: this.theme.colors.border } })
         .margin({ bottom: 8 });
       }
-      // 选项列表（对齐 mobile PlayerMoreModal：图标 + 标签 + › chevron，行间 0.5px 分隔线，
-      // disabled 整行 0.5 透明度；List 不写 layoutWeight 自适应内容高度，配合 sheet FIT_CONTENT 不滚动）
-      List() {
-        ForEach(this.getMoreOptions(), (opt: MoreOption) => {
-          ListItem() {
-            Row({ space: 16 }) {
-              AppIcon({
-                name: opt.icon,
-                iconSize: 22,
-                color: opt.disabled ? this.theme.colors.textSecondary : this.theme.colors.text,
-              })
-              Text(opt.label)
-                .fontSize(16)
-                .fontColor(opt.disabled ? this.theme.colors.textSecondary : this.theme.colors.text)
-                .layoutWeight(1)
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis });
-              AppIcon({ name: 'arrow-forward', iconSize: 18, color: this.theme.colors.textSecondary })
+      // 选项列表：手机横屏高度有限，竖排列表会挤出屏幕 → 改宫格；其余保持竖排列表
+      // （对齐 mobile PlayerMoreModal：竖屏图标 + 标签 + › chevron，行间 0.5px 分隔线）
+      if (this.isPhoneLandscape()) {
+        this.MoreOptionsGrid(this.getMoreOptions())
+      } else {
+        List() {
+          ForEach(this.getMoreOptions(), (opt: MoreOption) => {
+            ListItem() {
+              Row({ space: 16 }) {
+                AppIcon({
+                  name: opt.icon,
+                  iconSize: 22,
+                  color: opt.disabled ? this.theme.colors.textSecondary : this.theme.colors.text,
+                })
+                Text(opt.label)
+                  .fontSize(16)
+                  .fontColor(opt.disabled ? this.theme.colors.textSecondary : this.theme.colors.text)
+                  .layoutWeight(1)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis });
+                AppIcon({ name: 'arrow-forward', iconSize: 18, color: this.theme.colors.textSecondary })
+              }
+              .width('100%')
+              .padding({ top: 16, bottom: 16, left: 20, right: 20 })
+              .opacity(opt.disabled ? 0.5 : 1)
+              .onClick(() => {
+                if (!opt.disabled) this.onMoreOption(opt.key);
+              });
             }
-            .width('100%')
-            .padding({ top: 16, bottom: 16, left: 20, right: 20 })
-            .opacity(opt.disabled ? 0.5 : 1)
-            .onClick(() => {
-              if (!opt.disabled) this.onMoreOption(opt.key);
-            });
-          }
-        }, (opt: MoreOption) => opt.key)
+          }, (opt: MoreOption) => opt.key)
+        }
+        .width('100%')
+        .divider({
+          strokeWidth: 0.5,
+          color: this.theme.colors.border,
+          startMargin: 58,
+          endMargin: 20,
+        })
+        .scrollBar(BarState.Off);
       }
-      .width('100%')
-      .divider({
-        strokeWidth: 0.5,
-        color: this.theme.colors.border,
-        startMargin: 58,
-        endMargin: 20,
-      })
-      .scrollBar(BarState.Off);
     }
     .width('100%')
     .padding({ left: 4, right: 4 });
+  }
+
+  /** 手机横屏「更多」弹窗：5 列宫格，图标在上标签在下，去掉 chevron 与分隔线 */
+  @Builder
+  MoreOptionsGrid(opts: MoreOption[]) {
+    Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Center }) {
+      ForEach(opts, (opt: MoreOption) => {
+        Column() {
+          AppIcon({
+            name: opt.icon,
+            iconSize: 26,
+            color: opt.disabled ? this.theme.colors.textSecondary : this.theme.colors.primary,
+          })
+          Text(opt.label)
+            .fontSize(12)
+            .fontColor(opt.disabled ? this.theme.colors.textSecondary : this.theme.colors.text)
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .textAlign(TextAlign.Center)
+            .margin({ top: 8 });
+        }
+        .width('20%')
+        .padding({ top: 12, bottom: 12, left: 4, right: 4 })
+        .margin({ bottom: 8 })
+        .borderRadius(12)
+        .backgroundColor(this.theme.colors.background)
+        .opacity(opt.disabled ? 0.5 : 1)
+        .onClick(() => {
+          if (!opt.disabled) this.onMoreOption(opt.key);
+        });
+      }, (opt: MoreOption) => opt.key)
+    }
+    .width('100%')
+    .padding({ left: 8, right: 8, bottom: 8 });
   }
 
   /** 播放器样式选择（内置皮肤层，VIP 主题插件优先级更高；对齐 mobile PlayerMoreModal playerStyle） */
