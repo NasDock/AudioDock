@@ -69,6 +69,8 @@ export interface AnnualReportAlbumItem {
 export interface AnnualReportArtistItem {
   artistId: number | null;
   name: string;
+  /** 艺人头像，来自 Artist.avatar（可能为空） */
+  avatar: string | null;
   plays: number;
   completedCount: number;
   distinctTracks: number;
@@ -159,6 +161,19 @@ export class AnnualReportService {
 
   constructor() {
     this.prisma = new PrismaClient();
+  }
+
+  /** 批量取艺人头像：避免按 artistId 逐条查库 */
+  private async loadArtistAvatars(
+    ids: (number | null)[],
+  ): Promise<Map<number, string | null>> {
+    const uniqueIds = [...new Set(ids.filter((id): id is number => id !== null))];
+    if (uniqueIds.length === 0) return new Map();
+    const rows = await this.prisma.artist.findMany({
+      where: { id: { in: uniqueIds } },
+      select: { id: true, avatar: true },
+    });
+    return new Map(rows.map((row) => [row.id, row.avatar]));
   }
 
   async build(userId: number, query: AnnualReportQuery): Promise<AnnualReport> {
@@ -318,6 +333,7 @@ export class AnnualReportService {
         existing.completedCount += artist.completedCount;
         existing.distinctTracks += artist.distinctTracks;
         existing.listenMs = sumNullable(existing.listenMs, artist.listenMs);
+        if (!existing.avatar && artist.avatar) existing.avatar = artist.avatar;
       }
       return [...map.values()].sort((x, y) => (y.listenMs ?? 0) - (x.listenMs ?? 0));
     };
@@ -467,6 +483,8 @@ export class AnnualReportService {
       orderBy: { startedAt: 'asc' },
     });
 
+    const artistAvatars = await this.loadArtistAvatars(events.map((e) => e.artistId));
+
     const monthly = emptyBuckets(12);
     const hourly = emptyBuckets(24);
     const weekday = emptyBuckets(7);
@@ -550,6 +568,7 @@ export class AnnualReportService {
         artistMap.set(artistKey, {
           artistId: event.artistId,
           name: event.artistName ?? '',
+          avatar: event.artistId !== null ? artistAvatars.get(event.artistId) ?? null : null,
           plays: 1,
           completedCount: event.completed ? 1 : 0,
           distinctTracks: trackIds.size,
@@ -848,6 +867,9 @@ export class AnnualReportService {
         })
       : [];
     const trackInfo = new Map(tracks.map((track) => [track.id, track]));
+    const artistAvatars = await this.loadArtistAvatars(
+      [...trackInfo.values()].map((track) => track.artistId),
+    );
 
     const trackStats = new Map<number, AnnualReportTrackItem>();
     const artistStats = new Map<string, AnnualReportArtistItem & { trackIds: Set<number> }>();
@@ -904,9 +926,11 @@ export class AnnualReportService {
         artist.distinctTracks = artist.trackIds.size;
       } else {
         const ids = new Set<number>([row.trackId]);
+        const artistId = info?.artistId ?? null;
         artistStats.set(artistKey, {
-          artistId: info?.artistId ?? null,
+          artistId,
           name: artistKey,
+          avatar: artistId !== null ? artistAvatars.get(artistId) ?? null : null,
           plays: 1,
           completedCount: completed ? 1 : 0,
           distinctTracks: ids.size,

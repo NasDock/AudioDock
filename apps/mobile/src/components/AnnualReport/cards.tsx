@@ -171,7 +171,18 @@ export const RankRow: React.FC<{
   cover?: string | null;
   showCover?: boolean;
   showIndex?: boolean;
-}> = ({ index, title, subtitle, right, cover, showCover = true, showIndex = true }) => {
+  /** 头像走圆形（艺人头像），默认方形圆角（专辑 / 单曲封面） */
+  roundCover?: boolean;
+}> = ({
+  index,
+  title,
+  subtitle,
+  right,
+  cover,
+  showCover = true,
+  showIndex = true,
+  roundCover = false,
+}) => {
   const theme = useReportTheme();
   return (
     <View style={[styles.rankRow, { borderBottomColor: theme.divider }]}>
@@ -183,7 +194,7 @@ export const RankRow: React.FC<{
       {showCover && (
         <Image
           source={getImageSource(cover, undefined, 200)}
-          style={styles.rankCover}
+          style={[styles.rankCover, roundCover && styles.rankCoverRound]}
           contentFit="cover"
           transition={0}
         />
@@ -344,6 +355,9 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 8,
+  },
+  rankCoverRound: {
+    borderRadius: 20,
   },
   rankText: {
     flex: 1,

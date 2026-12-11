@@ -262,8 +262,10 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
                 title={artist.name}
                 subtitle={`${artist.distinctTracks} 首曲目`}
                 right={isLegacy ? null : `${artist.plays} 次`}
-                showCover={false}
+                cover={artist.avatar}
+                showCover={!!artist.avatar}
                 showIndex={!isLegacy}
+                roundCover
               />
             ))}
           </View>
