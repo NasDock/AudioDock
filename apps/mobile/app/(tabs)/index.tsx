@@ -468,6 +468,20 @@ export default function HomeScreen() {
                 />
               </TouchableOpacity>
             )}
+            <TouchableOpacity
+              onPress={() => router.push("/annual-report" as any)}
+              style={[
+                styles.modeToggle,
+                { backgroundColor: colors.card, marginLeft: 10 },
+              ]}
+              accessibilityLabel={t("settings.annualReport", "年度收听报告")}
+            >
+              <Ionicons
+                name="bar-chart-outline"
+                size={20}
+                color={colors.primary}
+              />
+            </TouchableOpacity>
           </View>
         </View>
 

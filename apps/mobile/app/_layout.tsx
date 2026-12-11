@@ -89,6 +89,7 @@ function RootLayoutNav() {
       segmentName === "search" ||
       segmentName === "settings" ||
       segmentName === "product-updates" ||
+      segmentName === "annual-report" ||
       segmentName === "playlist" ||
       segmentName === "folder" ||
       segmentName === "admin" ||
