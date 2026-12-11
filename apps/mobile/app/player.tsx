@@ -1,3 +1,4 @@
+import { StyledCover } from "@/src/components/CoverStyles";
 import MarqueeText from "@/src/components/MarqueeText";
 import PlayingIndicator from "@/src/components/PlayingIndicator";
 import VinylCover from "@/src/components/VinylCover";
@@ -8,7 +9,7 @@ import { PlayMode, usePlayer } from "@/src/context/PlayerContext";
 import { useTheme, darkColors } from "@/src/context/ThemeContext";
 import { Track, TrackType, UserTrackLike } from "@/src/models";
 import { useCoverVisual } from "@/src/hooks/useCoverDominantColor";
-import { usePlayerSkin } from "@/src/store/playerSkin";
+import { usePlayerSkin, type CoverStyle } from "@/src/store/playerSkin";
 import { rgba, shade } from "@/src/utils/dominantColor";
 import { getBlurredCoverUrl, getImageSource, getImageUrl } from "@/src/utils/image";
 import { getMediaHeaders, hasMediaHeaders } from "@/src/utils/mediaAuth";
@@ -310,8 +311,23 @@ export function PlayerDetailView({
     blurredCoverUri: localCoverBlurUri,
     resolved: coverVisualResolved,
   } = useCoverVisual(currentTrack?.cover);
-  // 黑胶样式（对齐 desktop detail.coverStyle/tonearm）：VIP 主题插件 > 本地皮肤设置；vinyl 时忽略 coverRadius
-  const coverStyle = playerTheme?.coverStyle === "vinyl" ? "vinyl" : skinCoverStyle;
+  // 封面样式（对齐 desktop detail.coverStyle）：VIP 主题插件 > 本地皮肤设置；插件定义了任意合法值即以插件为准
+  const pluginCoverStyle = playerTheme?.coverStyle;
+  const coverStyle: CoverStyle =
+    pluginCoverStyle === "square" ||
+    pluginCoverStyle === "vinyl" ||
+    pluginCoverStyle === "cd" ||
+    pluginCoverStyle === "cassette" ||
+    pluginCoverStyle === "polaroid" ||
+    pluginCoverStyle === "ambient"
+      ? pluginCoverStyle
+      : skinCoverStyle;
+  // 是否扩展样式（非 square/vinyl），用于封面渲染分支
+  const isExtendedCover =
+    coverStyle === "cd" ||
+    coverStyle === "cassette" ||
+    coverStyle === "polaroid" ||
+    coverStyle === "ambient";
   // 唱针：插件显式定义以插件为准；否则黑胶自带唱针（对齐 desktop 内置皮肤 vinyl→tonearm=basic）
   const tonearm =
     playerTheme?.tonearm !== undefined
@@ -2353,6 +2369,19 @@ export function PlayerDetailView({
                           tonearm={tonearm}
                         />
                       </View>
+                    ) : isExtendedCover ? (
+                      <StyledCover
+                        style={coverStyle as Exclude<CoverStyle, "square" | "vinyl">}
+                        uri={getImageUrl(currentTrack.cover, "https://picsum.photos/400", 900)}
+                        placeholderUri={getImageUrl(currentTrack.cover, "https://picsum.photos/400", 96)}
+                        headers={mediaHeaders}
+                        size={landscapeVinylSize}
+                        isPlaying={isPlaying}
+                        title={currentTrack.name}
+                        artist={currentTrack.artist}
+                        accentColor={coverColor}
+                        onLayout={(e) => setArtworkHeight(e.nativeEvent.layout.height)}
+                      />
                     ) : (
                       <ProgressiveImage
                         source={getImageSource(currentTrack.cover, "https://picsum.photos/400", 900)}
@@ -2492,6 +2521,18 @@ export function PlayerDetailView({
                       size={vinylSize}
                       isPlaying={isPlaying}
                       tonearm={tonearm}
+                    />
+                  ) : isExtendedCover ? (
+                    <StyledCover
+                      style={coverStyle as Exclude<CoverStyle, "square" | "vinyl">}
+                      uri={getImageUrl(currentTrack.cover, "https://picsum.photos/400", 900)}
+                      placeholderUri={getImageUrl(currentTrack.cover, "https://picsum.photos/400", 96)}
+                      headers={mediaHeaders}
+                      size={vinylSize}
+                      isPlaying={isPlaying}
+                      title={currentTrack.name}
+                      artist={currentTrack.artist}
+                      accentColor={coverColor}
                     />
                   ) : (
                     <ProgressiveImage

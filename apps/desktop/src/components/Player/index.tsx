@@ -96,6 +96,7 @@ import {
 } from "../../services/audioCache";
 import { useAuthStore } from "../../store/auth";
 import { usePlayerStore } from "../../store/player";
+import type { CoverStyle } from "../../store/playerSkin";
 import { useSettingsStore } from "../../store/settings";
 import LazyImage from "../LazyImage";
 import { useSyncStore } from "../../store/sync";
@@ -319,8 +320,8 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
   // 缓存进度（秒）：进度条三段式的中间层，来自 audio.buffered
   const [bufferedTime, setBufferedTime] = useState(0);
 
-  // 监听插件写入的 --ad-detail-cover-style（"square" | "vinyl"），决定封面渲染样式
-  const [coverStyle, setCoverStyle] = useState<"square" | "vinyl">("square");
+  // 监听插件写入的 --ad-detail-cover-style，决定封面渲染样式（六种：square/vinyl/cd/cassette/polaroid/ambient）
+  const [coverStyle, setCoverStyle] = useState<CoverStyle>("square");
   // 监听 --ad-detail-tonearm（"none" | "basic"），决定唱针装饰
   const [tonearm, setTonearm] = useState<"none" | "basic">("none");
   useEffect(() => {
@@ -328,7 +329,8 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
       const root = getComputedStyle(document.documentElement);
       const coverV = root.getPropertyValue("--ad-detail-cover-style").trim();
       const armV = root.getPropertyValue("--ad-detail-tonearm").trim();
-      setCoverStyle(coverV === "vinyl" ? "vinyl" : "square");
+      const validStyles: CoverStyle[] = ["square", "vinyl", "cd", "cassette", "polaroid", "ambient"];
+      setCoverStyle(validStyles.includes(coverV as CoverStyle) ? (coverV as CoverStyle) : "square");
       setTonearm(armV === "basic" ? "basic" : "none");
     };
     sync();
@@ -2847,24 +2849,44 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
                 <div
                   className={
                     coverStyle === "vinyl"
-                      ? `${styles.fullPlayerCoverVinyl} ${
-                          isPlaying ? styles.spinning : ""
-                        }`
+                      ? `${styles.fullPlayerCoverVinyl} ${isPlaying ? styles.spinning : ""}`
+                      : coverStyle === "cd"
+                      ? `${styles.fullPlayerCoverCd} ${isPlaying ? styles.spinning : ""}`
+                      : coverStyle === "cassette"
+                      ? `${styles.fullPlayerCoverCassette} ${isPlaying ? styles.spinning : ""}`
+                      : coverStyle === "polaroid"
+                      ? styles.fullPlayerCoverPolaroid
+                      : coverStyle === "ambient"
+                      ? `${styles.fullPlayerCoverAmbient} ${isPlaying ? styles.ambientBreathing : ""}`
                       : styles.fullPlayerCoverSquare
+                  }
+                  style={
+                    coverStyle === "ambient"
+                      ? ({ "--ad-ambient-cover": `url("${resolveArtworkUri(currentTrack, { width: 300, format: "webp", quality: 70 })}")` } as React.CSSProperties)
+                      : undefined
                   }
                 >
                   <LazyImage
                     src={resolveArtworkUri(currentTrack, { width: 600, format: "webp", quality: 80 })}
                     placeholderSrc={coverPlaceholderUri}
                     alt="Current Cover"
-                    // 方形封面固定最大 220px；黑胶模式是 130px 圆形中央标签
-                    // （LazyImage 的 className 落在外层 wrapper div 上，
-                    //   less 里对应选择器是 .fullPlayerCover 而非 img.fullPlayerCover）
-                    width={coverStyle === "vinyl" ? 130 : 220}
-                    height={coverStyle === "vinyl" ? 130 : 220}
-                    style={coverStyle === "vinyl" ? undefined : { maxWidth: "100%" }}
+                    // LazyImage 的 inline width/height 会覆盖 less 里的 .fullPlayerCover 尺寸，
+                    // 因此这里按样式给出准确尺寸：黑胶 130 圆标签 / CD 112 圆标签 / 卡带 196×84 标签 / 其余 220 方图
+                    width={coverStyle === "vinyl" ? 130 : coverStyle === "cd" ? 112 : coverStyle === "cassette" ? 196 : 220}
+                    height={coverStyle === "vinyl" ? 130 : coverStyle === "cd" ? 112 : coverStyle === "cassette" ? 84 : 220}
+                    style={
+                      coverStyle === "square" || coverStyle === "polaroid" || coverStyle === "ambient"
+                        ? { maxWidth: "100%" }
+                        : undefined
+                    }
                     className={styles.fullPlayerCover}
                   />
+                  {coverStyle === "cassette" && (
+                    <>
+                      <div className={`${styles.cassetteReel} ${styles.reelLeft}`} aria-hidden />
+                      <div className={`${styles.cassetteReel} ${styles.reelRight}`} aria-hidden />
+                    </>
+                  )}
                   {coverStyle === "vinyl" && tonearm === "basic" && (
                     <div
                       className={`${styles.tonearm} ${
