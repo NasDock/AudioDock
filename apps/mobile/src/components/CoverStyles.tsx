@@ -388,9 +388,11 @@ export const PolaroidCover: React.FC<ArtProps> = ({
 
 // ─────────────────────────────────────────────────────────────────
 // 沉浸光晕（参照用户 demo 的动效）：中心圆形封面呼吸 + 三圈主题色光环脉动 +
-// 三块模糊光斑飘移 + 56 根环形音频频谱条随节奏跳动。颜色全部取自封面主题色。
-// 暂停：频谱停帧、光斑/光环/封面停在当前帧并续接。
+// 三块模糊光斑飘移 + 24 束放射光线随音律伸缩 + 56 根环形音频频谱条随节奏跳动。
+// 颜色全部取自封面主题色。暂停：频谱/光线停帧、光斑/光环/封面停在当前帧并续接。
 const AMBIENT_BARS = 56;
+/** 放射光线束数（与频谱条错开采样：barEnergy 的 index 取 i*2+1） */
+const AMBIENT_RAYS = 24;
 
 export const AmbientCover: React.FC<ArtProps> = ({
   uri,
@@ -433,6 +435,18 @@ export const AmbientCover: React.FC<ArtProps> = ({
       })),
     [bars],
   );
+  // 放射光线：24 束，能量采样与频谱条错开（i*2+1），驱动长度/明暗
+  const rays = useRef<Animated.Value[]>(
+    Array.from({ length: AMBIENT_RAYS }, () => new Animated.Value(0.12)),
+  ).current;
+  const rayStyles = useMemo(
+    () =>
+      rays.map((v) => ({
+        scaleY: v.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }),
+        opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.18, 0.78] }),
+      })),
+    [rays],
+  );
   const timeRef = useRef(0);
   const lastTsRef = useRef(0);
   useEffect(() => {
@@ -449,6 +463,10 @@ export const AmbientCover: React.FC<ArtProps> = ({
       for (let i = 0; i < AMBIENT_BARS; i++) {
         bars[i].setValue(barEnergy(t, seed, i, AMBIENT_BARS));
       }
+      // 24 束放射光线：与频谱条错开采样（i*2+1），同拍点体系
+      for (let i = 0; i < AMBIENT_RAYS; i++) {
+        rays[i].setValue(barEnergy(t, seed, i * 2 + 1, AMBIENT_RAYS));
+      }
       ring1.setValue(beatEnvelope(t, seed));
       ring2.setValue(beatEnvelope(t, seed, 0.33));
       ring3.setValue(beatEnvelope(t, seed, 0.66));
@@ -460,11 +478,15 @@ export const AmbientCover: React.FC<ArtProps> = ({
       cancelAnimationFrame(raf);
       lastTsRef.current = 0;
     };
-  }, [isPlaying, seed, bars, ring1, ring2, ring3, breathe]);
+  }, [isPlaying, seed, bars, rays, ring1, ring2, ring3, breathe]);
 
   const radius = size * 0.433; // 频谱环半径（demo 186/430）
   const barW = Math.max(1.5, size * 0.007);
   const barH = size * 0.14; // 满高（demo 60/430）
+  // 放射光线：束心半径 0.37（封面缘 0.25 与频谱环 0.433 之间），比频谱条更细更长
+  const rayRadius = size * 0.37;
+  const rayW = Math.max(2, size * 0.008);
+  const rayH = size * 0.18;
 
   const blobs = [
     { v: drift1, d: size * 0.605, left: size * 0.06, top: size * 0.05, color: deep, dx: size * 0.065, dy: -size * 0.05 },
@@ -529,6 +551,38 @@ export const AmbientCover: React.FC<ArtProps> = ({
               transform: [{ scale: r.v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.05] }) }],
             }}
           />
+        ))}
+      </View>
+
+      {/* 放射光线：24 束从封面边缘向外辐射，随音律伸缩/明暗（在频谱条下层） */}
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        {rayStyles.map((s, i) => (
+          <View
+            key={i}
+            style={{
+              position: "absolute",
+              left: c - rayW / 2,
+              top: c - rayH / 2,
+              width: rayW,
+              height: rayH,
+              transform: [{ rotate: `${((i * 360) / AMBIENT_RAYS).toFixed(2)}deg` }, { translateY: -rayRadius }],
+            }}
+          >
+            <Animated.View
+              style={{
+                width: rayW,
+                height: rayH,
+                borderRadius: rayW / 2,
+                backgroundColor: i % 3 === 0 ? soft : primary,
+                shadowColor: primary,
+                shadowOffset: { width: 0, height: 0 },
+                shadowOpacity: 0.8,
+                shadowRadius: size * 0.02,
+                transform: [{ scaleY: s.scaleY }],
+                opacity: s.opacity,
+              }}
+            />
+          </View>
         ))}
       </View>
 

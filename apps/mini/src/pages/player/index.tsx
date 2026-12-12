@@ -11,7 +11,7 @@ import { useAuth } from '../../context/AuthContext';
 import { PlayMode, usePlayer } from '../../context/PlayerContext';
 import { usePlayerSkin, type CoverStyle } from '../../store/playerSkin';
 import { usePlayMode } from '../../utils/playMode';
-import { beatEnvelope, rhythmSeed } from '../../utils/audioRhythm';
+import { barEnergy, beatEnvelope, rhythmSeed } from '../../utils/audioRhythm';
 import { resolvePlayerCoverSrc } from '../../utils/coverPrefetch';
 import { fetchDominantColor, getCachedDominantColor, rgbToHex, type Rgb } from '../../utils/dominantColor';
 import { isMvSupported } from '../../utils/mvSupport';
@@ -146,16 +146,26 @@ export default function Player() {
   const [isCastingToMi, setIsCastingToMi] = useState(false);
   // 动感光晕波纹：本地音律包络（100ms 一帧，仅播放 + ambient 样式时运行）
   const [rhythm, setRhythm] = useState(0);
+  // 放射光线：24 束随音律伸缩/明暗（与 mobile/desktop/hm 同一套 barEnergy，采样错开 i*2+1）
+  const AMBIENT_RAY_COUNT = 24;
+  const [rayEnergies, setRayEnergies] = useState<number[]>(() =>
+    Array.from({ length: AMBIENT_RAY_COUNT }, () => 0.12),
+  );
 
   useEffect(() => {
     if (!isPlaying || coverStyle !== 'ambient') {
       setRhythm(0);
+      setRayEnergies(Array.from({ length: AMBIENT_RAY_COUNT }, () => 0.12));
       return;
     }
     const seed = rhythmSeed(`${currentTrack?.cover ?? ''}${currentTrack?.name ?? ''}`);
     const start = Date.now();
     const timer = setInterval(() => {
-      setRhythm(beatEnvelope((Date.now() - start) / 1000, seed));
+      const t = (Date.now() - start) / 1000;
+      setRhythm(beatEnvelope(t, seed));
+      setRayEnergies(
+        Array.from({ length: AMBIENT_RAY_COUNT }, (_, i) => barEnergy(t, seed, i * 2 + 1, AMBIENT_RAY_COUNT)),
+      );
     }, 100);
     return () => clearInterval(timer);
   }, [isPlaying, coverStyle, currentTrack?.id]);
@@ -183,6 +193,14 @@ export default function Player() {
   const playButtonIconColor = coverRgb
     ? (0.299 * coverRgb.r + 0.587 * coverRgb.g + 0.114 * coverRgb.b > 170 ? '#1a1a1a' : '#ffffff')
     : '#ffffff';
+
+  // 光晕放射光线主题色（对齐 mobile FALLBACK_ACCENT 兜底；i%3===0 的束用提亮色）
+  const ambientAccent: Rgb = coverRgb ?? { r: 176, g: 128, b: 128 };
+  const tintRgb = (c: Rgb, f: number): Rgb => ({
+    r: Math.round(c.r + (255 - c.r) * f),
+    g: Math.round(c.g + (255 - c.g) * f),
+    b: Math.round(c.b + (255 - c.b) * f),
+  });
 
   useEffect(() => {
     if (currentTrack && currentTrack.lyrics) {
@@ -717,6 +735,21 @@ const handleOpenMore = () => {
                                     <View className='cover-ambient'>
                                         <View className='cover-ambient-ripple' style={{ transform: `scale(${(0.82 + rhythm * 0.34).toFixed(3)})`, opacity: 0.06 + rhythm * 0.26 }} />
                                         <View className='cover-ambient-ripple cover-ambient-ripple-b' style={{ transform: `scale(${(0.88 + rhythm * 0.26).toFixed(3)})`, opacity: 0.04 + rhythm * 0.16 }} />
+                                        {/* 放射光线：24 束随音律伸缩/明暗（对齐 mobile/desktop/hm） */}
+                                        {rayEnergies.map((e, i) => {
+                                            const rc = i % 3 === 0 ? tintRgb(ambientAccent, 0.35) : ambientAccent;
+                                            return (
+                                                <View
+                                                    key={i}
+                                                    className='cover-ambient-ray'
+                                                    style={{
+                                                        background: `linear-gradient(to top, rgba(${rc.r}, ${rc.g}, ${rc.b}, 0.85) 0%, rgba(${rc.r}, ${rc.g}, ${rc.b}, 0) 100%)`,
+                                                        transform: `rotate(${i * 15}deg) translateY(-160rpx) scaleY(${(0.3 + e * 0.7).toFixed(3)})`,
+                                                        opacity: 0.18 + e * 0.6,
+                                                    }}
+                                                />
+                                            );
+                                        })}
                                         <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='cover-ambient-glow' mode='aspectFill' webp />
                                         <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='cover-ambient-main' mode='aspectFill' webp />
                                     </View>

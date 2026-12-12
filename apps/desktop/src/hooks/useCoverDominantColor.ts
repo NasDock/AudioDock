@@ -16,6 +16,13 @@ export const shade = (c: Rgb, factor: number): Rgb => ({
   b: Math.round(c.b * factor),
 });
 
+/** 按比例向白色混合（factor 0~1），用于由主题色推导亮色（卡带标签/光晕亮条） */
+export const tint = (c: Rgb, factor: number): Rgb => ({
+  r: Math.round(c.r + (255 - c.r) * factor),
+  g: Math.round(c.g + (255 - c.g) * factor),
+  b: Math.round(c.b + (255 - c.b) * factor),
+});
+
 // 跨组件复用：同一封面 URL 只取色一次
 const cache = new Map<string, Rgb | null>();
 

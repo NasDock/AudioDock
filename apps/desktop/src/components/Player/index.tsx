@@ -57,7 +57,7 @@ import {
   Typography,
 } from "antd";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { beatEnvelope, rhythmSeed } from "../../utils/audioRhythm";
+import { StyledCover } from "./CoverStyles";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import ClockOutlined from "../../assets/clock.svg?react";
@@ -324,33 +324,8 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
   // 监听插件写入的 --ad-detail-cover-style，决定封面渲染样式（六种：square/vinyl/cd/cassette/polaroid/ambient）
   const [coverStyle, setCoverStyle] = useState<CoverStyle>("square");
 
-  // 动感光晕：本地音律包络写 CSS 变量驱动波纹，避免每帧 setState 重渲染播放器。
-  // 时钟为本地 rAF 时间，切歌换种子 → 节拍随之变化；暂停时清零停帧。
-  const ambientRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = ambientRef.current;
-    if (coverStyle !== "ambient" || !isPlaying || !el) return;
-    const seed = rhythmSeed(currentTrack?.cover || currentTrack?.name || "");
-    let raf = 0;
-    let last = 0;
-    let t = 0;
-    const frame = (ts: number) => {
-      const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0.016;
-      last = ts;
-      t += dt;
-      el.style.setProperty("--ad-rhythm", String(beatEnvelope(t, seed)));
-      el.style.setProperty("--ad-rhythm-2", String(beatEnvelope(t, seed, 0.33)));
-      el.style.setProperty("--ad-rhythm-3", String(beatEnvelope(t, seed, 0.66)));
-      raf = requestAnimationFrame(frame);
-    };
-    raf = requestAnimationFrame(frame);
-    return () => {
-      cancelAnimationFrame(raf);
-      el.style.setProperty("--ad-rhythm", "0");
-      el.style.setProperty("--ad-rhythm-2", "0");
-      el.style.setProperty("--ad-rhythm-3", "0");
-    };
-  }, [coverStyle, isPlaying, currentTrack?.id]);
+  // cd/cassette/polaroid/ambient 四种扩展样式由 ./CoverStyles 的 StyledCover 渲染
+  // （1:1 对齐 mobile CoverStyles.tsx；光晕的 rAF 音律驱动也内聚在该组件内）。
 
   // 监听 --ad-detail-tonearm（"none" | "basic"），决定唱针装饰
   const [tonearm, setTonearm] = useState<"none" | "basic">("none");
@@ -2876,55 +2851,41 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
                 /> */}
 
               <Flex vertical align="center" gap={20}>
+                {coverStyle !== "square" && coverStyle !== "vinyl" ? (
+                  // cd / cassette / polaroid / ambient：1:1 对齐 mobile CoverStyles.tsx
+                  <StyledCover
+                    style={coverStyle}
+                    uri={resolveArtworkUri(currentTrack, { width: 600, format: "webp", quality: 80 })}
+                    placeholderUri={coverPlaceholderUri}
+                    size={320}
+                    isPlaying={isPlaying}
+                    title={currentTrack?.name}
+                    artist={currentTrack?.artist}
+                    accentColor={coverColor}
+                  />
+                ) : (
                 <div
                   className={
                     coverStyle === "vinyl"
                       ? `${styles.fullPlayerCoverVinyl} ${isPlaying ? styles.spinning : ""}`
-                      : coverStyle === "cd"
-                      ? `${styles.fullPlayerCoverCd} ${isPlaying ? styles.spinning : ""}`
-                      : coverStyle === "cassette"
-                      ? `${styles.fullPlayerCoverCassette} ${isPlaying ? styles.spinning : ""}`
-                      : coverStyle === "polaroid"
-                      ? styles.fullPlayerCoverPolaroid
-                      : coverStyle === "ambient"
-                      ? `${styles.fullPlayerCoverAmbient} ${isPlaying ? styles.ambientBreathing : ""}`
                       : styles.fullPlayerCoverSquare
                   }
-                  ref={coverStyle === "ambient" ? ambientRef : undefined}
-                  style={
-                    coverStyle === "ambient"
-                      ? ({ "--ad-ambient-cover": `url("${resolveArtworkUri(currentTrack, { width: 300, format: "webp", quality: 70 })}")` } as React.CSSProperties)
-                      : undefined
-                  }
                 >
-                  {coverStyle === "ambient" && (
-                    <>
-                      <div className={styles.ambientRipple} aria-hidden />
-                      <div className={`${styles.ambientRipple} ${styles.ambientRippleB}`} aria-hidden />
-                      <div className={`${styles.ambientRipple} ${styles.ambientRippleC}`} aria-hidden />
-                    </>
-                  )}
                   <LazyImage
                     src={resolveArtworkUri(currentTrack, { width: 600, format: "webp", quality: 80 })}
                     placeholderSrc={coverPlaceholderUri}
                     alt="Current Cover"
                     // LazyImage 的 inline width/height 会覆盖 less 里的 .fullPlayerCover 尺寸，
-                    // 因此这里按样式给出准确尺寸：黑胶 130 圆标签 / CD 112 圆标签 / 卡带 196×84 标签 / 其余 220 方图
-                    width={coverStyle === "vinyl" ? 130 : coverStyle === "cd" ? 112 : coverStyle === "cassette" ? 196 : 220}
-                    height={coverStyle === "vinyl" ? 130 : coverStyle === "cd" ? 112 : coverStyle === "cassette" ? 84 : 220}
+                    // 因此这里按样式给出准确尺寸：黑胶 130 圆标签 / 默认 220 方图
+                    width={coverStyle === "vinyl" ? 130 : 220}
+                    height={coverStyle === "vinyl" ? 130 : 220}
                     style={
-                      coverStyle === "square" || coverStyle === "polaroid" || coverStyle === "ambient"
+                      coverStyle === "square"
                         ? { maxWidth: "100%" }
                         : undefined
                     }
                     className={styles.fullPlayerCover}
                   />
-                  {coverStyle === "cassette" && (
-                    <>
-                      <div className={`${styles.cassetteReel} ${styles.reelLeft}`} aria-hidden />
-                      <div className={`${styles.cassetteReel} ${styles.reelRight}`} aria-hidden />
-                    </>
-                  )}
                   {coverStyle === "vinyl" && tonearm === "basic" && (
                     <div
                       className={`${styles.tonearm} ${
@@ -2939,6 +2900,7 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
                     </div>
                   )}
                 </div>
+                )}
               </Flex>
             </div>
 

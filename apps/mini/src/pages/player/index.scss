@@ -192,6 +192,19 @@
       height: 540rpx;
       border-color: rgba(255, 255, 255, 0.26);
     }
+    // 放射光线束：transform/opacity 由本地音律包络每 100ms 更新（见 index.tsx rayEnergies）
+    .cover-ambient-ray {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 4rpx;
+      height: 80rpx;
+      margin-left: -2rpx;
+      margin-top: -40rpx;
+      border-radius: 2rpx;
+      transform-origin: center;
+      pointer-events: none;
+    }
     .cover-ambient-glow {
       position: absolute;
       width: 440rpx;

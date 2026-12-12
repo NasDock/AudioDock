@@ -26,3 +26,15 @@ export function beatEnvelope(timeSec: number, seed: number, offset: number): num
   if (value > 1) value = 1;
   return value;
 }
+
+/** 第 index 根频谱条的能量：拍点主导 + 中频摆动 + 高频碎点（与 mobile barEnergy 逐行一致） */
+export function barEnergy(timeSec: number, seed: number, index: number, count: number): number {
+  const beat: number = beatEnvelope(timeSec, seed, 0);
+  const band: number = Math.abs(Math.sin(timeSec * (2.1 + (index % 7) * 0.37) + index * 0.42 + seed * 0.013));
+  const sparkle: number = Math.abs(Math.cos(timeSec * 5.3 + index * 0.83));
+  const spread: number = 1 - (index / Math.max(1, count - 1)) * 0.3;
+  let value: number = (beat * 0.52 + band * 0.32 + sparkle * 0.16) * spread;
+  if (value < 0) value = 0;
+  if (value > 1) value = 1;
+  return value;
+}

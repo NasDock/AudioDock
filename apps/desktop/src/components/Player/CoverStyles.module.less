@@ -1,0 +1,165 @@
+/**
+ * 播放页扩展封面样式（对齐 mobile CoverStyles.tsx）。
+ * 尺寸/颜色大头在 TSX 内联（随 size/accentColor 动态计算），这里只放定位与动画。
+ */
+
+// 旋转动画：始终挂载，paused/running 切换播放状态；
+// 暂停停在当前帧，恢复从同一角度续转（对齐 mobile useSpin）。
+@keyframes csSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+// ─── CD 镭射光盘：封面铺满整盘 + 银色同心环（SVG）+ 中心孔
+.cd {
+  position: relative;
+  line-height: 0;
+}
+
+.cdSpin {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  animation: csSpin 8s linear infinite;
+  animation-play-state: paused;
+
+  .playing & {
+    animation-play-state: running;
+  }
+}
+
+.cdDisc {
+  border-radius: 50%;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+// ─── 复古卡带
+.cassette {
+  position: relative;
+  line-height: 0;
+  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.4));
+}
+
+.cassetteLabel {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  z-index: 1;
+}
+
+.cassetteLabelText {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.cassetteLabelTitle {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cassetteReel {
+  position: absolute;
+  z-index: 1;
+  animation: csSpin 3.2s linear infinite;
+  animation-play-state: paused;
+
+  .playing & {
+    animation-play-state: running;
+  }
+}
+
+// ─── 拍立得：多张相纸堆叠（静态）
+.polaroid {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.polaroidBackdrop {
+  position: absolute;
+  pointer-events: none;
+}
+
+.polaroidPaper {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+}
+
+.polaroidCaption {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  line-height: 1.3;
+}
+
+.polaroidTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-style: italic;
+}
+
+// ─── 沉浸光晕：光斑/光环/频谱条/呼吸封面，全部由 rAF 写 CSS 变量驱动
+.ambient {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.ambientBlob {
+  position: absolute;
+  border-radius: 50%;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.ambientRing {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  pointer-events: none;
+}
+
+.ambientBar {
+  position: absolute;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.ambientRay {
+  position: absolute;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.ambientOrb {
+  position: relative;
+  border-radius: 50%;
+  z-index: 1;
+}
+
+.ambientOrbImg {
+  border-radius: 50%;
+}
+
+.ambientOrbSheen {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}

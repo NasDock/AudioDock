@@ -1643,6 +1643,8 @@ struct PlayerPage {
                 discSize: this.landscapeVinylSize(),
                 fallbackText: (this.current()?.title ?? '?').substring(0, 1),
                 isPlaying: this.view.isPlaying,
+                title: this.current()?.title ?? '',
+                accentHex: this.coverColor !== null ? rgbToHex(this.coverColor) : '#B08080',
               })
                 .onClick((): void => this.handleLandscapeCoverClick());
             } else if (this.ptCoverStyle() === 'polaroid') {
@@ -1650,6 +1652,8 @@ struct PlayerPage {
                 path: this.current()?.coverUrl ?? null,
                 discSize: this.landscapeVinylSize(),
                 fallbackText: (this.current()?.title ?? '?').substring(0, 1),
+                title: this.current()?.title ?? '',
+                artist: this.current()?.artist ?? '',
               })
                 .onClick((): void => this.handleLandscapeCoverClick());
             } else if (this.ptCoverStyle() === 'ambient') {
@@ -1659,6 +1663,7 @@ struct PlayerPage {
                 fallbackText: (this.current()?.title ?? '?').substring(0, 1),
                 isPlaying: this.view.isPlaying,
                 rhythmSeedText: (this.current()?.coverUrl ?? '') + (this.current()?.title ?? ''),
+                accentHex: this.coverColor !== null ? rgbToHex(this.coverColor) : '#B08080',
               })
                 .onClick((): void => this.handleLandscapeCoverClick());
             } else {
@@ -1862,6 +1867,8 @@ struct PlayerPage {
               discSize: this.vinylSize(),
               fallbackText: (this.current()?.title ?? '?').substring(0, 1),
               isPlaying: this.view.isPlaying,
+              title: this.current()?.title ?? '',
+              accentHex: this.coverColor !== null ? rgbToHex(this.coverColor) : '#B08080',
             })
               .onClick(() => { this.showLyrics = true; });
           } else if (this.ptCoverStyle() === 'polaroid') {
@@ -1869,6 +1876,8 @@ struct PlayerPage {
               path: this.current()?.coverUrl ?? null,
               discSize: this.vinylSize(),
               fallbackText: (this.current()?.title ?? '?').substring(0, 1),
+              title: this.current()?.title ?? '',
+              artist: this.current()?.artist ?? '',
             })
               .onClick(() => { this.showLyrics = true; });
           } else if (this.ptCoverStyle() === 'ambient') {
@@ -1878,6 +1887,7 @@ struct PlayerPage {
               fallbackText: (this.current()?.title ?? '?').substring(0, 1),
               isPlaying: this.view.isPlaying,
               rhythmSeedText: (this.current()?.coverUrl ?? '') + (this.current()?.title ?? ''),
+              accentHex: this.coverColor !== null ? rgbToHex(this.coverColor) : '#B08080',
             })
               .onClick(() => { this.showLyrics = true; });
           } else {

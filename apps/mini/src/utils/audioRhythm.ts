@@ -24,3 +24,17 @@ export const beatEnvelope = (timeSec: number, seed: number, offset: number = 0):
   const measure = 0.5 + 0.5 * Math.sin(beat * Math.PI * 0.5 + seed * 0.01)
   return clamp01(pulse * 0.62 + measure * 0.38)
 }
+
+/** 第 index 根光线/频谱条的能量：拍点主导 + 中频摆动 + 高频碎点（与 mobile barEnergy 逐行一致） */
+export const barEnergy = (
+  timeSec: number,
+  seed: number,
+  index: number,
+  count: number,
+): number => {
+  const beat = beatEnvelope(timeSec, seed)
+  const band = Math.abs(Math.sin(timeSec * (2.1 + (index % 7) * 0.37) + index * 0.42 + seed * 0.013))
+  const sparkle = Math.abs(Math.cos(timeSec * 5.3 + index * 0.83))
+  const spread = 1 - (index / Math.max(1, count - 1)) * 0.3
+  return clamp01((beat * 0.52 + band * 0.32 + sparkle * 0.16) * spread)
+}
