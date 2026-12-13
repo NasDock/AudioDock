@@ -19,6 +19,7 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import LazyImage from "../LazyImage";
 import { barEnergy, beatEnvelope, rhythmSeed } from "../../utils/audioRhythm";
+import { sampleRealtimeRhythm } from "../../services/audioAnalyser";
 import { rgba, shade, tint } from "../../hooks/useCoverDominantColor";
 import type { Rgb } from "../../hooks/useCoverDominantColor";
 import type { CoverStyle } from "../../store/playerSkin";
@@ -355,22 +356,25 @@ export const AmbientCover: React.FC<ArtProps> = ({
     const bars = barsRef.current;
     /** 把 t 时刻的全部动效写到 DOM（首帧也调用，保证暂停态有稳定画面） */
     const paint = (t: number) => {
-      // 光斑飘移：0→1→0 正弦（对齐 mobile usePingPong）
+      // 真实频谱优先（AnalyserNode 已挂且媒体未被跨源污染）；
+      // null 时回退本地合成节奏（暂停态 / 第三方直连源 / 挂接失败）。
+      const rt = sampleRealtimeRhythm(AMBIENT_BARS);
+      // 光斑飘移：0→1→0 正弦（对齐 mobile usePingPong，纯氛围运动不跟节拍）
       blobs.forEach((b, i) => {
         const v = 0.5 + 0.5 * Math.sin((Math.PI * t) / b.half + b.phase);
         el.style.setProperty(`--cs-drift-${i}`, String(v));
       });
-      // 光环错峰脉动 + 封面呼吸
-      el.style.setProperty("--cs-ring-0", String(beatEnvelope(t, seed, 0)));
-      el.style.setProperty("--cs-ring-1", String(beatEnvelope(t, seed, 0.33)));
-      el.style.setProperty("--cs-ring-2", String(beatEnvelope(t, seed, 0.66)));
-      el.style.setProperty("--cs-breathe", String(beatEnvelope(t, seed, 0.15)));
+      // 光环错峰脉动 + 封面呼吸：真实模式下三圈共用低频拍点（同起同落更贴合鼓点）
+      el.style.setProperty("--cs-ring-0", String(rt ? rt.beat : beatEnvelope(t, seed, 0)));
+      el.style.setProperty("--cs-ring-1", String(rt ? rt.beat : beatEnvelope(t, seed, 0.33)));
+      el.style.setProperty("--cs-ring-2", String(rt ? rt.beat : beatEnvelope(t, seed, 0.66)));
+      el.style.setProperty("--cs-breathe", String(rt ? rt.beat : beatEnvelope(t, seed, 0.15)));
       // 24 束放射光线：与频谱条错开采样（i*2+1），同拍点体系
       const rayEls = raysRef.current;
       for (let i = 0; i < AMBIENT_RAYS; i++) {
         const ray = rayEls[i];
         if (!ray) continue;
-        const e = barEnergy(t, seed, i * 2 + 1, AMBIENT_RAYS);
+        const e = rt ? rt.bars[(i * 2 + 1) % rt.bars.length] : barEnergy(t, seed, i * 2 + 1, AMBIENT_RAYS);
         const deg = (i * 360) / AMBIENT_RAYS;
         ray.style.transform = `rotate(${deg}deg) translateY(${-rayRadius}px) scaleY(${0.3 + e * 0.7})`;
         ray.style.opacity = String(0.18 + e * 0.6);
@@ -379,7 +383,7 @@ export const AmbientCover: React.FC<ArtProps> = ({
       for (let i = 0; i < AMBIENT_BARS; i++) {
         const bar = bars[i];
         if (!bar) continue;
-        const e = barEnergy(t, seed, i, AMBIENT_BARS);
+        const e = rt ? rt.bars[i] : barEnergy(t, seed, i, AMBIENT_BARS);
         const deg = (i * 360) / AMBIENT_BARS;
         bar.style.transform = `rotate(${deg}deg) translateY(${-radius}px) scaleY(${0.14 + e * 0.86})`;
         bar.style.opacity = String(0.32 + e * 0.66);

@@ -8,6 +8,7 @@
 - 优先级：VIP 主题插件 coverStyle > 本地皮肤 store；mobile/hm 判定插件任意合法值优先（不能只判断 vinyl，否则吞掉新样式）。
 - i18n：样式名在 common 包 `player` 与 `playerMore` 两个命名空间都要加（desktop 用前者，mobile/hm/mini 用后者），harmony 两份 locale 的 playerMore 段同步。
 - 坑：desktop LazyImage inline width/height 覆盖 less 尺寸（卡带标签 196×84/CD 112/vinyl 130/其余 220）；hm AppIconName 白名单收紧，无 albums-outline/image-outline/sparkles-outline（用 music-note/grid-outline/headphones）；hm CoverStyles.ets 须 import CoverImage。
+- ambient 真实节拍（2026-12-13 第一阶段）：desktop `services/audioAnalyser.ts`（AnalyserNode，`createMediaElementSource` 不可逆+跨源无 CORS 整路静音 → `<audio key={cors|plain}>` 按 `isCorsSafePlaybackUri` 换元素；回环两个 Rust 服务早已自带 ACAO:*）；mobile Android `modules/audio-visualizer`（Visualizer session 0 轮询 `getFft()`、原生对数分组，无 `dataCaptureMode` 属性）+ `services/audioVisualizer.ts`（RECORD_AUDIO 懒请求、连续 120 帧全零判 OEM 静默回退）。两端采样失败一律回退合成 barEnergy。iOS/hm 待服务端预分析（ffmpeg 能量包络），mini 不做。
 - hvigorw 无全局命令，用 `/Applications/DevEco-Studio.app/Contents/tools/hvigor/bin/hvigorw` + `DEVECO_SDK_HOME=/Applications/DevEco-Studio.app/Contents/sdk` + `env -u NODE_OPTIONS`；构建后跑 `bash scripts/harmony-cleanup.sh`。
 
 ## 绿联音乐（UGOS Pro com.ugreen.music，2026-11-27 packages+desktop 接入）

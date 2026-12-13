@@ -31,6 +31,11 @@ import Svg, {
 } from "react-native-svg";
 import type { CoverStyle } from "../store/playerSkin";
 import { barEnergy, beatEnvelope, rhythmSeed } from "../utils/audioRhythm";
+import {
+  ensureVisualizerStarted,
+  resetVisualizerForTrack,
+  sampleRealtimeRhythm,
+} from "../services/audioVisualizer";
 import ProgressiveImage from "./ProgressiveImage";
 
 interface ArtProps {
@@ -449,28 +454,36 @@ export const AmbientCover: React.FC<ArtProps> = ({
   );
   const timeRef = useRef(0);
   const lastTsRef = useRef(0);
+  // 切歌重置真实频谱的平滑/拍点基线（seed 随曲目变化）
+  useEffect(() => {
+    resetVisualizerForTrack();
+  }, [seed]);
   useEffect(() => {
     if (!isPlaying) {
       lastTsRef.current = 0; // 暂停停帧，恢复时避免一次大跳
       return;
     }
+    // Android：懒启动 Visualizer（首次会弹录音权限），期间/失败后回退合成节奏
+    ensureVisualizerStarted();
     let raf = 0;
     const frame = (ts: number) => {
       const dt = lastTsRef.current === 0 ? 0.016 : Math.min(0.05, (ts - lastTsRef.current) / 1000);
       lastTsRef.current = ts;
       const t = (timeRef.current += dt);
-      // 本地解析：拍点 + 频段谐波 → 56 根频谱条与三圈光环随音律起伏
+      // 真实频谱优先（Visualizer 就绪且未被静默清零）；null 回退本地合成节奏
+      const rt = sampleRealtimeRhythm(AMBIENT_BARS);
       for (let i = 0; i < AMBIENT_BARS; i++) {
-        bars[i].setValue(barEnergy(t, seed, i, AMBIENT_BARS));
+        bars[i].setValue(rt ? rt.bars[i] : barEnergy(t, seed, i, AMBIENT_BARS));
       }
       // 24 束放射光线：与频谱条错开采样（i*2+1），同拍点体系
       for (let i = 0; i < AMBIENT_RAYS; i++) {
-        rays[i].setValue(barEnergy(t, seed, i * 2 + 1, AMBIENT_RAYS));
+        rays[i].setValue(rt ? rt.bars[(i * 2 + 1) % rt.bars.length] : barEnergy(t, seed, i * 2 + 1, AMBIENT_RAYS));
       }
-      ring1.setValue(beatEnvelope(t, seed));
-      ring2.setValue(beatEnvelope(t, seed, 0.33));
-      ring3.setValue(beatEnvelope(t, seed, 0.66));
-      breathe.setValue(beatEnvelope(t, seed, 0.15));
+      // 光环 / 封面呼吸：真实模式下共用低频拍点（同起同落更贴合鼓点）
+      ring1.setValue(rt ? rt.beat : beatEnvelope(t, seed));
+      ring2.setValue(rt ? rt.beat : beatEnvelope(t, seed, 0.33));
+      ring3.setValue(rt ? rt.beat : beatEnvelope(t, seed, 0.66));
+      breathe.setValue(rt ? rt.beat : beatEnvelope(t, seed, 0.15));
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);

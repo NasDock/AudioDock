@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Visualizer（session 0 全局输出混音）平台要求录音权限，库清单会合并进主 App。
+       运行时仍需动态申请，JS 侧在首次进入光晕封面时请求，拒绝则回退合成节奏。 -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+</manifest>

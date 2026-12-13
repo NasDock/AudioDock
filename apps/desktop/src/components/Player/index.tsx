@@ -95,6 +95,12 @@ import {
   cacheAudioInBackground,
   getCachedAudioUrl,
 } from "../../services/audioCache";
+import {
+  attachAudioAnalyser,
+  isCorsSafePlaybackUri,
+  resetAnalyserForTrack,
+  resumeAudioContext,
+} from "../../services/audioAnalyser";
 import { useAuthStore } from "../../store/auth";
 import { usePlayerStore } from "../../store/player";
 import type { CoverStyle } from "../../store/playerSkin";
@@ -387,6 +393,10 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
   });
   const cacheEnabled = useSettingsStore((state) => state.download.cacheEnabled);
   const [resolvedUri, setResolvedUri] = useState<string | undefined>(undefined);
+  // 播放地址是否 CORS 安全（决定 <audio> 走哪个元素 + 是否挂 AnalyserNode 真实频谱，
+  // 详见 services/audioAnalyser.ts 头注释）。作为 <audio> 的 key：安全性翻转时
+  // React 重挂载新元素，规避 createMediaElementSource 不可逆改路由导致的跨源静音。
+  const audioCorsSafe = useMemo(() => isCorsSafePlaybackUri(resolvedUri), [resolvedUri]);
 
   // 播放列表变化时清空预下载标记（重新计算前后 5 首）
   useEffect(() => {
@@ -923,6 +933,11 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
           if (audio.src.startsWith("blob:")) {
             URL.revokeObjectURL(audio.src);
           }
+          // CORS 安全源：挂 AnalyserNode 拿真实频谱（动感光晕用），并重置切歌状态。
+          // 挂接只改音频内部路由（source→analyser→destination），听感与行为不变。
+          if (audioCorsSafe && attachAudioAnalyser(audio)) {
+            resetAnalyserForTrack();
+          }
           audio.pause();
           audio.src = resolvedUri;
           audio.load();
@@ -930,6 +945,7 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
 
         if (isPlaying && audio.paused) {
           await audio.play();
+          resumeAudioContext(); // 浏览器自动播放策略：手势链路内恢复 AudioContext
         } else if (!isPlaying && !audio.paused) {
           audio.pause();
         }
@@ -958,7 +974,8 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
     };
 
     updateAndPlay();
-  }, [isPlaying, resolvedUri]);
+    // audioCorsSafe 翻转会让 <audio> 换 key 重挂载，新元素需要本 effect 重跑来恢复 src
+  }, [isPlaying, resolvedUri, audioCorsSafe]);
 
   // Save settings
   useEffect(() => {
@@ -2749,7 +2766,9 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
     if (hideMiniPlayer) {
       return (
         <audio
+          key={audioCorsSafe ? "cors" : "plain"}
           ref={audioRef}
+          crossOrigin={audioCorsSafe ? "anonymous" : undefined}
           preload="auto"
           onTimeUpdate={handleTimeUpdate}
           onLoadedMetadata={handleLoadedMetadata}
@@ -2766,7 +2785,11 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
       style={{ color: token.colorText, borderRightColor: token.colorBorder }}
     >
       <audio
+        // key 按播放地址 CORS 安全性切换：安全源挂 AnalyserNode（Web Audio 改路由不可逆，
+        // 跨源无 CORS 会被整路静音），不安全源用全新未改路由的元素直连播放，互不污染。
+        key={audioCorsSafe ? "cors" : "plain"}
         ref={audioRef}
+        crossOrigin={audioCorsSafe ? "anonymous" : undefined}
         // 注意：src 不通过 JSX 绑定，否则 React 重渲染可能触发 audio 重载并把 currentTime 重置为 0。
         // src 完全由下面的 useEffect（play/pause/src 同步）控制。
         preload="auto"
