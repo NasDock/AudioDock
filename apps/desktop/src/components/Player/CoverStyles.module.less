@@ -112,27 +112,13 @@
   font-style: italic;
 }
 
-// ─── 沉浸光晕：光斑/光环/频谱条/呼吸封面，全部由 rAF 写 CSS 变量驱动
+// ─── 沉浸光晕：频谱条/呼吸封面，全部由 rAF 写 CSS 变量驱动
 .ambient {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   line-height: 0;
-}
-
-.ambientBlob {
-  position: absolute;
-  border-radius: 50%;
-  opacity: 0.5;
-  pointer-events: none;
-}
-
-.ambientRing {
-  position: absolute;
-  border-radius: 50%;
-  border: 1px solid transparent;
-  pointer-events: none;
 }
 
 .ambientBar {

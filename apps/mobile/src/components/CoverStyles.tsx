@@ -4,10 +4,10 @@
  * 视觉参考（播放器四种封面视觉稿）：
  * - cassette：棕色外壳 + 米色标签（小封面 + SIDE A · 60 MIN + 歌名）+ 黑色窗口内米色辐条转轴；
  * - cd：整张封面铺满圆盘 + 银色同心反光环 + 中心孔；
- * - ambient：中心圆形封面 + 主题色模糊光斑 / 脉动光环 / 环形音频频谱条（颜色取封面主题色）；
+ * - ambient：中心圆形封面 + 环形音频频谱条（颜色取封面主题色）；
  * - polaroid：多张相纸堆叠 + 底部手写体歌名 / 歌手 / 日期（静态）。
  *
- * 动效：播放时 CD 整盘旋转、磁带双转轴旋转、光晕频谱条跳动 + 光斑飘移 + 光环/封面呼吸；
+ * 动效：播放时 CD 整盘旋转、磁带双转轴旋转、光晕频谱条跳动 + 封面呼吸；
  * 拍立得保持静止。暂停停在当前帧，恢复从当前角度续转（同 VinylCover）。
  * 封面统一走 ProgressiveImage（带 headers，飞牛鉴权可用）。
  * square/vinyl 两种原有样式不在此文件，仍由 player.tsx 直接渲染。
@@ -30,7 +30,7 @@ import Svg, {
   Stop,
 } from "react-native-svg";
 import type { CoverStyle } from "../store/playerSkin";
-import { barEnergy, beatEnvelope, rhythmSeed } from "../utils/audioRhythm";
+import { barEnergy, beatEnvelope, energyWithBeatFloor, rhythmSeed } from "../utils/audioRhythm";
 import {
   ensureVisualizerStarted,
   resetVisualizerForTrack,
@@ -99,42 +99,6 @@ const spinStyle = (rotate: Animated.AnimatedInterpolation<string>) => ({
   transform: [{ rotate }],
 });
 
-/**
- * 往复脉动 hook：0→1→0 循环，播放启动、暂停停在当前帧并从当前值续接。
- * 用于光晕的模糊光斑飘移、光环缩放/透明度脉动、中心封面呼吸。
- */
-function usePingPong(isPlaying: boolean, halfDuration: number, initial = 0) {
-  const value = useRef(new Animated.Value(initial)).current;
-  const loop = useRef<Animated.CompositeAnimation | null>(null);
-  useEffect(() => {
-    const current = (value as any).__getValue() as number;
-    loop.current = Animated.loop(
-      Animated.sequence([
-        Animated.timing(value, {
-          toValue: 1,
-          duration: Math.max(1, halfDuration * (1 - current)),
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-        Animated.timing(value, {
-          toValue: 0,
-          duration: halfDuration,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    if (isPlaying) loop.current.start();
-    else loop.current.stop(); // 停在当前帧，恢复时续接
-    return () => {
-      loop.current?.stop();
-      loop.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPlaying, halfDuration]);
-  return value;
-}
-
 const coverImage = (
   uri: string,
   placeholderUri: string | undefined,
@@ -153,9 +117,6 @@ const coverImage = (
 /** 取色未就绪时的中性兜底，避免首帧无颜色 */
 const FALLBACK_ACCENT = { r: 176, g: 128, b: 128 };
 const rgbStr = (c: { r: number; g: number; b: number }) => `rgb(${c.r}, ${c.g}, ${c.b})`;
-/** 带透明度的主题色字符串，用于光环描边 / 发光 */
-const rgbaStr = (c: { r: number; g: number; b: number }, a: number) =>
-  `rgba(${c.r}, ${c.g}, ${c.b}, ${a})`;
 /** 向白色混合（factor 0~1），用于亮色放射线 / 浅色标签 */
 const tintRgb = (c: { r: number; g: number; b: number }, factor: number) => ({
   r: Math.round(c.r + (255 - c.r) * factor),
@@ -401,9 +362,9 @@ export const PolaroidCover: React.FC<ArtProps> = ({
 };
 
 // ─────────────────────────────────────────────────────────────────
-// 沉浸光晕（参照用户 demo 的动效）：中心圆形封面呼吸 + 三圈主题色光环脉动 +
-// 三块模糊光斑飘移 + 24 束放射光线随音律伸缩 + 56 根环形音频频谱条随节奏跳动。
-// 颜色全部取自封面主题色。暂停：频谱/光线停帧、光斑/光环/封面停在当前帧并续接。
+// 沉浸光晕（参照用户 demo 的动效）：中心圆形封面呼吸 +
+// 24 束放射光线随音律伸缩 + 56 根环形音频频谱条随节奏跳动。
+// 颜色全部取自封面主题色。暂停：频谱/光线停帧、封面停在当前帧并续接。
 const AMBIENT_BARS = 56;
 /** 放射光线束数（与频谱条错开采样：barEnergy 的 index 取 i*2+1） */
 const AMBIENT_RAYS = 24;
@@ -428,15 +389,8 @@ export const AmbientCover: React.FC<ArtProps> = ({
   const c = size / 2;
   const orbD = size * 0.5; // 中心封面直径（demo 214/430）
 
-  // 往复脉动：不同周期 + 初值错峰，模拟 demo 里 drift / ringPulse / breathe 的独立相位
-  const drift1 = usePingPong(isPlaying, 9000);
-  const drift2 = usePingPong(isPlaying, 11000, 0.6);
-  const drift3 = usePingPong(isPlaying, 8000, 0.25);
-  // 光环 / 封面呼吸不再走固定周期，改由本地音律包络驱动（切歌换种子）
+  // 封面呼吸由本地音律包络驱动（切歌换种子）
   const seed = useMemo(() => rhythmSeed(uri || title), [uri, title]);
-  const ring1 = useRef(new Animated.Value(0.2)).current;
-  const ring2 = useRef(new Animated.Value(0.2)).current;
-  const ring3 = useRef(new Animated.Value(0.2)).current;
   const breathe = useRef(new Animated.Value(0.2)).current;
 
   // 环形频谱：56 根竖条用三段正弦叠加驱动高度/透明度（对齐 demo 的 e 公式）
@@ -505,17 +459,19 @@ export const AmbientCover: React.FC<ArtProps> = ({
       const env = trackId != null ? sampleEnvelopeRhythm(AMBIENT_BARS, estPos) : null;
       const rt = env ? null : sampleRealtimeRhythm(AMBIENT_BARS);
       const live = env ?? rt;
+      // 全局拍点：能量与拍点按 65/35 混合，让落在低/高频段（原本几乎不动）
+      // 的象限也随拍点起伏，整圈光环都动起来，同时保留原有频段轮廓。
+      const beat = live ? live.beat : beatEnvelope(t, seed);
       for (let i = 0; i < AMBIENT_BARS; i++) {
-        bars[i].setValue(live ? live.bars[i] : barEnergy(t, seed, i, AMBIENT_BARS));
+        const raw = live ? live.bars[i] : barEnergy(t, seed, i, AMBIENT_BARS);
+        bars[i].setValue(energyWithBeatFloor(raw, beat));
       }
       // 24 束放射光线：与频谱条错开采样（i*2+1），同拍点体系
       for (let i = 0; i < AMBIENT_RAYS; i++) {
-        rays[i].setValue(live ? live.bars[(i * 2 + 1) % live.bars.length] : barEnergy(t, seed, i * 2 + 1, AMBIENT_RAYS));
+        const raw = live ? live.bars[(i * 2 + 1) % live.bars.length] : barEnergy(t, seed, i * 2 + 1, AMBIENT_RAYS);
+        rays[i].setValue(energyWithBeatFloor(raw, beat));
       }
-      // 光环 / 封面呼吸：真实模式下共用低频拍点（同起同落更贴合鼓点）
-      ring1.setValue(live ? live.beat : beatEnvelope(t, seed));
-      ring2.setValue(live ? live.beat : beatEnvelope(t, seed, 0.33));
-      ring3.setValue(live ? live.beat : beatEnvelope(t, seed, 0.66));
+      // 封面呼吸：跟随低频拍点（同起同落更贴合鼓点）
       breathe.setValue(live ? live.beat : beatEnvelope(t, seed, 0.15));
       raf = requestAnimationFrame(frame);
     };
@@ -525,7 +481,7 @@ export const AmbientCover: React.FC<ArtProps> = ({
       cancelAnimationFrame(raf);
       lastTsRef.current = 0;
     };
-  }, [isPlaying, seed, trackId, bars, rays, ring1, ring2, ring3, breathe]);
+  }, [isPlaying, seed, trackId, bars, rays, breathe]);
 
   const radius = size * 0.433; // 频谱环半径（demo 186/430）
   const barW = Math.max(1.5, size * 0.007);
@@ -535,72 +491,8 @@ export const AmbientCover: React.FC<ArtProps> = ({
   const rayW = Math.max(2, size * 0.008);
   const rayH = size * 0.18;
 
-  const blobs = [
-    { v: drift1, d: size * 0.605, left: size * 0.06, top: size * 0.05, color: deep, dx: size * 0.065, dy: -size * 0.05 },
-    { v: drift2, d: size * 0.512, left: size * 0.428, top: size * 0.437, color: primary, dx: -size * 0.056, dy: size * 0.06 },
-    { v: drift3, d: size * 0.419, left: size * 0.465, top: size * 0.279, color: rgbStr(shadeRgb(accent, 0.75)), dx: size * 0.037, dy: size * 0.07 },
-  ];
-  const rings = [
-    { v: ring1, d: size * 0.767, a: 0.26, color: primary },
-    { v: ring2, d: size * 0.912, a: 0.15, color: rgbStr(tintRgb(accent, 0.2)) },
-    { v: ring3, d: size * 0.623, a: 0.18, color: rgbStr(tintRgb(accent, 0.5)) },
-  ];
-
   return (
     <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }} onLayout={onLayout}>
-      {/* 模糊光斑：径向渐变模拟 blur，播放时缓慢飘移 */}
-      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        {blobs.map((b, i) => (
-          <Animated.View
-            key={i}
-            style={{
-              position: "absolute",
-              left: b.left,
-              top: b.top,
-              width: b.d,
-              height: b.d,
-              opacity: 0.5,
-              transform: [
-                { translateX: b.v.interpolate({ inputRange: [0, 1], outputRange: [0, b.dx] }) },
-                { translateY: b.v.interpolate({ inputRange: [0, 1], outputRange: [0, b.dy] }) },
-              ],
-            }}
-          >
-            <Svg width={b.d} height={b.d} style={StyleSheet.absoluteFill}>
-              <Defs>
-                <RadialGradient id={`${svgId}-blob${i}`} cx="50%" cy="50%" r="50%">
-                  <Stop offset="0" stopColor={b.color} stopOpacity={0.95} />
-                  <Stop offset="0.55" stopColor={b.color} stopOpacity={0.5} />
-                  <Stop offset="1" stopColor={b.color} stopOpacity={0} />
-                </RadialGradient>
-              </Defs>
-              <Circle cx={b.d / 2} cy={b.d / 2} r={b.d / 2} fill={`url(#${svgId}-blob${i})`} />
-            </Svg>
-          </Animated.View>
-        ))}
-      </View>
-
-      {/* 三圈光环：主题色细环，缩放 + 透明度脉动（错峰） */}
-      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        {rings.map((r, i) => (
-          <Animated.View
-            key={i}
-            style={{
-              position: "absolute",
-              left: c - r.d / 2,
-              top: c - r.d / 2,
-              width: r.d,
-              height: r.d,
-              borderRadius: r.d / 2,
-              borderWidth: 1,
-              borderColor: rgbaStr(accent, r.a),
-              opacity: r.v.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }),
-              transform: [{ scale: r.v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.05] }) }],
-            }}
-          />
-        ))}
-      </View>
-
       {/* 放射光线：24 束从封面边缘向外辐射，随音律伸缩/明暗（在频谱条下层） */}
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         {rayStyles.map((s, i) => (

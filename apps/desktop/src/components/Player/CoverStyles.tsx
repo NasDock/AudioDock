@@ -6,7 +6,7 @@
  * - cassette：主题色外壳 + 浅色标签（小封面 + SIDE A · 60 MIN + 歌名）+ 黑色带窗内
  *   8 辐条双转轴，播放时 3.2s/圈 旋转；
  * - polaroid：三张相纸堆叠（-9°/7°/-2°）+ 底部手写体歌名/歌手/日期（静态，不随播放动）；
- * - ambient：中心圆形封面呼吸 + 三圈主题色光环脉动 + 三块模糊光斑飘移 + 56 根环形
+ * - ambient：中心圆形封面呼吸 + 56 根环形
  *   音频频谱条随节奏跳动（本地音律包络，切歌换种子）。
  *
  * 动效：旋转走 CSS animation-play-state（暂停停在当前帧，恢复续转，同 mobile useSpin）；
@@ -18,7 +18,7 @@
  */
 import React, { useEffect, useMemo, useRef } from "react";
 import LazyImage from "../LazyImage";
-import { barEnergy, beatEnvelope, rhythmSeed } from "../../utils/audioRhythm";
+import { barEnergy, beatEnvelope, energyWithBeatFloor, rhythmSeed } from "../../utils/audioRhythm";
 import { sampleRealtimeRhythm } from "../../services/audioAnalyser";
 import { rgba, shade, tint } from "../../hooks/useCoverDominantColor";
 import type { Rgb } from "../../hooks/useCoverDominantColor";
@@ -302,8 +302,8 @@ export const PolaroidCover: React.FC<ArtProps> = ({
 };
 
 // ─────────────────────────────────────────────────────────────────
-// 沉浸光晕（1:1 对齐 mobile AmbientCover）：中心圆形封面呼吸 + 三圈主题色光环脉动 +
-// 三块模糊光斑飘移 + 56 根环形音频频谱条随节奏跳动。颜色全部取自封面主题色。
+// 沉浸光晕（1:1 对齐 mobile AmbientCover）：中心圆形封面呼吸 +
+// 56 根环形音频频谱条随节奏跳动。颜色全部取自封面主题色。
 // rAF 只写 CSS 变量 / DOM style，不触发 React 重渲染；暂停冻结本地时钟（tRef），
 // 所有动效停在当前帧，恢复从当前帧续接（对齐 mobile timeRef）。
 const AMBIENT_BARS = 56;
@@ -338,18 +338,6 @@ export const AmbientCover: React.FC<ArtProps> = ({
   const timeRef = useRef(0);
   const seed = useMemo(() => rhythmSeed(uri || title), [uri, title]);
 
-  // 光斑飘移参数（mobile usePingPong 9s/11s/8s，初值 0/0.6/0.25 → 正弦相位）
-  const blobs = [
-    { d: size * 0.605, left: size * 0.06, top: size * 0.05, color: deep, dx: size * 0.065, dy: -size * 0.05, half: 9, phase: -Math.PI / 2 },
-    { d: size * 0.512, left: size * 0.428, top: size * 0.437, color: accent, dx: -size * 0.056, dy: size * 0.06, half: 11, phase: 0.2014 },
-    { d: size * 0.419, left: size * 0.465, top: size * 0.279, color: shade(accent, 0.75), dx: size * 0.037, dy: size * 0.07, half: 8, phase: -Math.PI / 6 },
-  ];
-  const rings = [
-    { d: size * 0.767, a: 0.26, offset: 0 },
-    { d: size * 0.912, a: 0.15, offset: 0.33 },
-    { d: size * 0.623, a: 0.18, offset: 0.66 },
-  ];
-
   useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
@@ -359,22 +347,18 @@ export const AmbientCover: React.FC<ArtProps> = ({
       // 真实频谱优先（AnalyserNode 已挂且媒体未被跨源污染）；
       // null 时回退本地合成节奏（暂停态 / 第三方直连源 / 挂接失败）。
       const rt = sampleRealtimeRhythm(AMBIENT_BARS);
-      // 光斑飘移：0→1→0 正弦（对齐 mobile usePingPong，纯氛围运动不跟节拍）
-      blobs.forEach((b, i) => {
-        const v = 0.5 + 0.5 * Math.sin((Math.PI * t) / b.half + b.phase);
-        el.style.setProperty(`--cs-drift-${i}`, String(v));
-      });
-      // 光环错峰脉动 + 封面呼吸：真实模式下三圈共用低频拍点（同起同落更贴合鼓点）
-      el.style.setProperty("--cs-ring-0", String(rt ? rt.beat : beatEnvelope(t, seed, 0)));
-      el.style.setProperty("--cs-ring-1", String(rt ? rt.beat : beatEnvelope(t, seed, 0.33)));
-      el.style.setProperty("--cs-ring-2", String(rt ? rt.beat : beatEnvelope(t, seed, 0.66)));
+      // 全局拍点：真实频谱优先，回退本地合成。能量与拍点按 65/35 混合，
+      // 让落在低/高频段（原本几乎不动）的象限也随拍点起伏，整圈都动起来。
+      const beat = rt ? rt.beat : beatEnvelope(t, seed);
+      // 封面呼吸：跟随低频拍点（同起同落更贴合鼓点）
       el.style.setProperty("--cs-breathe", String(rt ? rt.beat : beatEnvelope(t, seed, 0.15)));
       // 24 束放射光线：与频谱条错开采样（i*2+1），同拍点体系
       const rayEls = raysRef.current;
       for (let i = 0; i < AMBIENT_RAYS; i++) {
         const ray = rayEls[i];
         if (!ray) continue;
-        const e = rt ? rt.bars[(i * 2 + 1) % rt.bars.length] : barEnergy(t, seed, i * 2 + 1, AMBIENT_RAYS);
+        const raw = rt ? rt.bars[(i * 2 + 1) % rt.bars.length] : barEnergy(t, seed, i * 2 + 1, AMBIENT_RAYS);
+        const e = energyWithBeatFloor(raw, beat);
         const deg = (i * 360) / AMBIENT_RAYS;
         ray.style.transform = `rotate(${deg}deg) translateY(${-rayRadius}px) scaleY(${0.3 + e * 0.7})`;
         ray.style.opacity = String(0.18 + e * 0.6);
@@ -383,7 +367,8 @@ export const AmbientCover: React.FC<ArtProps> = ({
       for (let i = 0; i < AMBIENT_BARS; i++) {
         const bar = bars[i];
         if (!bar) continue;
-        const e = rt ? rt.bars[i] : barEnergy(t, seed, i, AMBIENT_BARS);
+        const raw = rt ? rt.bars[i] : barEnergy(t, seed, i, AMBIENT_BARS);
+        const e = energyWithBeatFloor(raw, beat);
         const deg = (i * 360) / AMBIENT_BARS;
         bar.style.transform = `rotate(${deg}deg) translateY(${-radius}px) scaleY(${0.14 + e * 0.86})`;
         bar.style.opacity = String(0.32 + e * 0.66);
@@ -411,44 +396,6 @@ export const AmbientCover: React.FC<ArtProps> = ({
       className={styles.ambient}
       style={{ width: size, height: size }}
     >
-      {/* 三块模糊光斑：径向渐变模拟 blur，播放时缓慢飘移 */}
-      {blobs.map((b, i) => (
-        <div
-          key={i}
-          className={styles.ambientBlob}
-          style={{
-            left: b.left,
-            top: b.top,
-            width: b.d,
-            height: b.d,
-            background: `radial-gradient(circle, ${rgba(b.color, 0.95)} 0%, ${rgba(b.color, 0.5)} 55%, ${rgba(b.color, 0)} 100%)`,
-            // 漂移量 = CSS 变量 × 方向系数
-            ["--cs-dx" as string]: `${b.dx}px`,
-            ["--cs-dy" as string]: `${b.dy}px`,
-            transform: `translate(calc(var(--cs-drift-${i}, 0) * var(--cs-dx)), calc(var(--cs-drift-${i}, 0) * var(--cs-dy)))`,
-          }}
-          aria-hidden
-        />
-      ))}
-
-      {/* 三圈光环：主题色细环，缩放 + 透明度脉动（错峰） */}
-      {rings.map((r, i) => (
-        <div
-          key={i}
-          className={styles.ambientRing}
-          style={{
-            left: c - r.d / 2,
-            top: c - r.d / 2,
-            width: r.d,
-            height: r.d,
-            borderColor: rgba(accent, r.a),
-            opacity: `calc(0.85 + var(--cs-ring-${i}, 0) * 0.15)`,
-            transform: `scale(calc(1 + var(--cs-ring-${i}, 0) * 0.05))`,
-          }}
-          aria-hidden
-        />
-      ))}
-
       {/* 放射光线：24 束从封面边缘向外辐射（内端亮、尖端透明），随音律伸缩/明暗（在频谱条下层） */}
       {Array.from({ length: AMBIENT_RAYS }, (_, i) => (
         <div

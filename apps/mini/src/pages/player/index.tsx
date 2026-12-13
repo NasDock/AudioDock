@@ -11,7 +11,7 @@ import { useAuth } from '../../context/AuthContext';
 import { PlayMode, usePlayer } from '../../context/PlayerContext';
 import { usePlayerSkin, type CoverStyle } from '../../store/playerSkin';
 import { usePlayMode } from '../../utils/playMode';
-import { barEnergy, beatEnvelope, rhythmSeed } from '../../utils/audioRhythm';
+import { barEnergy, beatEnvelope, energyWithBeatFloor, rhythmSeed } from '../../utils/audioRhythm';
 import { resolvePlayerCoverSrc } from '../../utils/coverPrefetch';
 import { fetchDominantColor, getCachedDominantColor, rgbToHex, type Rgb } from '../../utils/dominantColor';
 import { isMvSupported } from '../../utils/mvSupport';
@@ -145,7 +145,6 @@ export default function Player() {
   const [isMiDeviceSelectorVisible, setIsMiDeviceSelectorVisible] = useState(false);
   const [isCastingToMi, setIsCastingToMi] = useState(false);
   // 动感光晕波纹：本地音律包络（100ms 一帧，仅播放 + ambient 样式时运行）
-  const [rhythm, setRhythm] = useState(0);
   // 放射光线：24 束随音律伸缩/明暗（与 mobile/desktop/hm 同一套 barEnergy，采样错开 i*2+1）
   const AMBIENT_RAY_COUNT = 24;
   const [rayEnergies, setRayEnergies] = useState<number[]>(() =>
@@ -154,7 +153,6 @@ export default function Player() {
 
   useEffect(() => {
     if (!isPlaying || coverStyle !== 'ambient') {
-      setRhythm(0);
       setRayEnergies(Array.from({ length: AMBIENT_RAY_COUNT }, () => 0.12));
       return;
     }
@@ -162,9 +160,12 @@ export default function Player() {
     const start = Date.now();
     const timer = setInterval(() => {
       const t = (Date.now() - start) / 1000;
-      setRhythm(beatEnvelope(t, seed));
+      const beat = beatEnvelope(t, seed);
+      // 能量与全局拍点按 65/35 混合：让落在低/高频段（原本几乎不动）的光线
+      // 也随拍点起伏，整圈都动起来，同时保留频段轮廓。
       setRayEnergies(
-        Array.from({ length: AMBIENT_RAY_COUNT }, (_, i) => barEnergy(t, seed, i * 2 + 1, AMBIENT_RAY_COUNT)),
+        Array.from({ length: AMBIENT_RAY_COUNT }, (_, i) =>
+          energyWithBeatFloor(barEnergy(t, seed, i * 2 + 1, AMBIENT_RAY_COUNT), beat)),
       );
     }, 100);
     return () => clearInterval(timer);
@@ -733,8 +734,6 @@ const handleOpenMore = () => {
                                     </View>
                                 ) : coverStyle === 'ambient' ? (
                                     <View className='cover-ambient'>
-                                        <View className='cover-ambient-ripple' style={{ transform: `scale(${(0.82 + rhythm * 0.34).toFixed(3)})`, opacity: 0.06 + rhythm * 0.26 }} />
-                                        <View className='cover-ambient-ripple cover-ambient-ripple-b' style={{ transform: `scale(${(0.88 + rhythm * 0.26).toFixed(3)})`, opacity: 0.04 + rhythm * 0.16 }} />
                                         {/* 放射光线：24 束随音律伸缩/明暗（对齐 mobile/desktop/hm） */}
                                         {rayEnergies.map((e, i) => {
                                             const rc = i % 3 === 0 ? tintRgb(ambientAccent, 0.35) : ambientAccent;

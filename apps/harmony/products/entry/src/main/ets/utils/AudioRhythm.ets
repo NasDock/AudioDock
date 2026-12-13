@@ -38,3 +38,16 @@ export function barEnergy(timeSec: number, seed: number, index: number, count: n
   if (value > 1) value = 1;
   return value;
 }
+
+/**
+ * 能量混合全局节拍底噪：floor 是随拍点起伏的公共分量权重（0~1）。
+ * 频谱条按低频→高频线性映射到圆周，低频持续高、高频几乎不动的那几个象限
+ * 看着像「不波动」；与全局拍点混合后任何频段都随拍点起伏，整圈光环都动，
+ * 同时保留频段轮廓（高能量条始终高于低能量条）。四端共用同一公式。
+ */
+export function energyWithBeatFloor(energy: number, beat: number, floor: number): number {
+  const value: number = energy * (1 - floor) + beat * floor;
+  if (value < 0) return 0;
+  if (value > 1) return 1;
+  return value;
+}

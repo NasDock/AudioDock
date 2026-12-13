@@ -6,17 +6,17 @@
  * - cassette：主题色外壳 + 浅色标签（小封面 + SIDE A · 60 MIN + 歌名）+ 黑色带窗内
  *   8 辐条双转轴，播放时 3.2s/圈 旋转（转轴按中心点定位，旧版误把中心坐标当左上角导致歪斜）；
  * - polaroid：三张相纸堆叠（-9°/7°/-2°）+ 底部手写体歌名/歌手/日期（静态，不随播放动）；
- * - ambient：中心圆形封面呼吸 + 三圈主题色光环脉动 + 三块模糊光斑飘移 + 56 根环形
+ * - ambient：中心圆形封面呼吸 + 56 根环形
  *   音频频谱条随节奏跳动（本地音律包络，切歌换种子）。
  *
- * 动效：暂停停表/冻结时钟，恢复从同一帧续接（对齐 mobile useSpin / usePingPong / timeRef）。
+ * 动效：暂停停表/冻结时钟，恢复从同一帧续接（对齐 mobile useSpin / timeRef）。
  * 颜色：cassette / ambient 全部取封面主题色（accentHex，PlayerPage 本地取色传入，兜底 #B08080）。
  *
  * ArkTS 约束：禁对象 spread / as const；@Builder 内无 const/if（分支用函数值或独立 Builder）；
  * 颜色一律 8 位 #AARRGGBB；封面统一走 CoverImage（含飞牛鉴权/预热落盘）。
  */
 import { CoverImage } from './CoverImage';
-import { barEnergy, beatEnvelope, rhythmSeed } from '../utils/AudioRhythm';
+import { barEnergy, beatEnvelope, energyWithBeatFloor, rhythmSeed } from '../utils/AudioRhythm';
 import { alphaHex, rgbToHex, shade, tint } from '../utils/dominantColor';
 import type { Rgb } from '../utils/dominantColor';
 import {
@@ -494,8 +494,8 @@ export struct PolaroidCover {
 }
 
 // ─────────────────────────────────────────────────────────────────
-// 沉浸光晕（1:1 对齐 mobile AmbientCover）：中心圆形封面呼吸 + 三圈主题色光环脉动 +
-// 三块模糊光斑飘移 + 56 根环形音频频谱条随节奏跳动。颜色全部取自封面主题色。
+// 沉浸光晕（1:1 对齐 mobile AmbientCover）：中心圆形封面呼吸 +
+// 56 根环形音频频谱条随节奏跳动。颜色全部取自封面主题色。
 // 暂停：冻结本地时钟（t），所有动效停在当前帧；恢复从当前帧续接。
 @Component
 export struct AmbientCover {
@@ -521,7 +521,7 @@ export struct AmbientCover {
   /** 播放位置锚点：positionMs 更新时对齐组件时钟，渲染期内插值出估计位置 */
   private posAnchorMs: number = 0;
   private posAnchorT: number = 0;
-  /** 每帧（按 t 变化）只采样一次包络：56 条 + 24 束 + 光环/呼吸共用 */
+  /** 每帧（按 t 变化）只采样一次包络：56 条 + 24 束 + 呼吸共用 */
   private envCacheT: number = -1;
   private envCache: EnvelopeRhythm | null = null;
 
@@ -619,70 +619,6 @@ export struct AmbientCover {
     return this.discSize * 0.14;
   }
 
-  // ─── 光斑飘移（mobile usePingPong 的 0→1→0 正弦等价，相位对应初值 0 / 0.6 / 0.25）
-  private blobV(i: number): number {
-    if (i === 0) {
-      return 0.5 + 0.5 * Math.sin(Math.PI * this.t / 9 - Math.PI / 2);
-    }
-    if (i === 1) {
-      return 0.5 + 0.5 * Math.sin(Math.PI * this.t / 11 + 0.2014);
-    }
-    return 0.5 + 0.5 * Math.sin(Math.PI * this.t / 8 - Math.PI / 6);
-  }
-
-  private blobD(i: number): number {
-    const ds: number[] = [this.discSize * 0.605, this.discSize * 0.512, this.discSize * 0.419];
-    return ds[i];
-  }
-
-  private blobColor(i: number): Rgb {
-    if (i === 0) return this.deep();
-    if (i === 1) return this.accent();
-    return shade(this.accent(), 0.75);
-  }
-
-  private blobX(i: number): number {
-    const s: number = this.discSize;
-    const left: number[] = [s * 0.06, s * 0.428, s * 0.465];
-    const dx: number[] = [s * 0.065, -s * 0.056, s * 0.037];
-    return left[i] + dx[i] * this.blobV(i);
-  }
-
-  private blobY(i: number): number {
-    const s: number = this.discSize;
-    const top: number[] = [s * 0.05, s * 0.437, s * 0.279];
-    const dy: number[] = [-s * 0.05, s * 0.06, s * 0.07];
-    return top[i] + dy[i] * this.blobV(i);
-  }
-
-  // ─── 三圈光环（错峰 beatEnvelope，mobile offset 0 / 0.33 / 0.66）
-  private ringD(i: number): number {
-    const ds: number[] = [this.discSize * 0.767, this.discSize * 0.912, this.discSize * 0.623];
-    return ds[i];
-  }
-
-  private ringA(i: number): number {
-    const alphas: number[] = [0.26, 0.15, 0.18];
-    return alphas[i];
-  }
-
-  private ringV(i: number): number {
-    // 服务端包络优先：三圈光环共用低频拍点（与 mobile 实时/包络模式一致）
-    const env = this.envelopeSample();
-    if (env !== null) return env.beat;
-    if (i === 0) return beatEnvelope(this.t, this.seed, 0);
-    if (i === 1) return beatEnvelope(this.t, this.seed, 0.33);
-    return beatEnvelope(this.t, this.seed, 0.66);
-  }
-
-  private ringOpacity(i: number): number {
-    return 0.85 + this.ringV(i) * 0.15;
-  }
-
-  private ringScale(i: number): number {
-    return 1 + this.ringV(i) * 0.05;
-  }
-
   // ─── 56 根环形频谱条
   private barRad(i: number): number {
     return (i * 2 * Math.PI) / AMBIENT_BARS;
@@ -694,11 +630,20 @@ export struct AmbientCover {
     return this.c() - this.ringRadius() * Math.cos(this.barRad(i)) - this.barH() / 2;
   }
 
-  private barE(i: number): number {
-    // 服务端包络优先（按播放位置采样）；无包络回退本地合成节奏
+  /** 当前全局拍点：包络优先，无包络回退合成（envelopeSample 已按 t memo） */
+  private beatNow(): number {
     const env = this.envelopeSample();
-    if (env !== null) return env.bars[i];
-    return barEnergy(this.t, this.seed, i, AMBIENT_BARS);
+    if (env !== null) return env.beat;
+    return beatEnvelope(this.t, this.seed, 0);
+  }
+
+  private barE(i: number): number {
+    // 服务端包络优先（按播放位置采样）；无包络回退本地合成节奏。
+    // 能量与全局拍点按 65/35 混合，让落在低/高频段（原本几乎不动）的象限
+    // 也随拍点起伏，整圈光环都动起来，同时保留频段轮廓。
+    const env = this.envelopeSample();
+    const raw: number = env !== null ? env.bars[i] : barEnergy(this.t, this.seed, i, AMBIENT_BARS);
+    return energyWithBeatFloor(raw, this.beatNow(), 0.35);
   }
 
   private barScale(i: number): number {
@@ -741,8 +686,10 @@ export struct AmbientCover {
   private rayE(i: number): number {
     // 服务端包络优先：放射线与频谱条错开采样（与 mobile 一致取 i*2+1）
     const env = this.envelopeSample();
-    if (env !== null) return env.bars[(i * 2 + 1) % env.bars.length];
-    return barEnergy(this.t, this.seed, i * 2 + 1, AMBIENT_RAYS);
+    const raw: number = env !== null
+      ? env.bars[(i * 2 + 1) % env.bars.length]
+      : barEnergy(this.t, this.seed, i * 2 + 1, AMBIENT_RAYS);
+    return energyWithBeatFloor(raw, this.beatNow(), 0.35);
   }
 
   private rayScale(i: number): number {
@@ -767,36 +714,6 @@ export struct AmbientCover {
 
   build() {
     Stack() {
-      // 三块模糊光斑：径向渐变模拟 blur，播放时缓慢飘移
-      ForEach([0, 1, 2], (i: number) => {
-        Column()
-          .width(this.blobD(i))
-          .height(this.blobD(i))
-          .borderRadius(this.blobD(i) / 2)
-          .radialGradient({
-            center: [this.blobD(i) / 2, this.blobD(i) / 2],
-            radius: this.blobD(i) / 2,
-            colors: [
-              [alphaHex(this.blobColor(i), 0.95), 0.0],
-              [alphaHex(this.blobColor(i), 0.5), 0.55],
-              [alphaHex(this.blobColor(i), 0), 1.0],
-            ],
-          })
-          .opacity(0.5)
-          .position({ x: this.blobX(i), y: this.blobY(i) })
-      }, (i: number) => i.toString())
-
-      // 三圈光环：主题色细环，缩放 + 透明度脉动（错峰）
-      ForEach([0, 1, 2], (i: number) => {
-        Column()
-          .width(this.ringD(i))
-          .height(this.ringD(i))
-          .borderRadius(this.ringD(i) / 2)
-          .border({ width: 1, color: alphaHex(this.accent(), this.ringA(i)) })
-          .opacity(this.ringOpacity(i))
-          .scale({ x: this.ringScale(i), y: this.ringScale(i) })
-      }, (i: number) => i.toString())
-
       // 放射光线：24 束从封面边缘向外辐射（内端亮、尖端透明），随音律伸缩/明暗（在频谱条下层）
       ForEach(this.rayIdx, (i: number) => {
         Column()

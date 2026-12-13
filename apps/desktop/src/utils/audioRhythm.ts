@@ -39,3 +39,17 @@ export const barEnergy = (
   const spread = 1 - (index / Math.max(1, count - 1)) * 0.3;
   return clamp01((beat * 0.52 + band * 0.32 + sparkle * 0.16) * spread);
 };
+
+/**
+ * 能量混合全局节拍底噪：floor 是随拍点起伏的公共分量权重（0~1）。
+ *
+ * 频谱条的能量按「低频→高频」线性映射到圆周角度，低频段持续高能量、高频段
+ * 几乎不动，落在这些频段的那几个象限看着就像「不波动」。把每根条的能量与
+ * 全局拍点按 (1-floor)/floor 混合后，任何频段都随拍点一起起伏，整圈光环都动，
+ * 同时保留原有频段轮廓（高能量条始终高于低能量条）。四端共用同一公式。
+ */
+export const energyWithBeatFloor = (
+  energy: number,
+  beat: number,
+  floor: number = 0.35,
+): number => clamp01(energy * (1 - floor) + beat * floor);
