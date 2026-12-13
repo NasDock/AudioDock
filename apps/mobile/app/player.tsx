@@ -2380,6 +2380,8 @@ export function PlayerDetailView({
                         title={currentTrack.name}
                         artist={currentTrack.artist}
                         accentColor={coverColor}
+                        trackId={currentTrack.id}
+                        positionSec={position}
                         onLayout={(e) => setArtworkHeight(e.nativeEvent.layout.height)}
                       />
                     ) : (
@@ -2533,6 +2535,8 @@ export function PlayerDetailView({
                       title={currentTrack.name}
                       artist={currentTrack.artist}
                       accentColor={coverColor}
+                      trackId={currentTrack.id}
+                      positionSec={position}
                     />
                   ) : (
                     <ProgressiveImage

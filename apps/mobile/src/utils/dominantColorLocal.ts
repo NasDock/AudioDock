@@ -65,7 +65,7 @@ interface SourceCandidate {
 }
 
 /** 极简 base64 解码（不引第 3 个依赖；RN 的 atob 在部分旧版本不可靠） */
-function base64ToBytes(b64: string): Uint8Array {
+export function base64ToBytes(b64: string): Uint8Array {
   const clean = b64.replace(/[^A-Za-z0-9+/]/g, "");
   // 每 4 个 base64 字符解出 3 字节；尾部不足 4 个时按 floor(n*3/4) 对齐
   const out = new Uint8Array(Math.floor((clean.length * 3) / 4));

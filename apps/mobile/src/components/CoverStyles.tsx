@@ -36,6 +36,11 @@ import {
   resetVisualizerForTrack,
   sampleRealtimeRhythm,
 } from "../services/audioVisualizer";
+import {
+  hasEnvelopeRhythm,
+  loadRhythmForTrack,
+  sampleEnvelopeRhythm,
+} from "../services/rhythmEnvelope";
 import ProgressiveImage from "./ProgressiveImage";
 
 interface ArtProps {
@@ -51,6 +56,10 @@ interface ArtProps {
   artist?: string;
   /** 封面主题色（光晕放射线 / 光晕背景着色，取自 useCoverVisual） */
   accentColor?: { r: number; g: number; b: number } | null;
+  /** 当前曲 id（仅主封面传）：用于拉取服务端节奏包络，轮播侧封面不传走合成节奏 */
+  trackId?: number | string;
+  /** 播放位置秒（~1Hz 更新）：包络模式按位置采样，rAF 内做插值补偿 */
+  positionSec?: number;
 }
 
 /** SVG Defs 的 id 必须每个实例唯一：横屏封面轮播会同时挂载多个 */
@@ -407,6 +416,8 @@ export const AmbientCover: React.FC<ArtProps> = ({
   isPlaying,
   accentColor,
   title,
+  trackId,
+  positionSec,
   onLayout,
 }) => {
   const svgId = useSvgId();
@@ -454,44 +465,67 @@ export const AmbientCover: React.FC<ArtProps> = ({
   );
   const timeRef = useRef(0);
   const lastTsRef = useRef(0);
+  // 播放位置锚点：positionSec ~1Hz 更新，rAF 内按墙钟插值出 50ms 级估计位置
+  const posAnchorRef = useRef({ pos: positionSec ?? 0, at: Date.now() });
+  useEffect(() => {
+    posAnchorRef.current = { pos: positionSec ?? 0, at: Date.now() };
+  }, [positionSec]);
   // 切歌重置真实频谱的平滑/拍点基线（seed 随曲目变化）
   useEffect(() => {
     resetVisualizerForTrack();
   }, [seed]);
+  // 切歌异步拉服务端节奏包络（绝不阻塞播放）；拉到前走实时/合成回退链
+  useEffect(() => {
+    if (trackId != null) void loadRhythmForTrack(trackId);
+  }, [trackId]);
   useEffect(() => {
     if (!isPlaying) {
       lastTsRef.current = 0; // 暂停停帧，恢复时避免一次大跳
       return;
     }
-    // Android：懒启动 Visualizer（首次会弹录音权限），期间/失败后回退合成节奏
-    ensureVisualizerStarted();
+    // 实时 Visualizer 只是兜底：优先等服务端包络，没有包络才弹录音权限
+    let cancelled = false;
+    if (trackId != null) {
+      void loadRhythmForTrack(trackId).then((ready) => {
+        if (!cancelled && !ready && !hasEnvelopeRhythm()) {
+          ensureVisualizerStarted();
+        }
+      });
+    } else {
+      ensureVisualizerStarted();
+    }
     let raf = 0;
     const frame = (ts: number) => {
       const dt = lastTsRef.current === 0 ? 0.016 : Math.min(0.05, (ts - lastTsRef.current) / 1000);
       lastTsRef.current = ts;
       const t = (timeRef.current += dt);
-      // 真实频谱优先（Visualizer 就绪且未被静默清零）；null 回退本地合成节奏
-      const rt = sampleRealtimeRhythm(AMBIENT_BARS);
+      // 优先级：服务端包络（按播放位置）→ Android 实时 Visualizer → 本地合成节奏
+      const anchor = posAnchorRef.current;
+      const estPos = anchor.pos + (Date.now() - anchor.at) / 1000;
+      const env = trackId != null ? sampleEnvelopeRhythm(AMBIENT_BARS, estPos) : null;
+      const rt = env ? null : sampleRealtimeRhythm(AMBIENT_BARS);
+      const live = env ?? rt;
       for (let i = 0; i < AMBIENT_BARS; i++) {
-        bars[i].setValue(rt ? rt.bars[i] : barEnergy(t, seed, i, AMBIENT_BARS));
+        bars[i].setValue(live ? live.bars[i] : barEnergy(t, seed, i, AMBIENT_BARS));
       }
       // 24 束放射光线：与频谱条错开采样（i*2+1），同拍点体系
       for (let i = 0; i < AMBIENT_RAYS; i++) {
-        rays[i].setValue(rt ? rt.bars[(i * 2 + 1) % rt.bars.length] : barEnergy(t, seed, i * 2 + 1, AMBIENT_RAYS));
+        rays[i].setValue(live ? live.bars[(i * 2 + 1) % live.bars.length] : barEnergy(t, seed, i * 2 + 1, AMBIENT_RAYS));
       }
       // 光环 / 封面呼吸：真实模式下共用低频拍点（同起同落更贴合鼓点）
-      ring1.setValue(rt ? rt.beat : beatEnvelope(t, seed));
-      ring2.setValue(rt ? rt.beat : beatEnvelope(t, seed, 0.33));
-      ring3.setValue(rt ? rt.beat : beatEnvelope(t, seed, 0.66));
-      breathe.setValue(rt ? rt.beat : beatEnvelope(t, seed, 0.15));
+      ring1.setValue(live ? live.beat : beatEnvelope(t, seed));
+      ring2.setValue(live ? live.beat : beatEnvelope(t, seed, 0.33));
+      ring3.setValue(live ? live.beat : beatEnvelope(t, seed, 0.66));
+      breathe.setValue(live ? live.beat : beatEnvelope(t, seed, 0.15));
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
     return () => {
+      cancelled = true;
       cancelAnimationFrame(raf);
       lastTsRef.current = 0;
     };
-  }, [isPlaying, seed, bars, rays, ring1, ring2, ring3, breathe]);
+  }, [isPlaying, seed, trackId, bars, rays, ring1, ring2, ring3, breathe]);
 
   const radius = size * 0.433; // 频谱环半径（demo 186/430）
   const barW = Math.max(1.5, size * 0.007);

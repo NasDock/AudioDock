@@ -25,6 +25,10 @@ async function bootstrap() {
   // Enable CORS
   app.enableCors();
 
+  // 节奏包络回传（POST /track/rhythm）最长 3 小时 ≈ 2.3MB base64，
+  // Express 默认 json 上限 100kb 不够，统一放宽到 8mb。
+  app.useBodyParser('json', { limit: '8mb' });
+
 
   const musicDirs = resolvePathList(process.env.MUSIC_BASE_DIR, DEFAULT_MUSIC_DIR);
   const audiobookDirs = resolvePathList(process.env.AUDIO_BOOK_DIR, DEFAULT_AUDIOBOOK_DIR);

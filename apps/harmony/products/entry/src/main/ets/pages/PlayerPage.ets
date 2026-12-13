@@ -1664,6 +1664,8 @@ struct PlayerPage {
                 isPlaying: this.view.isPlaying,
                 rhythmSeedText: (this.current()?.coverUrl ?? '') + (this.current()?.title ?? ''),
                 accentHex: this.coverColor !== null ? rgbToHex(this.coverColor) : '#B08080',
+                trackId: this.current()?.id ?? '',
+                positionMs: this.view.currentMs,
               })
                 .onClick((): void => this.handleLandscapeCoverClick());
             } else {
@@ -1888,6 +1890,8 @@ struct PlayerPage {
               isPlaying: this.view.isPlaying,
               rhythmSeedText: (this.current()?.coverUrl ?? '') + (this.current()?.title ?? ''),
               accentHex: this.coverColor !== null ? rgbToHex(this.coverColor) : '#B08080',
+              trackId: this.current()?.id ?? '',
+              positionMs: this.view.currentMs,
             })
               .onClick(() => { this.showLyrics = true; });
           } else {

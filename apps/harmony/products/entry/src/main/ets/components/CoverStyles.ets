@@ -19,6 +19,11 @@ import { CoverImage } from './CoverImage';
 import { barEnergy, beatEnvelope, rhythmSeed } from '../utils/AudioRhythm';
 import { alphaHex, rgbToHex, shade, tint } from '../utils/dominantColor';
 import type { Rgb } from '../utils/dominantColor';
+import {
+  loadRhythmForTrack,
+  sampleEnvelopeRhythm,
+} from '../services/rhythmEnvelope';
+import type { EnvelopeRhythm } from '../services/rhythmEnvelope';
 
 /** 取色未就绪时的中性兜底（与 mobile FALLBACK_ACCENT = {176,128,128} 一致） */
 const FALLBACK_ACCENT_HEX: string = '#B08080';
@@ -502,6 +507,10 @@ export struct AmbientCover {
   @Prop rhythmSeedText: string = '';
   /** 封面主题色 '#RRGGBB'（PlayerPage 本地取色，未就绪用兜底） */
   @Prop accentHex: string = FALLBACK_ACCENT_HEX;
+  /** 当前曲 id（仅主封面传）：拉取服务端节奏包络，拉到前走本地合成节奏 */
+  @Prop @Watch('onTrackIdChange') trackId: string = '';
+  /** 播放位置毫秒（~1Hz 更新）：包络模式按位置采样，组件时钟插值补偿 */
+  @Prop @Watch('onPositionChange') positionMs: number = 0;
 
   /** 播放时钟（秒）：仅播放时推进，暂停冻结（对齐 mobile timeRef） */
   @State private t: number = 0;
@@ -509,9 +518,29 @@ export struct AmbientCover {
   private seed: number = 7;
   private barIdx: number[] = [];
   private rayIdx: number[] = [];
+  /** 播放位置锚点：positionMs 更新时对齐组件时钟，渲染期内插值出估计位置 */
+  private posAnchorMs: number = 0;
+  private posAnchorT: number = 0;
+  /** 每帧（按 t 变化）只采样一次包络：56 条 + 24 束 + 光环/呼吸共用 */
+  private envCacheT: number = -1;
+  private envCache: EnvelopeRhythm | null = null;
+
+  onTrackIdChange(): void {
+    if (this.trackId.length > 0) loadRhythmForTrack(this.trackId);
+    this.envCacheT = -1;
+    this.envCache = null;
+  }
+
+  onPositionChange(): void {
+    this.posAnchorMs = this.positionMs;
+    this.posAnchorT = this.t;
+  }
 
   aboutToAppear(): void {
     this.seed = rhythmSeed(this.rhythmSeedText.length > 0 ? this.rhythmSeedText : this.fallbackText);
+    this.posAnchorMs = this.positionMs;
+    this.posAnchorT = this.t;
+    if (this.trackId.length > 0) loadRhythmForTrack(this.trackId);
     for (let i = 0; i < AMBIENT_BARS; i++) {
       this.barIdx.push(i);
     }
@@ -519,6 +548,18 @@ export struct AmbientCover {
       this.rayIdx.push(i);
     }
     if (this.isPlaying) this.startClock();
+  }
+
+  /**
+   * 本帧包络采样（按 t 变化 memo 一次）：返回 null 表示无包络，走合成节奏。
+   * 估计位置 = 位置锚点 + 组件时钟增量（t 暂停时冻结，位置也随之冻结）。
+   */
+  private envelopeSample(): EnvelopeRhythm | null {
+    if (this.envCacheT === this.t) return this.envCache;
+    const estSec = (this.posAnchorMs + (this.t - this.posAnchorT) * 1000) / 1000;
+    this.envCacheT = this.t;
+    this.envCache = sampleEnvelopeRhythm(AMBIENT_BARS, estSec);
+    return this.envCache;
   }
 
   aboutToDisappear(): void {
@@ -626,6 +667,9 @@ export struct AmbientCover {
   }
 
   private ringV(i: number): number {
+    // 服务端包络优先：三圈光环共用低频拍点（与 mobile 实时/包络模式一致）
+    const env = this.envelopeSample();
+    if (env !== null) return env.beat;
     if (i === 0) return beatEnvelope(this.t, this.seed, 0);
     if (i === 1) return beatEnvelope(this.t, this.seed, 0.33);
     return beatEnvelope(this.t, this.seed, 0.66);
@@ -651,6 +695,9 @@ export struct AmbientCover {
   }
 
   private barE(i: number): number {
+    // 服务端包络优先（按播放位置采样）；无包络回退本地合成节奏
+    const env = this.envelopeSample();
+    if (env !== null) return env.bars[i];
     return barEnergy(this.t, this.seed, i, AMBIENT_BARS);
   }
 
@@ -692,6 +739,9 @@ export struct AmbientCover {
   }
 
   private rayE(i: number): number {
+    // 服务端包络优先：放射线与频谱条错开采样（与 mobile 一致取 i*2+1）
+    const env = this.envelopeSample();
+    if (env !== null) return env.bars[(i * 2 + 1) % env.bars.length];
     return barEnergy(this.t, this.seed, i * 2 + 1, AMBIENT_RAYS);
   }
 
@@ -709,6 +759,9 @@ export struct AmbientCover {
 
   // ─── 中心封面呼吸（mobile breathe = beatEnvelope(t, seed, 0.15)，scale 1~1.05）
   private coverScale(): number {
+    // 服务端包络优先：呼吸共用低频拍点（与 mobile 一致）
+    const env = this.envelopeSample();
+    if (env !== null) return 1 + env.beat * 0.05;
     return 1 + beatEnvelope(this.t, this.seed, 0.15) * 0.05;
   }
 

@@ -142,6 +142,14 @@ export type PluginLog = $Result.DefaultSelection<Prisma.$PluginLogPayload>
  * 4. **只追加，永不 update**。一个「播放段」= 起播/续播 → 切歌/暂停/播完/退出。
  */
 export type PlayEvent = $Result.DefaultSelection<Prisma.$PlayEventPayload>
+/**
+ * Model TrackRhythm
+ * 曲目节奏包络缓存（动感光晕皮肤用）：
+ * 每 50ms 一帧、每帧 8 个对数频带能量（0-255），base64 编码存储。
+ * 来源两种：audiodock 源由服务端 ffmpeg 离线解码生成；第三方源（subsonic/emby/fnos/ugreen…）
+ * 服务端拿不到媒体流，由 desktop 本地解码后回传（POST /track/rhythm）。
+ */
+export type TrackRhythm = $Result.DefaultSelection<Prisma.$TrackRhythmPayload>
 
 /**
  * Enums
@@ -561,6 +569,16 @@ export class PrismaClient<
     * ```
     */
   get playEvent(): Prisma.PlayEventDelegate<ExtArgs, ClientOptions>;
+
+  /**
+   * `prisma.trackRhythm`: Exposes CRUD operations for the **TrackRhythm** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more TrackRhythms
+    * const trackRhythms = await prisma.trackRhythm.findMany()
+    * ```
+    */
+  get trackRhythm(): Prisma.TrackRhythmDelegate<ExtArgs, ClientOptions>;
 }
 
 export namespace Prisma {
@@ -1024,7 +1042,8 @@ export namespace Prisma {
     Mv: 'Mv',
     TtsChapterTask: 'TtsChapterTask',
     PluginLog: 'PluginLog',
-    PlayEvent: 'PlayEvent'
+    PlayEvent: 'PlayEvent',
+    TrackRhythm: 'TrackRhythm'
   };
 
   export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -1043,7 +1062,7 @@ export namespace Prisma {
       omit: GlobalOmitOptions
     }
     meta: {
-      modelProps: "track" | "album" | "artist" | "audiobookCollection" | "audiobookCollectionAlbum" | "userTrackLike" | "userTrackHistory" | "userAlbumLike" | "userAlbumHistory" | "userAudiobookLike" | "userAudiobookHistory" | "user" | "accessToken" | "systemSetting" | "searchRecord" | "device" | "playlist" | "folder" | "ttsUserConfig" | "ttsTask" | "mv" | "ttsChapterTask" | "pluginLog" | "playEvent"
+      modelProps: "track" | "album" | "artist" | "audiobookCollection" | "audiobookCollectionAlbum" | "userTrackLike" | "userTrackHistory" | "userAlbumLike" | "userAlbumHistory" | "userAudiobookLike" | "userAudiobookHistory" | "user" | "accessToken" | "systemSetting" | "searchRecord" | "device" | "playlist" | "folder" | "ttsUserConfig" | "ttsTask" | "mv" | "ttsChapterTask" | "pluginLog" | "playEvent" | "trackRhythm"
       txIsolationLevel: Prisma.TransactionIsolationLevel
     }
     model: {
@@ -2823,6 +2842,80 @@ export namespace Prisma {
           }
         }
       }
+      TrackRhythm: {
+        payload: Prisma.$TrackRhythmPayload<ExtArgs>
+        fields: Prisma.TrackRhythmFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.TrackRhythmFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TrackRhythmPayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.TrackRhythmFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TrackRhythmPayload>
+          }
+          findFirst: {
+            args: Prisma.TrackRhythmFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TrackRhythmPayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.TrackRhythmFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TrackRhythmPayload>
+          }
+          findMany: {
+            args: Prisma.TrackRhythmFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TrackRhythmPayload>[]
+          }
+          create: {
+            args: Prisma.TrackRhythmCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TrackRhythmPayload>
+          }
+          createMany: {
+            args: Prisma.TrackRhythmCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          createManyAndReturn: {
+            args: Prisma.TrackRhythmCreateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TrackRhythmPayload>[]
+          }
+          delete: {
+            args: Prisma.TrackRhythmDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TrackRhythmPayload>
+          }
+          update: {
+            args: Prisma.TrackRhythmUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TrackRhythmPayload>
+          }
+          deleteMany: {
+            args: Prisma.TrackRhythmDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.TrackRhythmUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateManyAndReturn: {
+            args: Prisma.TrackRhythmUpdateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TrackRhythmPayload>[]
+          }
+          upsert: {
+            args: Prisma.TrackRhythmUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$TrackRhythmPayload>
+          }
+          aggregate: {
+            args: Prisma.TrackRhythmAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregateTrackRhythm>
+          }
+          groupBy: {
+            args: Prisma.TrackRhythmGroupByArgs<ExtArgs>
+            result: $Utils.Optional<TrackRhythmGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.TrackRhythmCountArgs<ExtArgs>
+            result: $Utils.Optional<TrackRhythmCountAggregateOutputType> | number
+          }
+        }
+      }
     }
   } & {
     other: {
@@ -2931,6 +3024,7 @@ export namespace Prisma {
     ttsChapterTask?: TtsChapterTaskOmit
     pluginLog?: PluginLogOmit
     playEvent?: PlayEventOmit
+    trackRhythm?: TrackRhythmOmit
   }
 
   /* Types for Logging */
@@ -31913,6 +32007,1099 @@ export namespace Prisma {
 
 
   /**
+   * Model TrackRhythm
+   */
+
+  export type AggregateTrackRhythm = {
+    _count: TrackRhythmCountAggregateOutputType | null
+    _avg: TrackRhythmAvgAggregateOutputType | null
+    _sum: TrackRhythmSumAggregateOutputType | null
+    _min: TrackRhythmMinAggregateOutputType | null
+    _max: TrackRhythmMaxAggregateOutputType | null
+  }
+
+  export type TrackRhythmAvgAggregateOutputType = {
+    id: number | null
+    intervalMs: number | null
+    bands: number | null
+    durationMs: number | null
+  }
+
+  export type TrackRhythmSumAggregateOutputType = {
+    id: number | null
+    intervalMs: number | null
+    bands: number | null
+    durationMs: number | null
+  }
+
+  export type TrackRhythmMinAggregateOutputType = {
+    id: number | null
+    key: string | null
+    intervalMs: number | null
+    bands: number | null
+    durationMs: number | null
+    frames: string | null
+    createdAt: Date | null
+    updatedAt: Date | null
+  }
+
+  export type TrackRhythmMaxAggregateOutputType = {
+    id: number | null
+    key: string | null
+    intervalMs: number | null
+    bands: number | null
+    durationMs: number | null
+    frames: string | null
+    createdAt: Date | null
+    updatedAt: Date | null
+  }
+
+  export type TrackRhythmCountAggregateOutputType = {
+    id: number
+    key: number
+    intervalMs: number
+    bands: number
+    durationMs: number
+    frames: number
+    createdAt: number
+    updatedAt: number
+    _all: number
+  }
+
+
+  export type TrackRhythmAvgAggregateInputType = {
+    id?: true
+    intervalMs?: true
+    bands?: true
+    durationMs?: true
+  }
+
+  export type TrackRhythmSumAggregateInputType = {
+    id?: true
+    intervalMs?: true
+    bands?: true
+    durationMs?: true
+  }
+
+  export type TrackRhythmMinAggregateInputType = {
+    id?: true
+    key?: true
+    intervalMs?: true
+    bands?: true
+    durationMs?: true
+    frames?: true
+    createdAt?: true
+    updatedAt?: true
+  }
+
+  export type TrackRhythmMaxAggregateInputType = {
+    id?: true
+    key?: true
+    intervalMs?: true
+    bands?: true
+    durationMs?: true
+    frames?: true
+    createdAt?: true
+    updatedAt?: true
+  }
+
+  export type TrackRhythmCountAggregateInputType = {
+    id?: true
+    key?: true
+    intervalMs?: true
+    bands?: true
+    durationMs?: true
+    frames?: true
+    createdAt?: true
+    updatedAt?: true
+    _all?: true
+  }
+
+  export type TrackRhythmAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which TrackRhythm to aggregate.
+     */
+    where?: TrackRhythmWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TrackRhythms to fetch.
+     */
+    orderBy?: TrackRhythmOrderByWithRelationInput | TrackRhythmOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the start position
+     */
+    cursor?: TrackRhythmWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TrackRhythms from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TrackRhythms.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Count returned TrackRhythms
+    **/
+    _count?: true | TrackRhythmCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to average
+    **/
+    _avg?: TrackRhythmAvgAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to sum
+    **/
+    _sum?: TrackRhythmSumAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the minimum value
+    **/
+    _min?: TrackRhythmMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the maximum value
+    **/
+    _max?: TrackRhythmMaxAggregateInputType
+  }
+
+  export type GetTrackRhythmAggregateType<T extends TrackRhythmAggregateArgs> = {
+        [P in keyof T & keyof AggregateTrackRhythm]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregateTrackRhythm[P]>
+      : GetScalarType<T[P], AggregateTrackRhythm[P]>
+  }
+
+
+
+
+  export type TrackRhythmGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: TrackRhythmWhereInput
+    orderBy?: TrackRhythmOrderByWithAggregationInput | TrackRhythmOrderByWithAggregationInput[]
+    by: TrackRhythmScalarFieldEnum[] | TrackRhythmScalarFieldEnum
+    having?: TrackRhythmScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: TrackRhythmCountAggregateInputType | true
+    _avg?: TrackRhythmAvgAggregateInputType
+    _sum?: TrackRhythmSumAggregateInputType
+    _min?: TrackRhythmMinAggregateInputType
+    _max?: TrackRhythmMaxAggregateInputType
+  }
+
+  export type TrackRhythmGroupByOutputType = {
+    id: number
+    key: string
+    intervalMs: number
+    bands: number
+    durationMs: number
+    frames: string
+    createdAt: Date
+    updatedAt: Date
+    _count: TrackRhythmCountAggregateOutputType | null
+    _avg: TrackRhythmAvgAggregateOutputType | null
+    _sum: TrackRhythmSumAggregateOutputType | null
+    _min: TrackRhythmMinAggregateOutputType | null
+    _max: TrackRhythmMaxAggregateOutputType | null
+  }
+
+  type GetTrackRhythmGroupByPayload<T extends TrackRhythmGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<TrackRhythmGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof TrackRhythmGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], TrackRhythmGroupByOutputType[P]>
+            : GetScalarType<T[P], TrackRhythmGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type TrackRhythmSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    key?: boolean
+    intervalMs?: boolean
+    bands?: boolean
+    durationMs?: boolean
+    frames?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+  }, ExtArgs["result"]["trackRhythm"]>
+
+  export type TrackRhythmSelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    key?: boolean
+    intervalMs?: boolean
+    bands?: boolean
+    durationMs?: boolean
+    frames?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+  }, ExtArgs["result"]["trackRhythm"]>
+
+  export type TrackRhythmSelectUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    id?: boolean
+    key?: boolean
+    intervalMs?: boolean
+    bands?: boolean
+    durationMs?: boolean
+    frames?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+  }, ExtArgs["result"]["trackRhythm"]>
+
+  export type TrackRhythmSelectScalar = {
+    id?: boolean
+    key?: boolean
+    intervalMs?: boolean
+    bands?: boolean
+    durationMs?: boolean
+    frames?: boolean
+    createdAt?: boolean
+    updatedAt?: boolean
+  }
+
+  export type TrackRhythmOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "key" | "intervalMs" | "bands" | "durationMs" | "frames" | "createdAt" | "updatedAt", ExtArgs["result"]["trackRhythm"]>
+
+  export type $TrackRhythmPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "TrackRhythm"
+    objects: {}
+    scalars: $Extensions.GetPayloadResult<{
+      id: number
+      /**
+       * 曲目唯一键：`<source>:<trackId>`，如 audiodock:123 / fnos:abc-def
+       */
+      key: string
+      /**
+       * 帧间隔（毫秒），固定 50
+       */
+      intervalMs: number
+      /**
+       * 频带数，固定 8
+       */
+      bands: number
+      /**
+       * 曲目时长（毫秒，包络覆盖范围）
+       */
+      durationMs: number
+      /**
+       * base64(Uint8Array)，每帧 bands 个字节，按帧顺序排列
+       */
+      frames: string
+      createdAt: Date
+      updatedAt: Date
+    }, ExtArgs["result"]["trackRhythm"]>
+    composites: {}
+  }
+
+  type TrackRhythmGetPayload<S extends boolean | null | undefined | TrackRhythmDefaultArgs> = $Result.GetResult<Prisma.$TrackRhythmPayload, S>
+
+  type TrackRhythmCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<TrackRhythmFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: TrackRhythmCountAggregateInputType | true
+    }
+
+  export interface TrackRhythmDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['TrackRhythm'], meta: { name: 'TrackRhythm' } }
+    /**
+     * Find zero or one TrackRhythm that matches the filter.
+     * @param {TrackRhythmFindUniqueArgs} args - Arguments to find a TrackRhythm
+     * @example
+     * // Get one TrackRhythm
+     * const trackRhythm = await prisma.trackRhythm.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends TrackRhythmFindUniqueArgs>(args: SelectSubset<T, TrackRhythmFindUniqueArgs<ExtArgs>>): Prisma__TrackRhythmClient<$Result.GetResult<Prisma.$TrackRhythmPayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one TrackRhythm that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {TrackRhythmFindUniqueOrThrowArgs} args - Arguments to find a TrackRhythm
+     * @example
+     * // Get one TrackRhythm
+     * const trackRhythm = await prisma.trackRhythm.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends TrackRhythmFindUniqueOrThrowArgs>(args: SelectSubset<T, TrackRhythmFindUniqueOrThrowArgs<ExtArgs>>): Prisma__TrackRhythmClient<$Result.GetResult<Prisma.$TrackRhythmPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first TrackRhythm that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TrackRhythmFindFirstArgs} args - Arguments to find a TrackRhythm
+     * @example
+     * // Get one TrackRhythm
+     * const trackRhythm = await prisma.trackRhythm.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends TrackRhythmFindFirstArgs>(args?: SelectSubset<T, TrackRhythmFindFirstArgs<ExtArgs>>): Prisma__TrackRhythmClient<$Result.GetResult<Prisma.$TrackRhythmPayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first TrackRhythm that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TrackRhythmFindFirstOrThrowArgs} args - Arguments to find a TrackRhythm
+     * @example
+     * // Get one TrackRhythm
+     * const trackRhythm = await prisma.trackRhythm.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends TrackRhythmFindFirstOrThrowArgs>(args?: SelectSubset<T, TrackRhythmFindFirstOrThrowArgs<ExtArgs>>): Prisma__TrackRhythmClient<$Result.GetResult<Prisma.$TrackRhythmPayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more TrackRhythms that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TrackRhythmFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all TrackRhythms
+     * const trackRhythms = await prisma.trackRhythm.findMany()
+     * 
+     * // Get first 10 TrackRhythms
+     * const trackRhythms = await prisma.trackRhythm.findMany({ take: 10 })
+     * 
+     * // Only select the `id`
+     * const trackRhythmWithIdOnly = await prisma.trackRhythm.findMany({ select: { id: true } })
+     * 
+     */
+    findMany<T extends TrackRhythmFindManyArgs>(args?: SelectSubset<T, TrackRhythmFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TrackRhythmPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a TrackRhythm.
+     * @param {TrackRhythmCreateArgs} args - Arguments to create a TrackRhythm.
+     * @example
+     * // Create one TrackRhythm
+     * const TrackRhythm = await prisma.trackRhythm.create({
+     *   data: {
+     *     // ... data to create a TrackRhythm
+     *   }
+     * })
+     * 
+     */
+    create<T extends TrackRhythmCreateArgs>(args: SelectSubset<T, TrackRhythmCreateArgs<ExtArgs>>): Prisma__TrackRhythmClient<$Result.GetResult<Prisma.$TrackRhythmPayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many TrackRhythms.
+     * @param {TrackRhythmCreateManyArgs} args - Arguments to create many TrackRhythms.
+     * @example
+     * // Create many TrackRhythms
+     * const trackRhythm = await prisma.trackRhythm.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *     
+     */
+    createMany<T extends TrackRhythmCreateManyArgs>(args?: SelectSubset<T, TrackRhythmCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create many TrackRhythms and returns the data saved in the database.
+     * @param {TrackRhythmCreateManyAndReturnArgs} args - Arguments to create many TrackRhythms.
+     * @example
+     * // Create many TrackRhythms
+     * const trackRhythm = await prisma.trackRhythm.createManyAndReturn({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Create many TrackRhythms and only return the `id`
+     * const trackRhythmWithIdOnly = await prisma.trackRhythm.createManyAndReturn({
+     *   select: { id: true },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    createManyAndReturn<T extends TrackRhythmCreateManyAndReturnArgs>(args?: SelectSubset<T, TrackRhythmCreateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TrackRhythmPayload<ExtArgs>, T, "createManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Delete a TrackRhythm.
+     * @param {TrackRhythmDeleteArgs} args - Arguments to delete one TrackRhythm.
+     * @example
+     * // Delete one TrackRhythm
+     * const TrackRhythm = await prisma.trackRhythm.delete({
+     *   where: {
+     *     // ... filter to delete one TrackRhythm
+     *   }
+     * })
+     * 
+     */
+    delete<T extends TrackRhythmDeleteArgs>(args: SelectSubset<T, TrackRhythmDeleteArgs<ExtArgs>>): Prisma__TrackRhythmClient<$Result.GetResult<Prisma.$TrackRhythmPayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one TrackRhythm.
+     * @param {TrackRhythmUpdateArgs} args - Arguments to update one TrackRhythm.
+     * @example
+     * // Update one TrackRhythm
+     * const trackRhythm = await prisma.trackRhythm.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    update<T extends TrackRhythmUpdateArgs>(args: SelectSubset<T, TrackRhythmUpdateArgs<ExtArgs>>): Prisma__TrackRhythmClient<$Result.GetResult<Prisma.$TrackRhythmPayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more TrackRhythms.
+     * @param {TrackRhythmDeleteManyArgs} args - Arguments to filter TrackRhythms to delete.
+     * @example
+     * // Delete a few TrackRhythms
+     * const { count } = await prisma.trackRhythm.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     * 
+     */
+    deleteMany<T extends TrackRhythmDeleteManyArgs>(args?: SelectSubset<T, TrackRhythmDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more TrackRhythms.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TrackRhythmUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many TrackRhythms
+     * const trackRhythm = await prisma.trackRhythm.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    updateMany<T extends TrackRhythmUpdateManyArgs>(args: SelectSubset<T, TrackRhythmUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more TrackRhythms and returns the data updated in the database.
+     * @param {TrackRhythmUpdateManyAndReturnArgs} args - Arguments to update many TrackRhythms.
+     * @example
+     * // Update many TrackRhythms
+     * const trackRhythm = await prisma.trackRhythm.updateManyAndReturn({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Update zero or more TrackRhythms and only return the `id`
+     * const trackRhythmWithIdOnly = await prisma.trackRhythm.updateManyAndReturn({
+     *   select: { id: true },
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    updateManyAndReturn<T extends TrackRhythmUpdateManyAndReturnArgs>(args: SelectSubset<T, TrackRhythmUpdateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$TrackRhythmPayload<ExtArgs>, T, "updateManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Create or update one TrackRhythm.
+     * @param {TrackRhythmUpsertArgs} args - Arguments to update or create a TrackRhythm.
+     * @example
+     * // Update or create a TrackRhythm
+     * const trackRhythm = await prisma.trackRhythm.upsert({
+     *   create: {
+     *     // ... data to create a TrackRhythm
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the TrackRhythm we want to update
+     *   }
+     * })
+     */
+    upsert<T extends TrackRhythmUpsertArgs>(args: SelectSubset<T, TrackRhythmUpsertArgs<ExtArgs>>): Prisma__TrackRhythmClient<$Result.GetResult<Prisma.$TrackRhythmPayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of TrackRhythms.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TrackRhythmCountArgs} args - Arguments to filter TrackRhythms to count.
+     * @example
+     * // Count the number of TrackRhythms
+     * const count = await prisma.trackRhythm.count({
+     *   where: {
+     *     // ... the filter for the TrackRhythms we want to count
+     *   }
+     * })
+    **/
+    count<T extends TrackRhythmCountArgs>(
+      args?: Subset<T, TrackRhythmCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], TrackRhythmCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a TrackRhythm.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TrackRhythmAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends TrackRhythmAggregateArgs>(args: Subset<T, TrackRhythmAggregateArgs>): Prisma.PrismaPromise<GetTrackRhythmAggregateType<T>>
+
+    /**
+     * Group by TrackRhythm.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {TrackRhythmGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     * 
+    **/
+    groupBy<
+      T extends TrackRhythmGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: TrackRhythmGroupByArgs['orderBy'] }
+        : { orderBy?: TrackRhythmGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, TrackRhythmGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetTrackRhythmGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the TrackRhythm model
+   */
+  readonly fields: TrackRhythmFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for TrackRhythm.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__TrackRhythmClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the TrackRhythm model
+   */
+  interface TrackRhythmFieldRefs {
+    readonly id: FieldRef<"TrackRhythm", 'Int'>
+    readonly key: FieldRef<"TrackRhythm", 'String'>
+    readonly intervalMs: FieldRef<"TrackRhythm", 'Int'>
+    readonly bands: FieldRef<"TrackRhythm", 'Int'>
+    readonly durationMs: FieldRef<"TrackRhythm", 'Int'>
+    readonly frames: FieldRef<"TrackRhythm", 'String'>
+    readonly createdAt: FieldRef<"TrackRhythm", 'DateTime'>
+    readonly updatedAt: FieldRef<"TrackRhythm", 'DateTime'>
+  }
+    
+
+  // Custom InputTypes
+  /**
+   * TrackRhythm findUnique
+   */
+  export type TrackRhythmFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TrackRhythm
+     */
+    select?: TrackRhythmSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TrackRhythm
+     */
+    omit?: TrackRhythmOmit<ExtArgs> | null
+    /**
+     * Filter, which TrackRhythm to fetch.
+     */
+    where: TrackRhythmWhereUniqueInput
+  }
+
+  /**
+   * TrackRhythm findUniqueOrThrow
+   */
+  export type TrackRhythmFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TrackRhythm
+     */
+    select?: TrackRhythmSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TrackRhythm
+     */
+    omit?: TrackRhythmOmit<ExtArgs> | null
+    /**
+     * Filter, which TrackRhythm to fetch.
+     */
+    where: TrackRhythmWhereUniqueInput
+  }
+
+  /**
+   * TrackRhythm findFirst
+   */
+  export type TrackRhythmFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TrackRhythm
+     */
+    select?: TrackRhythmSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TrackRhythm
+     */
+    omit?: TrackRhythmOmit<ExtArgs> | null
+    /**
+     * Filter, which TrackRhythm to fetch.
+     */
+    where?: TrackRhythmWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TrackRhythms to fetch.
+     */
+    orderBy?: TrackRhythmOrderByWithRelationInput | TrackRhythmOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for TrackRhythms.
+     */
+    cursor?: TrackRhythmWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TrackRhythms from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TrackRhythms.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of TrackRhythms.
+     */
+    distinct?: TrackRhythmScalarFieldEnum | TrackRhythmScalarFieldEnum[]
+  }
+
+  /**
+   * TrackRhythm findFirstOrThrow
+   */
+  export type TrackRhythmFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TrackRhythm
+     */
+    select?: TrackRhythmSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TrackRhythm
+     */
+    omit?: TrackRhythmOmit<ExtArgs> | null
+    /**
+     * Filter, which TrackRhythm to fetch.
+     */
+    where?: TrackRhythmWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TrackRhythms to fetch.
+     */
+    orderBy?: TrackRhythmOrderByWithRelationInput | TrackRhythmOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for TrackRhythms.
+     */
+    cursor?: TrackRhythmWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TrackRhythms from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TrackRhythms.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of TrackRhythms.
+     */
+    distinct?: TrackRhythmScalarFieldEnum | TrackRhythmScalarFieldEnum[]
+  }
+
+  /**
+   * TrackRhythm findMany
+   */
+  export type TrackRhythmFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TrackRhythm
+     */
+    select?: TrackRhythmSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TrackRhythm
+     */
+    omit?: TrackRhythmOmit<ExtArgs> | null
+    /**
+     * Filter, which TrackRhythms to fetch.
+     */
+    where?: TrackRhythmWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of TrackRhythms to fetch.
+     */
+    orderBy?: TrackRhythmOrderByWithRelationInput | TrackRhythmOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for listing TrackRhythms.
+     */
+    cursor?: TrackRhythmWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` TrackRhythms from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` TrackRhythms.
+     */
+    skip?: number
+    distinct?: TrackRhythmScalarFieldEnum | TrackRhythmScalarFieldEnum[]
+  }
+
+  /**
+   * TrackRhythm create
+   */
+  export type TrackRhythmCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TrackRhythm
+     */
+    select?: TrackRhythmSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TrackRhythm
+     */
+    omit?: TrackRhythmOmit<ExtArgs> | null
+    /**
+     * The data needed to create a TrackRhythm.
+     */
+    data: XOR<TrackRhythmCreateInput, TrackRhythmUncheckedCreateInput>
+  }
+
+  /**
+   * TrackRhythm createMany
+   */
+  export type TrackRhythmCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many TrackRhythms.
+     */
+    data: TrackRhythmCreateManyInput | TrackRhythmCreateManyInput[]
+  }
+
+  /**
+   * TrackRhythm createManyAndReturn
+   */
+  export type TrackRhythmCreateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TrackRhythm
+     */
+    select?: TrackRhythmSelectCreateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the TrackRhythm
+     */
+    omit?: TrackRhythmOmit<ExtArgs> | null
+    /**
+     * The data used to create many TrackRhythms.
+     */
+    data: TrackRhythmCreateManyInput | TrackRhythmCreateManyInput[]
+  }
+
+  /**
+   * TrackRhythm update
+   */
+  export type TrackRhythmUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TrackRhythm
+     */
+    select?: TrackRhythmSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TrackRhythm
+     */
+    omit?: TrackRhythmOmit<ExtArgs> | null
+    /**
+     * The data needed to update a TrackRhythm.
+     */
+    data: XOR<TrackRhythmUpdateInput, TrackRhythmUncheckedUpdateInput>
+    /**
+     * Choose, which TrackRhythm to update.
+     */
+    where: TrackRhythmWhereUniqueInput
+  }
+
+  /**
+   * TrackRhythm updateMany
+   */
+  export type TrackRhythmUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update TrackRhythms.
+     */
+    data: XOR<TrackRhythmUpdateManyMutationInput, TrackRhythmUncheckedUpdateManyInput>
+    /**
+     * Filter which TrackRhythms to update
+     */
+    where?: TrackRhythmWhereInput
+    /**
+     * Limit how many TrackRhythms to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * TrackRhythm updateManyAndReturn
+   */
+  export type TrackRhythmUpdateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TrackRhythm
+     */
+    select?: TrackRhythmSelectUpdateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the TrackRhythm
+     */
+    omit?: TrackRhythmOmit<ExtArgs> | null
+    /**
+     * The data used to update TrackRhythms.
+     */
+    data: XOR<TrackRhythmUpdateManyMutationInput, TrackRhythmUncheckedUpdateManyInput>
+    /**
+     * Filter which TrackRhythms to update
+     */
+    where?: TrackRhythmWhereInput
+    /**
+     * Limit how many TrackRhythms to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * TrackRhythm upsert
+   */
+  export type TrackRhythmUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TrackRhythm
+     */
+    select?: TrackRhythmSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TrackRhythm
+     */
+    omit?: TrackRhythmOmit<ExtArgs> | null
+    /**
+     * The filter to search for the TrackRhythm to update in case it exists.
+     */
+    where: TrackRhythmWhereUniqueInput
+    /**
+     * In case the TrackRhythm found by the `where` argument doesn't exist, create a new TrackRhythm with this data.
+     */
+    create: XOR<TrackRhythmCreateInput, TrackRhythmUncheckedCreateInput>
+    /**
+     * In case the TrackRhythm was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<TrackRhythmUpdateInput, TrackRhythmUncheckedUpdateInput>
+  }
+
+  /**
+   * TrackRhythm delete
+   */
+  export type TrackRhythmDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TrackRhythm
+     */
+    select?: TrackRhythmSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TrackRhythm
+     */
+    omit?: TrackRhythmOmit<ExtArgs> | null
+    /**
+     * Filter which TrackRhythm to delete.
+     */
+    where: TrackRhythmWhereUniqueInput
+  }
+
+  /**
+   * TrackRhythm deleteMany
+   */
+  export type TrackRhythmDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which TrackRhythms to delete
+     */
+    where?: TrackRhythmWhereInput
+    /**
+     * Limit how many TrackRhythms to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * TrackRhythm without action
+   */
+  export type TrackRhythmDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the TrackRhythm
+     */
+    select?: TrackRhythmSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the TrackRhythm
+     */
+    omit?: TrackRhythmOmit<ExtArgs> | null
+  }
+
+
+  /**
    * Enums
    */
 
@@ -32272,6 +33459,20 @@ export namespace Prisma {
   };
 
   export type PlayEventScalarFieldEnum = (typeof PlayEventScalarFieldEnum)[keyof typeof PlayEventScalarFieldEnum]
+
+
+  export const TrackRhythmScalarFieldEnum: {
+    id: 'id',
+    key: 'key',
+    intervalMs: 'intervalMs',
+    bands: 'bands',
+    durationMs: 'durationMs',
+    frames: 'frames',
+    createdAt: 'createdAt',
+    updatedAt: 'updatedAt'
+  };
+
+  export type TrackRhythmScalarFieldEnum = (typeof TrackRhythmScalarFieldEnum)[keyof typeof TrackRhythmScalarFieldEnum]
 
 
   export const SortOrder: {
@@ -34270,6 +35471,75 @@ export namespace Prisma {
     createdAt?: DateTimeWithAggregatesFilter<"PlayEvent"> | Date | string
   }
 
+  export type TrackRhythmWhereInput = {
+    AND?: TrackRhythmWhereInput | TrackRhythmWhereInput[]
+    OR?: TrackRhythmWhereInput[]
+    NOT?: TrackRhythmWhereInput | TrackRhythmWhereInput[]
+    id?: IntFilter<"TrackRhythm"> | number
+    key?: StringFilter<"TrackRhythm"> | string
+    intervalMs?: IntFilter<"TrackRhythm"> | number
+    bands?: IntFilter<"TrackRhythm"> | number
+    durationMs?: IntFilter<"TrackRhythm"> | number
+    frames?: StringFilter<"TrackRhythm"> | string
+    createdAt?: DateTimeFilter<"TrackRhythm"> | Date | string
+    updatedAt?: DateTimeFilter<"TrackRhythm"> | Date | string
+  }
+
+  export type TrackRhythmOrderByWithRelationInput = {
+    id?: SortOrder
+    key?: SortOrder
+    intervalMs?: SortOrder
+    bands?: SortOrder
+    durationMs?: SortOrder
+    frames?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+  }
+
+  export type TrackRhythmWhereUniqueInput = Prisma.AtLeast<{
+    id?: number
+    key?: string
+    AND?: TrackRhythmWhereInput | TrackRhythmWhereInput[]
+    OR?: TrackRhythmWhereInput[]
+    NOT?: TrackRhythmWhereInput | TrackRhythmWhereInput[]
+    intervalMs?: IntFilter<"TrackRhythm"> | number
+    bands?: IntFilter<"TrackRhythm"> | number
+    durationMs?: IntFilter<"TrackRhythm"> | number
+    frames?: StringFilter<"TrackRhythm"> | string
+    createdAt?: DateTimeFilter<"TrackRhythm"> | Date | string
+    updatedAt?: DateTimeFilter<"TrackRhythm"> | Date | string
+  }, "id" | "key">
+
+  export type TrackRhythmOrderByWithAggregationInput = {
+    id?: SortOrder
+    key?: SortOrder
+    intervalMs?: SortOrder
+    bands?: SortOrder
+    durationMs?: SortOrder
+    frames?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+    _count?: TrackRhythmCountOrderByAggregateInput
+    _avg?: TrackRhythmAvgOrderByAggregateInput
+    _max?: TrackRhythmMaxOrderByAggregateInput
+    _min?: TrackRhythmMinOrderByAggregateInput
+    _sum?: TrackRhythmSumOrderByAggregateInput
+  }
+
+  export type TrackRhythmScalarWhereWithAggregatesInput = {
+    AND?: TrackRhythmScalarWhereWithAggregatesInput | TrackRhythmScalarWhereWithAggregatesInput[]
+    OR?: TrackRhythmScalarWhereWithAggregatesInput[]
+    NOT?: TrackRhythmScalarWhereWithAggregatesInput | TrackRhythmScalarWhereWithAggregatesInput[]
+    id?: IntWithAggregatesFilter<"TrackRhythm"> | number
+    key?: StringWithAggregatesFilter<"TrackRhythm"> | string
+    intervalMs?: IntWithAggregatesFilter<"TrackRhythm"> | number
+    bands?: IntWithAggregatesFilter<"TrackRhythm"> | number
+    durationMs?: IntWithAggregatesFilter<"TrackRhythm"> | number
+    frames?: StringWithAggregatesFilter<"TrackRhythm"> | string
+    createdAt?: DateTimeWithAggregatesFilter<"TrackRhythm"> | Date | string
+    updatedAt?: DateTimeWithAggregatesFilter<"TrackRhythm"> | Date | string
+  }
+
   export type TrackCreateInput = {
     name: string
     fileName?: string | null
@@ -36246,6 +37516,80 @@ export namespace Prisma {
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
+  export type TrackRhythmCreateInput = {
+    key: string
+    intervalMs?: number
+    bands?: number
+    durationMs?: number
+    frames: string
+    createdAt?: Date | string
+    updatedAt?: Date | string
+  }
+
+  export type TrackRhythmUncheckedCreateInput = {
+    id?: number
+    key: string
+    intervalMs?: number
+    bands?: number
+    durationMs?: number
+    frames: string
+    createdAt?: Date | string
+    updatedAt?: Date | string
+  }
+
+  export type TrackRhythmUpdateInput = {
+    key?: StringFieldUpdateOperationsInput | string
+    intervalMs?: IntFieldUpdateOperationsInput | number
+    bands?: IntFieldUpdateOperationsInput | number
+    durationMs?: IntFieldUpdateOperationsInput | number
+    frames?: StringFieldUpdateOperationsInput | string
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type TrackRhythmUncheckedUpdateInput = {
+    id?: IntFieldUpdateOperationsInput | number
+    key?: StringFieldUpdateOperationsInput | string
+    intervalMs?: IntFieldUpdateOperationsInput | number
+    bands?: IntFieldUpdateOperationsInput | number
+    durationMs?: IntFieldUpdateOperationsInput | number
+    frames?: StringFieldUpdateOperationsInput | string
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type TrackRhythmCreateManyInput = {
+    id?: number
+    key: string
+    intervalMs?: number
+    bands?: number
+    durationMs?: number
+    frames: string
+    createdAt?: Date | string
+    updatedAt?: Date | string
+  }
+
+  export type TrackRhythmUpdateManyMutationInput = {
+    key?: StringFieldUpdateOperationsInput | string
+    intervalMs?: IntFieldUpdateOperationsInput | number
+    bands?: IntFieldUpdateOperationsInput | number
+    durationMs?: IntFieldUpdateOperationsInput | number
+    frames?: StringFieldUpdateOperationsInput | string
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type TrackRhythmUncheckedUpdateManyInput = {
+    id?: IntFieldUpdateOperationsInput | number
+    key?: StringFieldUpdateOperationsInput | string
+    intervalMs?: IntFieldUpdateOperationsInput | number
+    bands?: IntFieldUpdateOperationsInput | number
+    durationMs?: IntFieldUpdateOperationsInput | number
+    frames?: StringFieldUpdateOperationsInput | string
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
   export type IntFilter<$PrismaModel = never> = {
     equals?: number | IntFieldRefInput<$PrismaModel>
     in?: number[]
@@ -37878,6 +39222,53 @@ export namespace Prisma {
     progressStart?: SortOrder
     progressEnd?: SortOrder
     deviceId?: SortOrder
+  }
+
+  export type TrackRhythmCountOrderByAggregateInput = {
+    id?: SortOrder
+    key?: SortOrder
+    intervalMs?: SortOrder
+    bands?: SortOrder
+    durationMs?: SortOrder
+    frames?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+  }
+
+  export type TrackRhythmAvgOrderByAggregateInput = {
+    id?: SortOrder
+    intervalMs?: SortOrder
+    bands?: SortOrder
+    durationMs?: SortOrder
+  }
+
+  export type TrackRhythmMaxOrderByAggregateInput = {
+    id?: SortOrder
+    key?: SortOrder
+    intervalMs?: SortOrder
+    bands?: SortOrder
+    durationMs?: SortOrder
+    frames?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+  }
+
+  export type TrackRhythmMinOrderByAggregateInput = {
+    id?: SortOrder
+    key?: SortOrder
+    intervalMs?: SortOrder
+    bands?: SortOrder
+    durationMs?: SortOrder
+    frames?: SortOrder
+    createdAt?: SortOrder
+    updatedAt?: SortOrder
+  }
+
+  export type TrackRhythmSumOrderByAggregateInput = {
+    id?: SortOrder
+    intervalMs?: SortOrder
+    bands?: SortOrder
+    durationMs?: SortOrder
   }
 
   export type ArtistCreateNestedOneWithoutTracksInput = {

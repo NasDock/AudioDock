@@ -101,6 +101,7 @@ import {
   resetAnalyserForTrack,
   resumeAudioContext,
 } from "../../services/audioAnalyser";
+import { ensureRhythmUploaded } from "../../services/rhythmEnvelope";
 import { useAuthStore } from "../../store/auth";
 import { usePlayerStore } from "../../store/player";
 import type { CoverStyle } from "../../store/playerSkin";
@@ -397,6 +398,14 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
   // 详见 services/audioAnalyser.ts 头注释）。作为 <audio> 的 key：安全性翻转时
   // React 重挂载新元素，规避 createMediaElementSource 不可逆改路由导致的跨源静音。
   const audioCorsSafe = useMemo(() => isCorsSafePlaybackUri(resolvedUri), [resolvedUri]);
+
+  // 切歌后异步确保服务端有这首的节奏包络（动感光晕用）：
+  // 服务端能生成（audiodock 源）就交给服务端；第三方源服务端够不着媒体流，
+  // 由本端后台解码全曲回传。fire-and-forget，绝不阻塞播放。
+  useEffect(() => {
+    if (!currentTrack || !resolvedUri) return;
+    ensureRhythmUploaded(currentTrack, resolvedUri);
+  }, [currentTrack?.id, resolvedUri]);
 
   // 播放列表变化时清空预下载标记（重新计算前后 5 首）
   useEffect(() => {
