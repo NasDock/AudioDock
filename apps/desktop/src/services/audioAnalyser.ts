@@ -80,8 +80,9 @@ let lastSampleAt = 0;
 // ───────────────────────── 调参区（观感相关）
 /** 1024 点 FFT：512 个 bin、43Hz/bin，足够分出 28 段 + 人声带；窗口 23ms 跟手 */
 const FFT_SIZE = 1024;
-/** 对数分组的最低频率（Hz） */
+/** 对数分组覆盖主要音乐能量所在的 40Hz–12kHz，避免把高频段铺到近乎静音的 Nyquist */
 const MIN_BIN_HZ = 40;
+const MAX_BIN_HZ = 12000;
 /**
  * 频谱倾斜补偿：音乐能量天然随频率陡降（低频高、高频贴地），
  * 按频段线性提升 1 → 1+TILT_GAIN，避免高频那几段常年不动。
@@ -90,14 +91,10 @@ const TILT_GAIN = 1.6;
 /** 噪声门限（/255）：低于它视为静音，防止 AGC 把底噪放大成抖动 */
 const NOISE_GATE = 3;
 /**
- * 慢速 AGC：每段跟踪自己的慢速平均电平（AGC_TAU 秒），把「平均电平」映射到 AGC_TARGET。
- * 目标是让**每段都落在同一平均高度**（整圈都在跳），而瞬时鼓点/音符仍能顶到 1
- * ——不用峰值归一，那样持续有声的音乐会被整体钉死在满格。
- *
- * 实测快攻慢放会把均值抬高到目标的 ~1.5 倍，所以 TARGET 取 0.34 → 实际平均约 0.5，
- * 上下都留出空间，起伏不被削顶。
+ * 慢速 AGC 只补偿歌曲/频段间的长期响度差；窗口必须明显长于音节与音符，
+ * 否则持续人声的 2–4Hz 包络也会被归一化掉，整圈看起来静止。
  */
-const AGC_TAU = 1.6;
+const AGC_TAU = 6.0;
 const AGC_TARGET = 0.34;
 /**
  * 频谱轮廓：AGC 把各段平均电平拉平后，完全一致会让整圈「同步齐跳」显得假。
@@ -112,7 +109,7 @@ const VOCAL_LO_HZ = 300;
 const VOCAL_HI_HZ = 3400;
 const VOCAL_CENTER_HZ = 1200;
 const VOCAL_WIDTH_OCT = 1.1;
-const VOCAL_AGC_TAU = 1.2;
+const VOCAL_AGC_TAU = 4.0;
 const VOCAL_AGC_TARGET = 0.4;
 const VOCAL_MIN_LEVEL = 0.08;
 
@@ -260,9 +257,12 @@ export const sampleRealtimeRhythm = (count: number): RealtimeRhythm | null => {
   const bins = fL.length;
   const sampleRate = audioCtx?.sampleRate ?? 44100;
   const nyquist = sampleRate / 2;
-  // 对数分组：40Hz ~ Nyquist 等比映射到 count 段（低频段窄、高频段宽，符合听感）
+  // 对数分组：40Hz ~ min(12kHz, Nyquist)，低采样率下仍保持合法 bin 范围
   const minBin = Math.max(1, Math.floor((MIN_BIN_HZ / nyquist) * bins));
-  const maxBin = bins - 1;
+  const maxBin = Math.max(
+    minBin + 1,
+    Math.min(bins - 1, Math.floor((MAX_BIN_HZ / nyquist) * bins)),
+  );
 
   if (smoothL.length !== count) {
     smoothL = new Array(count).fill(0);
