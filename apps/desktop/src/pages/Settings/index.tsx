@@ -642,6 +642,17 @@ const Settings: React.FC = () => {
             {t("settings.about")}
           </Title>
           <div className={styles.settingItem}>
+            <div className={styles.label}>{t("settings.annualReport", "年度收听报告")}</div>
+            <div className={styles.control}>
+              <Button
+                type="link"
+                onClick={() => navigate("/annual-report")}
+              >
+                {t("settings.annualReportDescription", "看看你这一年听了什么")}
+              </Button>
+            </div>
+          </div>
+          <div className={styles.settingItem}>
             <div className={styles.label}>{t("settings.productUpdates")}</div>
             <div className={styles.control}>
               <Button type="link" onClick={() => navigate("/product-updates")}>

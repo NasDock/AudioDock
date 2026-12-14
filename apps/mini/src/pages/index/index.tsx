@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import MiniPlayer from '../../components/MiniPlayer'
 import { useAuth } from '../../context/AuthContext'
+import { useNotice } from '../../context/NoticeContext'
 import { usePlayer } from '../../context/PlayerContext'
 import { usePlayMode } from '../../utils/playMode'
 import { getImageUrl as buildImageUrl } from '../../utils/image';
@@ -16,6 +17,7 @@ export default function Index() {
   const { playTrackList } = usePlayer()
   const { mode, setMode } = usePlayMode()
   const { user } = useAuth()
+  const { hasPromotion, openPromotion } = useNotice()
   const [sections, setSections] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const homeOpenedRef = useRef(false)
@@ -195,8 +197,15 @@ export default function Index() {
       >
         <View className='header'>
           <Text className='header-title'>{t('home.recommend')}</Text>
-          <View className='mode-toggle' onClick={() => setMode(mode === 'MUSIC' ? 'AUDIOBOOK' : 'MUSIC')}>
-            <Text className={`icon ${mode === 'MUSIC' ? 'icon-musical-notes' : 'icon-headset'}`} />
+          <View className='header-right'>
+            {hasPromotion && (
+              <View className='notice-icon' onClick={openPromotion}>
+                <Text className='icon icon-crown' />
+              </View>
+            )}
+            <View className='mode-toggle' onClick={() => setMode(mode === 'MUSIC' ? 'AUDIOBOOK' : 'MUSIC')}>
+              <Text className={`icon ${mode === 'MUSIC' ? 'icon-musical-notes' : 'icon-headset'}`} />
+            </View>
           </View>
         </View>
 

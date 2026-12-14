@@ -18,6 +18,44 @@ export class DatabaseSchemaService implements OnModuleInit {
   async onModuleInit() {
     await this.ensureTrackSortColumns();
     await this.ensurePlayEventTable();
+    await this.ensureTrackRhythmTable();
+  }
+
+  /**
+   * 兜底创建 TrackRhythm 表（动感光晕节奏包络缓存）。
+   * 纯缓存表，丢了也只是重新生成，但缺表会让接口 500，幂等建一下。
+   */
+  async ensureTrackRhythmTable() {
+    try {
+      const rows = await this.prisma.$queryRawUnsafe<SqliteColumnInfo[]>(
+        'PRAGMA table_info("TrackRhythm")',
+      );
+      if (Array.isArray(rows) && rows.length > 0) {
+        return;
+      }
+
+      this.logger.warn(
+        'TrackRhythm table is missing in SQLite. Creating it for compatibility...',
+      );
+      await this.prisma.$executeRawUnsafe(
+        `CREATE TABLE IF NOT EXISTS "TrackRhythm" (
+          "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+          "key" TEXT NOT NULL,
+          "intervalMs" INTEGER NOT NULL DEFAULT 50,
+          "bands" INTEGER NOT NULL DEFAULT 8,
+          "durationMs" INTEGER NOT NULL DEFAULT 0,
+          "frames" TEXT NOT NULL,
+          "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )`,
+      );
+      await this.prisma.$executeRawUnsafe(
+        `CREATE UNIQUE INDEX IF NOT EXISTS "TrackRhythm_key_key" ON "TrackRhythm"("key")`,
+      );
+      this.logger.log('Created missing table TrackRhythm');
+    } catch (error) {
+      this.logger.error(`确保 TrackRhythm 表存在时失败: ${error}`);
+    }
   }
 
   /**

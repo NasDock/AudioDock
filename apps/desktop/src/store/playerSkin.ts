@@ -1,7 +1,13 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-export type CoverStyle = "square" | "vinyl";
+export type CoverStyle =
+  | "square"
+  | "vinyl"
+  | "cd"
+  | "cassette"
+  | "polaroid"
+  | "ambient";
 export type LyricsAlign = "left" | "center" | "right";
 
 /**

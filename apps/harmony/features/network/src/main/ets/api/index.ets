@@ -8,6 +8,7 @@ export { collectionApi } from './collection';
 export { mvApi } from './mv';
 export { userDataApi } from './userData';
 export { playEventApi } from './playEvent';
+export { annualReportApi } from './annualReport';
 export { plusApi, setPlusAuthToken, getPlusAuthToken } from './plus';
 export { miApi } from './mi';
 export { ttsApi } from './tts';
@@ -82,3 +83,10 @@ export type {
 export type {
   PlayEventPayload, PlayEventBatchResult, PlayEventApi,
 } from './playEvent';
+export type {
+  AnnualReportDto, AnnualReportCoverageDto, AnnualReportCoverageGroupDto,
+  AnnualReportExtremesDto, AnnualReportTrackDto,
+  AnnualReportAlbumDto, AnnualReportArtistDto, AnnualReportTotalsDto,
+  AnnualReportMonthDto, AnnualReportHourDto, AnnualReportWeekdayDto,
+  AnnualReportTypeDto, AnnualReportDeviceDto, AnnualReportApi,
+} from './annualReport';

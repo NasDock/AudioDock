@@ -57,6 +57,7 @@ import {
   Typography,
 } from "antd";
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { StyledCover } from "./CoverStyles";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import ClockOutlined from "../../assets/clock.svg?react";
@@ -94,8 +95,16 @@ import {
   cacheAudioInBackground,
   getCachedAudioUrl,
 } from "../../services/audioCache";
+import {
+  attachAudioAnalyser,
+  isCorsSafePlaybackUri,
+  resetAnalyserForTrack,
+  resumeAudioContext,
+} from "../../services/audioAnalyser";
+import { ensureRhythmUploaded } from "../../services/rhythmEnvelope";
 import { useAuthStore } from "../../store/auth";
 import { usePlayerStore } from "../../store/player";
+import type { CoverStyle } from "../../store/playerSkin";
 import { useSettingsStore } from "../../store/settings";
 import LazyImage from "../LazyImage";
 import { useSyncStore } from "../../store/sync";
@@ -319,8 +328,12 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
   // 缓存进度（秒）：进度条三段式的中间层，来自 audio.buffered
   const [bufferedTime, setBufferedTime] = useState(0);
 
-  // 监听插件写入的 --ad-detail-cover-style（"square" | "vinyl"），决定封面渲染样式
-  const [coverStyle, setCoverStyle] = useState<"square" | "vinyl">("square");
+  // 监听插件写入的 --ad-detail-cover-style，决定封面渲染样式（六种：square/vinyl/cd/cassette/polaroid/ambient）
+  const [coverStyle, setCoverStyle] = useState<CoverStyle>("square");
+
+  // cd/cassette/polaroid/ambient 四种扩展样式由 ./CoverStyles 的 StyledCover 渲染
+  // （1:1 对齐 mobile CoverStyles.tsx；光晕的 rAF 音律驱动也内聚在该组件内）。
+
   // 监听 --ad-detail-tonearm（"none" | "basic"），决定唱针装饰
   const [tonearm, setTonearm] = useState<"none" | "basic">("none");
   useEffect(() => {
@@ -328,7 +341,8 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
       const root = getComputedStyle(document.documentElement);
       const coverV = root.getPropertyValue("--ad-detail-cover-style").trim();
       const armV = root.getPropertyValue("--ad-detail-tonearm").trim();
-      setCoverStyle(coverV === "vinyl" ? "vinyl" : "square");
+      const validStyles: CoverStyle[] = ["square", "vinyl", "cd", "cassette", "polaroid", "ambient"];
+      setCoverStyle(validStyles.includes(coverV as CoverStyle) ? (coverV as CoverStyle) : "square");
       setTonearm(armV === "basic" ? "basic" : "none");
     };
     sync();
@@ -380,6 +394,18 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
   });
   const cacheEnabled = useSettingsStore((state) => state.download.cacheEnabled);
   const [resolvedUri, setResolvedUri] = useState<string | undefined>(undefined);
+  // 播放地址是否 CORS 安全（决定 <audio> 走哪个元素 + 是否挂 AnalyserNode 真实频谱，
+  // 详见 services/audioAnalyser.ts 头注释）。作为 <audio> 的 key：安全性翻转时
+  // React 重挂载新元素，规避 createMediaElementSource 不可逆改路由导致的跨源静音。
+  const audioCorsSafe = useMemo(() => isCorsSafePlaybackUri(resolvedUri), [resolvedUri]);
+
+  // 切歌后异步确保服务端有这首的节奏包络（动感光晕用）：
+  // 服务端能生成（audiodock 源）就交给服务端；第三方源服务端够不着媒体流，
+  // 由本端后台解码全曲回传。fire-and-forget，绝不阻塞播放。
+  useEffect(() => {
+    if (!currentTrack || !resolvedUri) return;
+    ensureRhythmUploaded(currentTrack, resolvedUri);
+  }, [currentTrack?.id, resolvedUri]);
 
   // 播放列表变化时清空预下载标记（重新计算前后 5 首）
   useEffect(() => {
@@ -916,6 +942,11 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
           if (audio.src.startsWith("blob:")) {
             URL.revokeObjectURL(audio.src);
           }
+          // CORS 安全源：挂 AnalyserNode 拿真实频谱（动感光晕用），并重置切歌状态。
+          // 挂接只改音频内部路由（source→analyser→destination），听感与行为不变。
+          if (audioCorsSafe && attachAudioAnalyser(audio)) {
+            resetAnalyserForTrack();
+          }
           audio.pause();
           audio.src = resolvedUri;
           audio.load();
@@ -923,6 +954,7 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
 
         if (isPlaying && audio.paused) {
           await audio.play();
+          resumeAudioContext(); // 浏览器自动播放策略：手势链路内恢复 AudioContext
         } else if (!isPlaying && !audio.paused) {
           audio.pause();
         }
@@ -951,7 +983,8 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
     };
 
     updateAndPlay();
-  }, [isPlaying, resolvedUri]);
+    // audioCorsSafe 翻转会让 <audio> 换 key 重挂载，新元素需要本 effect 重跑来恢复 src
+  }, [isPlaying, resolvedUri, audioCorsSafe]);
 
   // Save settings
   useEffect(() => {
@@ -2742,7 +2775,9 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
     if (hideMiniPlayer) {
       return (
         <audio
+          key={audioCorsSafe ? "cors" : "plain"}
           ref={audioRef}
+          crossOrigin={audioCorsSafe ? "anonymous" : undefined}
           preload="auto"
           onTimeUpdate={handleTimeUpdate}
           onLoadedMetadata={handleLoadedMetadata}
@@ -2759,7 +2794,11 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
       style={{ color: token.colorText, borderRightColor: token.colorBorder }}
     >
       <audio
+        // key 按播放地址 CORS 安全性切换：安全源挂 AnalyserNode（Web Audio 改路由不可逆，
+        // 跨源无 CORS 会被整路静音），不安全源用全新未改路由的元素直连播放，互不污染。
+        key={audioCorsSafe ? "cors" : "plain"}
         ref={audioRef}
+        crossOrigin={audioCorsSafe ? "anonymous" : undefined}
         // 注意：src 不通过 JSX 绑定，否则 React 重渲染可能触发 audio 重载并把 currentTime 重置为 0。
         // src 完全由下面的 useEffect（play/pause/src 同步）控制。
         preload="auto"
@@ -2844,12 +2883,23 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
                 /> */}
 
               <Flex vertical align="center" gap={20}>
+                {coverStyle !== "square" && coverStyle !== "vinyl" ? (
+                  // cd / cassette / polaroid / ambient：1:1 对齐 mobile CoverStyles.tsx
+                  <StyledCover
+                    style={coverStyle}
+                    uri={resolveArtworkUri(currentTrack, { width: 600, format: "webp", quality: 80 })}
+                    placeholderUri={coverPlaceholderUri}
+                    size={320}
+                    isPlaying={isPlaying}
+                    title={currentTrack?.name}
+                    artist={currentTrack?.artist}
+                    accentColor={coverColor}
+                  />
+                ) : (
                 <div
                   className={
                     coverStyle === "vinyl"
-                      ? `${styles.fullPlayerCoverVinyl} ${
-                          isPlaying ? styles.spinning : ""
-                        }`
+                      ? `${styles.fullPlayerCoverVinyl} ${isPlaying ? styles.spinning : ""}`
                       : styles.fullPlayerCoverSquare
                   }
                 >
@@ -2857,12 +2907,15 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
                     src={resolveArtworkUri(currentTrack, { width: 600, format: "webp", quality: 80 })}
                     placeholderSrc={coverPlaceholderUri}
                     alt="Current Cover"
-                    // 方形封面固定最大 220px；黑胶模式是 130px 圆形中央标签
-                    // （LazyImage 的 className 落在外层 wrapper div 上，
-                    //   less 里对应选择器是 .fullPlayerCover 而非 img.fullPlayerCover）
+                    // LazyImage 的 inline width/height 会覆盖 less 里的 .fullPlayerCover 尺寸，
+                    // 因此这里按样式给出准确尺寸：黑胶 130 圆标签 / 默认 220 方图
                     width={coverStyle === "vinyl" ? 130 : 220}
                     height={coverStyle === "vinyl" ? 130 : 220}
-                    style={coverStyle === "vinyl" ? undefined : { maxWidth: "100%" }}
+                    style={
+                      coverStyle === "square"
+                        ? { maxWidth: "100%" }
+                        : undefined
+                    }
                     className={styles.fullPlayerCover}
                   />
                   {coverStyle === "vinyl" && tonearm === "basic" && (
@@ -2879,6 +2932,7 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
                     </div>
                   )}
                 </div>
+                )}
               </Flex>
             </div>
 

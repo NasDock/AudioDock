@@ -396,6 +396,17 @@ exports.Prisma.PlayEventScalarFieldEnum = {
   createdAt: 'createdAt'
 };
 
+exports.Prisma.TrackRhythmScalarFieldEnum = {
+  id: 'id',
+  key: 'key',
+  intervalMs: 'intervalMs',
+  bands: 'bands',
+  durationMs: 'durationMs',
+  frames: 'frames',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+};
+
 exports.Prisma.SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -450,7 +461,8 @@ exports.Prisma.ModelName = {
   Mv: 'Mv',
   TtsChapterTask: 'TtsChapterTask',
   PluginLog: 'PluginLog',
-  PlayEvent: 'PlayEvent'
+  PlayEvent: 'PlayEvent',
+  TrackRhythm: 'TrackRhythm'
 };
 
 /**

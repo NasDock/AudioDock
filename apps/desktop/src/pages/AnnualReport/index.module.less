@@ -1,0 +1,415 @@
+.root {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  transition: background-color 320ms ease;
+}
+
+.scroll {
+  height: 100%;
+  width: 100%;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.page {
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 100%;
+  width: 100%;
+  overflow: hidden;
+  scroll-snap-align: start;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.glowTop,
+.glowBottom {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(40px);
+  pointer-events: none;
+}
+
+.glowTop {
+  width: 320px;
+  height: 320px;
+  top: -110px;
+  right: -110px;
+}
+
+.glowBottom {
+  width: 260px;
+  height: 260px;
+  bottom: -100px;
+  left: -100px;
+}
+
+.pageInner {
+  position: relative;
+  width: min(680px, 80%);
+  max-height: 100%;
+  padding: 48px 0 40px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.kicker {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  margin-bottom: 18px;
+}
+
+.coverYear {
+  font-size: clamp(96px, 16vw, 180px);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -6px;
+}
+
+.coverSubtitle {
+  font-size: 24px;
+  margin-top: 12px;
+}
+
+.title {
+  font-size: clamp(32px, 4vw, 46px);
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: pre-line;
+  margin: 0 0 16px;
+}
+
+.narrative {
+  font-size: 16px;
+  line-height: 1.8;
+  margin: 0 0 28px;
+}
+
+.footnote {
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-line;
+  margin: 24px 0 0;
+}
+
+.stats {
+  display: flex;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.statTile {
+  flex: 1;
+  border-radius: 18px;
+  padding: 24px 12px;
+  text-align: center;
+}
+
+.statValue {
+  font-size: 30px;
+  font-weight: 700;
+}
+
+.statLabel {
+  font-size: 13px;
+  margin-top: 8px;
+}
+
+.bars {
+  margin-top: 18px;
+}
+
+.barTrack,
+.barLabels {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.barLabels {
+  margin-top: 10px;
+  align-items: center;
+  font-size: 11px;
+}
+
+.barSlot {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.bar {
+  width: 100%;
+  border-radius: 4px 4px 0 0;
+  min-height: 2px;
+}
+
+.hbars {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.hbarRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.hbarLabel {
+  width: 54px;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.hbarTrack {
+  flex: 1;
+  height: 10px;
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.hbarFill {
+  height: 100%;
+  border-radius: 5px;
+}
+
+.hbarValue {
+  width: 108px;
+  text-align: right;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.ranks {
+  margin-top: 10px;
+}
+
+.rankRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom-width: 1px;
+  border-bottom-style: solid;
+}
+
+.rankIndex {
+  width: 22px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.rankCover {
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  flex-shrink: 0;
+}
+
+.rankCoverRound {
+  border-radius: 22px;
+}
+
+.rankText {
+  flex: 1;
+  min-width: 0;
+}
+
+.rankTitle {
+  font-size: 15px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rankSubtitle {
+  font-size: 12px;
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rankRight {
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.devices {
+  margin-top: 26px;
+}
+
+.deviceRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 10px 0;
+  border-bottom-width: 1px;
+  border-bottom-style: solid;
+  font-size: 14px;
+}
+
+.highlights {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.highlight {
+  border-radius: 18px;
+  padding: 20px 24px;
+}
+
+.highlightLabel {
+  font-size: 12px;
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+}
+
+.highlightTitle {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.highlightDesc {
+  font-size: 13px;
+  margin-top: 8px;
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.noteRow {
+  display: flex;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+
+.centerText {
+  font-size: 14px;
+  opacity: 0.72;
+}
+
+.retry {
+  border: 1px solid currentColor;
+  background: transparent;
+  border-radius: 20px;
+  padding: 8px 28px;
+  cursor: pointer;
+}
+
+.topBar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  pointer-events: none;
+
+  button {
+    pointer-events: auto;
+  }
+}
+
+.iconButton {
+  width: 40px;
+  height: 40px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 22px;
+  cursor: pointer;
+  opacity: 0.82;
+
+  &:hover {
+    opacity: 1;
+  }
+}
+
+.pageIndicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.saveButton {
+  border: none;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 8px 12px;
+}
+
+.sideNav {
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sideButton {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  background: transparent;
+  font-size: 16px;
+  cursor: pointer;
+  opacity: 0.6;
+
+  &:hover:not(:disabled) {
+    opacity: 1;
+  }
+
+  &:disabled {
+    opacity: 0.18;
+    cursor: default;
+  }
+}

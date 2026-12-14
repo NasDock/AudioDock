@@ -10,7 +10,7 @@ export {
 export type { FnosSessionInfo, FnosLoginOutcome, FnosResolvedServer } from './src/main/ets/fnos';
 export { authApi, userApi, trackApi, albumApi, artistApi, playlistApi, collectionApi, mvApi, userDataApi,
   plusApi, setPlusAuthToken, getPlusAuthToken, miApi, ttsApi, ttsConfigApi, taskApi, deviceApi,
-  playEventApi,
+  playEventApi, annualReportApi,
   scanLoginApi, subscribeScanLoginSession, reportScanLoginResultViaSocket, accessTokenApi }
   from './src/main/ets/api';
 export type {
@@ -88,4 +88,11 @@ export type {
 } from './src/main/ets/api';
 export type {
   PlayEventPayload, PlayEventBatchResult, PlayEventApi,
+} from './src/main/ets/api';
+export type {
+  AnnualReportDto, AnnualReportCoverageDto, AnnualReportCoverageGroupDto,
+  AnnualReportExtremesDto, AnnualReportTrackDto,
+  AnnualReportAlbumDto, AnnualReportArtistDto, AnnualReportTotalsDto,
+  AnnualReportMonthDto, AnnualReportHourDto, AnnualReportWeekdayDto,
+  AnnualReportTypeDto, AnnualReportDeviceDto, AnnualReportApi,
 } from './src/main/ets/api';

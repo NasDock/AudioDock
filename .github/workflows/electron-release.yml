@@ -95,9 +95,18 @@ jobs:
             libgtk-3-dev \
             libayatana-appindicator3-dev \
             librsvg2-dev \
+            librsvg2-common \
+            libgdk-pixbuf2.0-bin \
             libsoup-3.0-dev \
             libjavascriptcoregtk-4.1-dev \
-            patchelf
+            patchelf \
+            file
+          # linuxdeploy 的 gtk 插件要读 gdk-pixbuf loaders；24.04 上缓存路径变了，
+          # 缺 loaders.cache 会直接导致 "failed to run linuxdeploy"
+          sudo gdk-pixbuf-query-loaders --update-cache || true
+          # AppImage 用 --appimage-extract-and-run 时通常不需要 FUSE，但插件仍可能探测，
+          # 24.04 镜像默认只有 libfuse3，补上 fuse2 避免偶发失败
+          sudo apt-get install -y libfuse2t64 || sudo apt-get install -y libfuse2
 
       - name: Install dependencies
         run: pnpm install
@@ -112,25 +121,48 @@ jobs:
 
       - name: Pre-download Tauri bundle tools (Linux)
         if: matrix.os == 'ubuntu-latest'
-        # tauri bundler 打 AppImage 时会从 github.com 下载 AppRun/linuxdeploy，
-        # GitHub 偶发 504 导致整个 build 失败；先带重试预下载到 bundler 缓存目录，
-        # bundler 检测到文件已存在即跳过下载。缓存文件名规则见 tauri-bundler
-        # linuxdeploy.rs：AppRun-{arch} 与 linuxdeploy-07333c6-{arch}.AppImage。
+        # tauri-bundler 打 AppImage 时会现场从 github.com 下载 AppRun / linuxdeploy /
+        # 插件脚本，GitHub 偶发 504 会让整个 build 失败；这里带重试预下载到 bundler
+        # 缓存目录（~/.cache/tauri），bundler 见文件已存在就跳过下载。
+        # 缓存文件名见 tauri-bundler linuxdeploy.rs::prepare_tools：
+        # AppRun-{arch}、linuxdeploy-{arch}.AppImage（2.8+），以及插件脚本/插件 AppImage。
+        # 注意：旧版缓存名是 linuxdeploy-07333c6-{arch}.AppImage，当前 CLI 2.11.x
+        # 已不再读取它——之前只预下载旧名，等于预下载完全失效，务必两者都预置。
         run: |
           set -e
-          mkdir -p ~/.cache/tauri
-          curl -fSL --connect-timeout 30 --retry 6 --retry-all-errors --retry-delay 10 \
-            -o ~/.cache/tauri/AppRun-x86_64 \
+          CACHE="$HOME/.cache/tauri"
+          mkdir -p "$CACHE"
+          fetch() {
+            local name="$1" url="$2"
+            if [ -s "$CACHE/$name" ]; then
+              echo "cached: $name"
+              return 0
+            fi
+            echo "downloading: $name"
+            curl -fSL --connect-timeout 30 --retry 6 --retry-all-errors --retry-delay 10 \
+              -o "$CACHE/$name" "$url"
+            chmod +x "$CACHE/$name"
+          }
+          fetch AppRun-x86_64 \
             https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
-          curl -fSL --connect-timeout 30 --retry 6 --retry-all-errors --retry-delay 10 \
-            -o ~/.cache/tauri/linuxdeploy-07333c6-x86_64.AppImage \
+          fetch linuxdeploy-x86_64.AppImage \
+            https://github.com/tauri-apps/binary-releases/releases/download/linuxdeploy/linuxdeploy-x86_64.AppImage
+          fetch linuxdeploy-07333c6-x86_64.AppImage \
             https://github.com/tauri-apps/binary-releases/releases/download/linuxdeploy-07333c6/linuxdeploy-x86_64.AppImage
-          chmod +x ~/.cache/tauri/AppRun-x86_64 ~/.cache/tauri/linuxdeploy-07333c6-x86_64.AppImage
-          ls -la ~/.cache/tauri/
+          fetch linuxdeploy-plugin-gtk.sh \
+            https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh
+          fetch linuxdeploy-plugin-gstreamer.sh \
+            https://raw.githubusercontent.com/tauri-apps/linuxdeploy-plugin-gstreamer/master/linuxdeploy-plugin-gstreamer.sh
+          fetch linuxdeploy-plugin-appimage.AppImage \
+            https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-x86_64.AppImage
+          ls -la "$CACHE/"
 
       - name: Build Tauri App
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # linuxdeploy 对系统库 strip 时偶发 "Unable to recognise the format of the
+          # input file"，跳过剥离不影响 AppImage 运行（mac/win 忽略此变量）。
+          NO_STRIP: "1"
         run: pnpm --filter sound-x run ${{ matrix.command }}
 
       - name: List build outputs

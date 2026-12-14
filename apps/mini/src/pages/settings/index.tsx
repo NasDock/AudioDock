@@ -284,6 +284,11 @@ export default function Settings() {
         <View className='section'>
           <Text className='section-title'>{t('settings.general')}</Text>
           {renderActionRow(
+            t('settings.annualReport', '年度收听报告'),
+            t('settings.annualReportDescription', '看看你这一年听了什么'),
+            () => Taro.navigateTo({ url: '/pages/annual-report/index' })
+          )}
+          {renderActionRow(
             t('settings.language', '语言'),
             t('settings.languageDescription', '选择应用显示语言'),
             () => Taro.navigateTo({ url: '/pages/settings/language/index' })

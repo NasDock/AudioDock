@@ -16,6 +16,7 @@ export default defineAppConfig({
     'pages/playlist/index',
     'pages/folder/index',
     'pages/settings/index',
+    'pages/annual-report/index',
     'pages/settings/language/index',
     'pages/settings/playback-quality/index',
     'pages/admin/index',

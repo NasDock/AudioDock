@@ -1027,6 +1027,13 @@ struct SettingsPage {
           // ═══ 关于 Section ═══
           this.SectionTitle(t('settings.about'))
 
+          // 年度收听报告（对齐 mobile/desktop/mini 设置页入口）
+          this.ActionRow(
+            t('settings.annualReport'),
+            t('settings.annualReportDescription'),
+            (): void => { router.pushUrl({ url: 'pages/AnnualReportPage' }); },
+          )
+
           this.ActionRow(
             t('settings.productUpdates'),
             t('settings.productUpdatesDescription'),

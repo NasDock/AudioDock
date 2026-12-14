@@ -9,7 +9,9 @@ import PlaylistModal from '../../components/PlaylistModal';
 import XiaoAiIcon from '../../components/XiaoAiIcon';
 import { useAuth } from '../../context/AuthContext';
 import { PlayMode, usePlayer } from '../../context/PlayerContext';
+import { usePlayerSkin, type CoverStyle } from '../../store/playerSkin';
 import { usePlayMode } from '../../utils/playMode';
+import { barEnergy, beatEnvelope, energyWithBeatFloor, rhythmSeed } from '../../utils/audioRhythm';
 import { resolvePlayerCoverSrc } from '../../utils/coverPrefetch';
 import { fetchDominantColor, getCachedDominantColor, rgbToHex, type Rgb } from '../../utils/dominantColor';
 import { isMvSupported } from '../../utils/mvSupport';
@@ -33,6 +35,21 @@ interface LyricLayout {
 const LYRIC_IDLE_TIMEOUT_MS = 2000;
 /** scroll-into-view 平滑动画期间屏蔽「用户滚动」误判 */
 const LYRIC_SCROLL_GUARD_MS = 1000;
+
+const AMBIENT_BARS = 56;
+const AMBIENT_RAYS = 24;
+const HALF_BARS = AMBIENT_BARS / 2;
+
+/**
+ * 环形元素频段映射（左右镜像对称，与 desktop 一致）：
+ * 镜像对（i, total-1-i）共享同一频段，低频在底、高频在顶。
+ * 小程序只有合成节奏，左右两半取同一路频段，等价于 desktop 单声道表现。
+ */
+const ringSlot = (i: number, total: number): number => {
+  const half = total / 2;
+  const slot = i < half ? i : total - 1 - i;
+  return Math.min(HALF_BARS - 1, Math.round(((half - 1 - slot) / Math.max(1, half - 1)) * (HALF_BARS - 1)));
+};
 
 const resolveActiveLyricIndex = (lines: LyricLine[], time: number): number => {
   if (lines.length === 0) return -1;
@@ -131,6 +148,8 @@ export default function Player() {
   const lyricSeekPlayAtRef = useRef(0);
   const [hasMv, setHasMv] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [showPlayerStyle, setShowPlayerStyle] = useState(false);
+  const { coverStyle, setCoverStyle } = usePlayerSkin();
   const [showAddToPlaylist, setShowAddToPlaylist] = useState(false);
   const [showSleepTimerModal, setShowSleepTimerModal] = useState(false);
   const [lyricFontSize, setLyricFontSize] = useState(32);
@@ -140,6 +159,40 @@ export default function Player() {
   const [tempSkipTime, setTempSkipTime] = useState(30);
   const [isMiDeviceSelectorVisible, setIsMiDeviceSelectorVisible] = useState(false);
   const [isCastingToMi, setIsCastingToMi] = useState(false);
+  // 动感光晕（对齐 desktop）：56 根环形短线 + 24 束放射光线，左右镜像对称。
+  // 小程序无频谱 / 服务端包络能力，走 desktop 的「合成回退」路径（energyWithBeatFloor），
+  // 每条按 ringSlot 取频段（低频在底、高频在顶），镜像对共享同一频段。
+  const [barEnergies, setBarEnergies] = useState<number[]>(() =>
+    Array.from({ length: AMBIENT_BARS }, () => 0.12),
+  );
+  const [rayEnergies, setRayEnergies] = useState<number[]>(() =>
+    Array.from({ length: AMBIENT_RAYS }, () => 0.12),
+  );
+
+  useEffect(() => {
+    if (!isPlaying || coverStyle !== 'ambient') {
+      setBarEnergies(Array.from({ length: AMBIENT_BARS }, () => 0.12));
+      setRayEnergies(Array.from({ length: AMBIENT_RAYS }, () => 0.12));
+      return;
+    }
+    const seed = rhythmSeed(`${currentTrack?.cover ?? ''}${currentTrack?.name ?? ''}`);
+    const start = Date.now();
+    const timer = setInterval(() => {
+      const t = (Date.now() - start) / 1000;
+      const beat = beatEnvelope(t, seed);
+      // 能量与全局拍点按 65/35 混合：让落在低/高频段（原本几乎不动）的象限
+      // 也随拍点起伏，整圈都动起来，同时保留频段轮廓（与 desktop 合成回退一致）。
+      setBarEnergies(
+        Array.from({ length: AMBIENT_BARS }, (_, i) =>
+          energyWithBeatFloor(barEnergy(t, seed, ringSlot(i, AMBIENT_BARS), HALF_BARS), beat)),
+      );
+      setRayEnergies(
+        Array.from({ length: AMBIENT_RAYS }, (_, i) =>
+          energyWithBeatFloor(barEnergy(t, seed, ringSlot(i, AMBIENT_RAYS), HALF_BARS), beat)),
+      );
+    }, 100);
+    return () => clearInterval(timer);
+  }, [isPlaying, coverStyle, currentTrack?.id]);
 
   // 封面主题色：首帧同步读缓存，未命中再异步取（对齐 mobile/hm 的封面色着色逻辑）
   const [coverRgb, setCoverRgb] = useState<Rgb | null>(() =>
@@ -164,6 +217,14 @@ export default function Player() {
   const playButtonIconColor = coverRgb
     ? (0.299 * coverRgb.r + 0.587 * coverRgb.g + 0.114 * coverRgb.b > 170 ? '#1a1a1a' : '#ffffff')
     : '#ffffff';
+
+  // 光晕放射光线主题色（对齐 mobile FALLBACK_ACCENT 兜底；i%3===0 的束用提亮色）
+  const ambientAccent: Rgb = coverRgb ?? { r: 176, g: 128, b: 128 };
+  const tintRgb = (c: Rgb, f: number): Rgb => ({
+    r: Math.round(c.r + (255 - c.r) * f),
+    g: Math.round(c.g + (255 - c.g) * f),
+    b: Math.round(c.b + (255 - c.b) * f),
+  });
 
   useEffect(() => {
     if (currentTrack && currentTrack.lyrics) {
@@ -677,11 +738,73 @@ const handleOpenMore = () => {
                     <View className='player-artwork-column'>
                         <View onClick={() => setShowLyrics(true)}>
                             <View className='player-artwork-container'>
-                                <Image
-                                    src={resolvePlayerCoverSrc(currentTrack.cover)}
-                                    className='player-artwork'
-                                    mode='aspectFill' webp
-                                />
+                                {coverStyle === 'cd' ? (
+                                    <View className='cover-cd'>
+                                        <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='cover-cd-label' mode='aspectFill' webp />
+                                        <View className='cover-cd-hole' />
+                                    </View>
+                                ) : coverStyle === 'cassette' ? (
+                                    <View className='cover-cassette'>
+                                        <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='cover-cassette-label' mode='aspectFill' webp />
+                                        <View className='cover-cassette-window'>
+                                            <View className='cover-cassette-reel' />
+                                            <View className='cover-cassette-reel' />
+                                        </View>
+                                    </View>
+                                ) : coverStyle === 'polaroid' ? (
+                                    <View className='cover-polaroid'>
+                                        <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='cover-polaroid-img' mode='aspectFill' webp />
+                                    </View>
+                                ) : coverStyle === 'ambient' ? (
+                                    <View className='cover-ambient'>
+                                        {/* 放射光线：24 束随音律伸缩/明暗（半步错位，左右镜像，对齐 mobile/desktop/hm） */}
+                                        {rayEnergies.map((e, i) => {
+                                            const rc = i % 3 === 0 ? tintRgb(ambientAccent, 0.35) : ambientAccent;
+                                            return (
+                                                <View
+                                                    key={i}
+                                                    className='cover-ambient-ray'
+                                                    style={{
+                                                        background: `linear-gradient(to top, rgba(${rc.r}, ${rc.g}, ${rc.b}, 0.85) 0%, rgba(${rc.r}, ${rc.g}, ${rc.b}, 0) 100%)`,
+                                                        transform: `rotate(${((i + 0.5) * 360 / AMBIENT_RAYS).toFixed(2)}deg) translateY(-160rpx) scaleY(${(0.3 + e * 0.7).toFixed(3)})`,
+                                                        opacity: 0.18 + e * 0.6,
+                                                    }}
+                                                />
+                                            );
+                                        })}
+                                        {/* 环形音频频谱：56 根竖条环绕封面，左右镜像对称（对齐 desktop） */}
+                                        {barEnergies.map((e, i) => {
+                                            const softC = tintRgb(ambientAccent, 0.35);
+                                            const bc = i % 3 === 0 ? softC : ambientAccent;
+                                            return (
+                                                <View
+                                                    key={i}
+                                                    className='cover-ambient-bar'
+                                                    style={{
+                                                        backgroundColor: `rgb(${bc.r}, ${bc.g}, ${bc.b})`,
+                                                        transform: `rotate(${((i + 0.5) * 360 / AMBIENT_BARS).toFixed(2)}deg) translateY(-190rpx) scaleY(${(0.14 + e * 0.86).toFixed(3)})`,
+                                                        opacity: 0.32 + e * 0.66,
+                                                    }}
+                                                />
+                                            );
+                                        })}
+                                        {/* 中心发光呼吸：跟低频段能量（不解析人声、不混拍点，对齐 desktop） */}
+                                        <Image
+                                            src={resolvePlayerCoverSrc(currentTrack.cover)}
+                                            className='cover-ambient-glow'
+                                            mode='aspectFill'
+                                            webp
+                                            style={{ transform: `scale(${(0.92 + (barEnergies[0] ?? 0.2) * 0.18).toFixed(3)})` }}
+                                        />
+                                        <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='cover-ambient-main' mode='aspectFill' webp />
+                                    </View>
+                                ) : (
+                                    <Image
+                                        src={resolvePlayerCoverSrc(currentTrack.cover)}
+                                        className={`player-artwork${coverStyle === 'vinyl' ? ' player-artwork-vinyl' : ''}`}
+                                        mode='aspectFill' webp
+                                    />
+                                )}
                             </View>
                         </View>
                         {/* 有声书模式：操作按钮组贴在封面正下方（与封面同在一个弹性区域内，
@@ -920,6 +1043,9 @@ const handleOpenMore = () => {
               <View className='player-menu-item' onClick={() => { setShowMoreMenu(false); setShowLyricsFontModal(true); }}>
                 <Text className='player-menu-item-text'>{t("player.adjustLyricSize")}</Text>
               </View>
+              <View className='player-menu-item' onClick={() => { setShowMoreMenu(false); setShowPlayerStyle(true); }}>
+                <Text className='player-menu-item-text'>{t("player.playerStyle")}</Text>
+              </View>
               <View className='player-menu-item' onClick={() => setShowMoreMenu(false)}>
                 <Text className='player-menu-item-text cancel'>{t('common.cancel')}</Text>
               </View>
@@ -936,6 +1062,33 @@ const handleOpenMore = () => {
           loading={isCastingToMi}
         />
         <PlaylistModal />
+
+        {showPlayerStyle && (
+          <View className='player-more-menu-mask' onClick={() => setShowPlayerStyle(false)}>
+            <View className='player-more-menu-content' onClick={(e) => e.stopPropagation()}>
+              <View className='player-modal-title-row'>
+                <Text className='player-modal-title'>{t('player.playerStyle')}</Text>
+              </View>
+              {([
+                { value: 'square', label: t('player.styleDefault') },
+                { value: 'vinyl', label: t('player.styleVinyl') },
+                { value: 'cd', label: t('player.styleCd') },
+                { value: 'cassette', label: t('player.styleCassette') },
+                { value: 'polaroid', label: t('player.stylePolaroid') },
+                { value: 'ambient', label: t('player.styleAmbient') },
+              ] as Array<{ value: CoverStyle; label: string }>).map(opt => (
+                <View
+                  key={opt.value}
+                  className='player-menu-item'
+                  onClick={() => { setCoverStyle(opt.value); setShowPlayerStyle(false); }}
+                >
+                  <Text className='player-menu-item-text'>{opt.label}</Text>
+                  {coverStyle === opt.value && <Text className='player-style-check'>✓</Text>}
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
 
         {showLyricsFontModal && (
           <View className='player-more-menu-mask' onClick={() => setShowLyricsFontModal(false)}>

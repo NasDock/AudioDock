@@ -29,6 +29,27 @@
   color: #333;
 }
 
+.header-right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.notice-icon {
+  padding: 20rpx;
+  background-color: #fff8e1;
+  border-radius: 50%;
+  width: 40rpx;
+  height: 40rpx;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: var(--font-size-md);
+  color: #d4af37;
+  box-shadow: 0 2rpx 4rpx rgba(0,0,0,0.05);
+}
+
 .mode-toggle {
   padding: 20rpx;
   background-color: #fff;

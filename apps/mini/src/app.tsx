@@ -9,6 +9,7 @@ import { PlayerProvider } from './context/PlayerContext';
 import { SettingsProvider, useSettings } from './context/SettingsContext';
 import { ThemeProvider } from './context/ThemeContext';
 import PromotionModal from './components/PromotionModal';
+import { NoticeProvider } from './context/NoticeContext';
 import { useCheckPromotion } from './utils/useCheckPromotion';
 
 function App(props: PropsWithChildren) {
@@ -31,9 +32,10 @@ function App(props: PropsWithChildren) {
 const AuthGuard = ({ children }: { children: React.ReactNode }) => {
   const { token, isLoading } = require('./context/AuthContext').useAuth()
   const { activityNotifyEnabled } = useSettings();
-  const { promotion, checkPromotion, ignorePromotion, dismissPromotion } =
-    useCheckPromotion();
+  const { promotion, checkPromotion, ignorePromotion } = useCheckPromotion();
   const hasCheckedRef = React.useRef(false);
+  // 活动通知只显示图标，用户点击后才弹窗。
+  const [promotionModalOpen, setPromotionModalOpen] = React.useState(false);
 
   React.useEffect(() => {
     // In Mini Program, app launch doesn't have a route yet, so we might rely on pages to handle their own redirect
@@ -61,15 +63,27 @@ const AuthGuard = ({ children }: { children: React.ReactNode }) => {
   }, [token, isLoading, activityNotifyEnabled]);
 
   return (
-    <>
-      {children}
-      <PromotionModal
-        visible={!!promotion}
-        promotion={promotion}
-        onClose={dismissPromotion}
-        onIgnore={ignorePromotion}
-      />
-    </>
+    <NoticeProvider
+      value={{
+        hasUpdate: false,
+        hasPromotion: !!promotion,
+        openUpdate: () => {},
+        openPromotion: () => setPromotionModalOpen(true),
+      }}
+    >
+      <>
+        {children}
+        <PromotionModal
+          visible={promotionModalOpen && !!promotion}
+          promotion={promotion}
+          onClose={() => setPromotionModalOpen(false)}
+          onIgnore={() => {
+            setPromotionModalOpen(false);
+            ignorePromotion();
+          }}
+        />
+      </>
+    </NoticeProvider>
   )
 }
 

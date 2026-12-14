@@ -33,13 +33,14 @@ const SkinSettings: React.FC<{ className?: string }> = ({ className }) => {
   } = usePlayerSkinStore();
 
   const content = (
-    <Flex vertical gap={16} style={{ width: 280, padding: "4px 0" }}>
+    <Flex vertical gap={16} style={{ width: 360, padding: "4px 0" }}>
       <Flex vertical gap={8}>
         <Text type="secondary" style={{ fontSize: 12 }}>
           {t("player.playerStyle")}
         </Text>
         <Segmented
           block
+          size="small"
           value={coverStyle}
           onChange={(v) => {
             trackEvent({
@@ -52,6 +53,10 @@ const SkinSettings: React.FC<{ className?: string }> = ({ className }) => {
           options={[
             { label: t("player.styleDefault"), value: "square" },
             { label: t("player.styleVinyl"), value: "vinyl" },
+            { label: t("player.styleCd"), value: "cd" },
+            { label: t("player.styleCassette"), value: "cassette" },
+            { label: t("player.stylePolaroid"), value: "polaroid" },
+            { label: t("player.styleAmbient"), value: "ambient" },
           ]}
         />
       </Flex>

@@ -3,12 +3,28 @@
  * 相当于「内置插件」，优先级低于 VIP 播放器主题插件（playerThemeStore）——
  * 插件定义了的键以插件为准，插件没定义/非 VIP 时以本地选择为准。
  *
- * 当前只有 coverStyle（square 默认 / vinyl 黑胶），与主题插件 coverStyle 同键。
+ * coverStyle 共六种（square/vinyl/cd/cassette/polaroid/ambient），与主题插件 coverStyle 同键。
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSyncExternalStore } from "react";
 
-export type CoverStyle = "square" | "vinyl";
+export type CoverStyle =
+  | "square"
+  | "vinyl"
+  | "cd"
+  | "cassette"
+  | "polaroid"
+  | "ambient";
+
+/** 合法样式白名单（hydrate 校验用，与 CoverStyle 保持同步） */
+const VALID_COVER_STYLES: CoverStyle[] = [
+  "square",
+  "vinyl",
+  "cd",
+  "cassette",
+  "polaroid",
+  "ambient",
+];
 
 interface PlayerSkinState {
   coverStyle: CoverStyle;
@@ -34,8 +50,8 @@ const hydrate = (): void => {
       if (raw) {
         try {
           const parsed = JSON.parse(raw);
-          if (parsed && (parsed.coverStyle === "vinyl" || parsed.coverStyle === "square")) {
-            state = { coverStyle: parsed.coverStyle };
+          if (parsed && VALID_COVER_STYLES.includes(parsed.coverStyle)) {
+            state = { coverStyle: parsed.coverStyle as CoverStyle };
           }
         } catch (e) {
           console.warn("Failed to parse persisted player skin", e);

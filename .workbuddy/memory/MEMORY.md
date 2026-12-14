@@ -2,6 +2,16 @@
 
 > 精简版。细节查 `docs/` 与每日日志。
 
+## 播放器封面样式（playerSkin，2026-12-11 扩为六种）
+- `CoverStyle = square | vinyl | cd | cassette | polaroid | ambient`（默认/黑胶/CD 镭射/卡带/拍立得/沉浸光晕），四端 + VIP 主题插件 schema enum 必须同步。
+- 落点：desktop `store/playerSkin.ts` + `config/uiPluginSchema.ts` + Player/index.tsx（CSS 变量 `--ad-detail-cover-style` 驱动）+ index.module.less + SkinSettings；mobile `store/playerSkin.ts` + `config/playerThemeSchema.ts` + components/CoverStyles.tsx（新）+ PlayerMoreModal + app/player.tsx；hm `theme/playerSkinStore.ets` + playerThemeSchema.ets + components/CoverStyles.ets（新）+ PlayerPage.ets；mini `src/store/playerSkin.ts`（新）+ pages/player + index.scss（mini 此前无皮肤系统）。
+- 优先级：VIP 主题插件 coverStyle > 本地皮肤 store；mobile/hm 判定插件任意合法值优先（不能只判断 vinyl，否则吞掉新样式）。
+- i18n：样式名在 common 包 `player` 与 `playerMore` 两个命名空间都要加（desktop 用前者，mobile/hm/mini 用后者），harmony 两份 locale 的 playerMore 段同步。
+- 坑：desktop LazyImage inline width/height 覆盖 less 尺寸（卡带标签 196×84/CD 112/vinyl 130/其余 220）；hm AppIconName 白名单收紧，无 albums-outline/image-outline/sparkles-outline（用 music-note/grid-outline/headphones）；hm CoverStyles.ets 须 import CoverImage。
+- ambient 真实节拍（2026-12-13 第一阶段）：desktop `services/audioAnalyser.ts`（AnalyserNode，`createMediaElementSource` 不可逆+跨源无 CORS 整路静音 → `<audio key={cors|plain}>` 按 `isCorsSafePlaybackUri` 换元素；回环两个 Rust 服务早已自带 ACAO:*）；mobile Android `modules/audio-visualizer`（Visualizer session 0 轮询 `getFft()`、原生对数分组，无 `dataCaptureMode` 属性）+ `services/audioVisualizer.ts`（RECORD_AUDIO 懒请求、连续 120 帧全零判 OEM 静默回退）。两端采样失败一律回退合成 barEnergy。iOS/hm 待服务端预分析（ffmpeg 能量包络），mini 不做。
+- **ambient 三段绑定（2026-12-14 desktop 已改，其他端待同步）**：封面←人声、环形短线分左右两组←左右声道（左右相同→镜像对称；单声道→只有一边跳）。desktop `RealtimeRhythm` 字段由 `{bars,beat}` 改为 `{left,right,vocal,stereo}`；音频图 `src→destination` 直出 + `src→ChannelSplitter(2)→analyserL/R`（**先连 destination 再建分析链**，失败不变哑）；**慢速 AGC**（TAU 1.6s/TARGET 0.34）取代峰值归一（峰值归一会把持续有声的音乐整体钉在满格）再乘静态轮廓 SHAPE_MIN 0.55 避免整圈同步齐跳；人声=300–3400Hz 以 1.2kHz 为中心对数高斯 + 独立 AGC。`CoverStyles.tsx` 用 `ringSlot(i,total,bandCount)`：半步错位让中轴不落元素、镜像对共享同一频段 → 左右严格镜像。**真实频谱下不可再叠 `energyWithBeatFloor`**（公共底噪会破坏「各跟各声道」）。实测：mono 右路全 0、dual_same L/R 差 0.001、stereo 差 0.29，28/28 段全动。详见 `2026-12-14.md`。
+- hvigorw 无全局命令，用 `/Applications/DevEco-Studio.app/Contents/tools/hvigor/bin/hvigorw` + `DEVECO_SDK_HOME=/Applications/DevEco-Studio.app/Contents/sdk` + `env -u NODE_OPTIONS`；构建后跑 `bash scripts/harmony-cleanup.sh`。
+
 ## 绿联音乐（UGOS Pro com.ugreen.music，2026-11-27 packages+desktop 接入）
 - 网关 `/ugreen/v1`，信封 code=200 成功；**CORS 全开放**，鉴权是 query `?token=`（api_token），媒体 `get_file?file_path=` 自带凭据+Range → **无 transport/媒体代理**（比飞牛简单得多）。
 - 登录：`verify/check` 响应头 `X-Rsa-Token`（公钥，每次轮换）→ RSA PKCS#1 v1.5 加密密码（adapter/ugreen/rsa.ts 纯 BigInt 实现）→ `verify/login` 得 token。

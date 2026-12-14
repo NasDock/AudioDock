@@ -516,3 +516,23 @@ model PlayEvent {
   @@index([userId, albumId])
   @@index([userId, artistId])
 }
+
+/// 曲目节奏包络缓存（动感光晕皮肤用）：
+/// 每 50ms 一帧、每帧 8 个对数频带能量（0-255），base64 编码存储。
+/// 来源两种：audiodock 源由服务端 ffmpeg 离线解码生成；第三方源（subsonic/emby/fnos/ugreen…）
+/// 服务端拿不到媒体流，由 desktop 本地解码后回传（POST /track/rhythm）。
+model TrackRhythm {
+  id         Int      @id @default(autoincrement())
+  /// 曲目唯一键：`<source>:<trackId>`，如 audiodock:123 / fnos:abc-def
+  key        String   @unique
+  /// 帧间隔（毫秒），固定 50
+  intervalMs Int      @default(50)
+  /// 频带数，固定 8
+  bands      Int      @default(8)
+  /// 曲目时长（毫秒，包络覆盖范围）
+  durationMs Int      @default(0)
+  /// base64(Uint8Array)，每帧 bands 个字节，按帧顺序排列
+  frames     String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}

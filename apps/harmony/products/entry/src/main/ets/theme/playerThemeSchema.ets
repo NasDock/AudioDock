@@ -126,7 +126,10 @@ function validateEnum(keyType: KeyType, v: Object): boolean {
   if (typeof v !== 'string') return false;
   const s = v as string;
   if (keyType === 'align') return s === 'left' || s === 'center' || s === 'right';
-  if (keyType === 'coverStyle') return s === 'square' || s === 'vinyl';
+  if (keyType === 'coverStyle') {
+    return s === 'square' || s === 'vinyl' || s === 'cd' || s === 'cassette' ||
+      s === 'polaroid' || s === 'ambient';
+  }
   if (keyType === 'tonearm') return s === 'none' || s === 'basic';
   return false;
 }

@@ -66,6 +66,8 @@ import { UserTrackLikeService } from './services/user-track-like';
 import { WebDavConfigService } from './services/webdav-config.service';
 import { MetadataPluginService } from './services/metadata-plugin.service';
 import { ImageOptimizeService } from './services/image-optimize.service';
+import { RhythmController } from './controllers/rhythm';
+import { RhythmService } from './services/rhythm';
 
 @Module({
   imports: [
@@ -123,6 +125,7 @@ import { ImageOptimizeService } from './services/image-optimize.service';
     MetadataPluginsController,
     WebDavSyncController,
     ImageOptimizeController,
+    RhythmController,
   ],
   providers: [
     UserService,
@@ -166,6 +169,7 @@ import { ImageOptimizeService } from './services/image-optimize.service';
     WebDavConfigService,
     MetadataPluginService,
     ImageOptimizeService,
+    RhythmService,
   ],
 })
 export class AppModule {}

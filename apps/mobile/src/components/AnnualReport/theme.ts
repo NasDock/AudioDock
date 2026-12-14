@@ -1,23 +1,70 @@
 /**
  * 年度收听报告视觉常量。
  *
- * 报告页恒为深色（对齐播放详情页的处理）：年报是沉浸式阅读场景，
- * 不跟随系统主题，避免用户浅色模式下截图分享时观感不一致。
+ * 每页一个低饱和柔彩底色（ins 风），文字按底色深浅自动切换。
+ * 通过 Context 传给所有卡片组件，保证截图时整页配色一致。
  */
-export const AR_COLORS = {
-  bg: "#0B0B10",
-  card: "#16161E",
-  cardAlt: "#1E1E28",
+import { createContext, useContext } from "react";
+
+export interface PagePalette {
+  bg: string;
+  /** 柔光装饰色（半透明） */
+  glow: string;
+  text: string;
+  sub: string;
+  faint: string;
+  accent: string;
+  accentSoft: string;
+  bar: string;
+  divider: string;
+  /** 深色底 = true，封面等深色页用 */
+  dark: boolean;
+}
+
+const darkPalette = (bg: string, glow: string, accent: string): PagePalette => ({
+  bg,
+  glow,
   text: "#FFFFFF",
-  sub: "#A0A0B0",
-  faint: "#5E5E6E",
-  accent: "#E9C46A",
-  accentSoft: "rgba(233, 196, 106, 0.16)",
-  blue: "#6C9BFF",
-  blueSoft: "rgba(108, 155, 255, 0.16)",
-  bar: "#2A2A36",
-  divider: "rgba(255, 255, 255, 0.08)",
-};
+  sub: "rgba(255,255,255,0.72)",
+  faint: "rgba(255,255,255,0.42)",
+  accent,
+  accentSoft: `${accent}33`,
+  bar: "rgba(255,255,255,0.12)",
+  divider: "rgba(255,255,255,0.12)",
+  dark: true,
+});
+
+const lightPalette = (bg: string, glow: string, accent: string): PagePalette => ({
+  bg,
+  glow,
+  text: "#2C2A35",
+  sub: "#666273",
+  faint: "#9B97A6",
+  accent,
+  accentSoft: `${accent}22`,
+  bar: "rgba(60,50,80,0.10)",
+  divider: "rgba(60,50,80,0.08)",
+  dark: false,
+});
+
+/** 一页一个柔彩底色，顺序与 buildReportPages 一致 */
+export const PAGE_PALETTES: PagePalette[] = [
+  darkPalette("#1A1733", "#7B6CFF55", "#E9C46A"), // 封面：深蓝紫
+  lightPalette("#FDEDE8", "#FFB39A55", "#D96B4F"), // 总量：蜜桃
+  lightPalette("#E8F0FD", "#7FA8FF55", "#4A72C4"), // 月度：柔蓝
+  lightPalette("#FFF3D6", "#FFD16655", "#B8860B"), // 时段：奶油黄
+  lightPalette("#E6F4EA", "#7BD8A055", "#3E8E5A"), // 星期：薄荷绿
+  lightPalette("#F2E8FC", "#C79AFF55", "#8B5CB8"), // 专辑：薰衣草
+  lightPalette("#FFE9EE", "#FF9BB055", "#C4567A"), // 艺人：樱花粉
+  lightPalette("#E2F5F7", "#7FD6DF55", "#3B8C96"), // 单曲：青瓷
+  lightPalette("#FFF0E4", "#FFBE8555", "#C17432"), // 构成：杏色
+  lightPalette("#EDEAF8", "#A99BF055", "#6E5CB0"), // 年度之最：淡紫
+  lightPalette("#F3F2F0", "#C9C4BC55", "#7A7268"), // 数据说明：雾灰
+];
+
+const ReportThemeContext = createContext<PagePalette>(PAGE_PALETTES[0]);
+export const ReportThemeProvider = ReportThemeContext.Provider;
+export const useReportTheme = () => useContext(ReportThemeContext);
 
 export const AR_LAYOUT = {
   horizontalPadding: 28,

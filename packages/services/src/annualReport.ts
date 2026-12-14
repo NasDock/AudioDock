@@ -45,6 +45,8 @@ export interface AnnualReportAlbumItem {
 export interface AnnualReportArtistItem {
   artistId: number | null;
   name: string;
+  /** 艺人头像，来自 Artist.avatar（可能为空） */
+  avatar: string | null;
   plays: number;
   completedCount: number;
   distinctTracks: number;
@@ -55,7 +57,7 @@ export interface AnnualReport {
   year: number;
   generatedAt: string;
   timezoneOffsetMinutes: number;
-  dataSource: "playEvent" | "legacy";
+  dataSource: "playEvent" | "legacy" | "mixed";
   notes: string[];
   coverage: {
     listen: AnnualReportCoverage;
