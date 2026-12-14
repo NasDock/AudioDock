@@ -2,9 +2,9 @@
  * 真实音频频谱（动感光晕用）：Web Audio 挂到主播放 <audio> 上，rAF 每帧采样，
  * 替代本地合成节奏（barEnergy）。
  *
- * 三路输出，对应动感光晕的三段视觉：
- * - vocal：人声频段（300–3400Hz 加权，中心 1.2kHz）包络 → 中心封面的呼吸/光晕；
- * - left / right：左右声道各自的频段能量 → 环形短线分成左右两组，各跟各的声道。
+ * 两路输出，对应动感光晕的左右两组视觉：
+ * - left / right：左右声道各自的频段能量 → 环形短线分成左右两组，各跟各的声道；
+ *   封面呼吸取两声道低频段（节拍）能量，不单独做人声频段解析。
  *
  * 声道语义（ChannelSplitterNode 的 channelInterpretation 是 discrete，不做混音）：
  * - 立体声且左右内容不同 → 左右两组各跳各的，不对称；
@@ -49,8 +49,8 @@ let analyserL: AnalyserNode | null = null;
 let analyserR: AnalyserNode | null = null;
 /** 0 增益汇点：AnalyserNode 不接到 destination 时可能不被音频图 pull，用它兜底 */
 let sink: GainNode | null = null;
-let freqL: Uint8Array<ArrayBuffer> | null = null;
-let freqR: Uint8Array<ArrayBuffer> | null = null;
+let freqL: Float32Array<ArrayBuffer> | null = null;
+let freqR: Float32Array<ArrayBuffer> | null = null;
 /** 已挂接过的元素（createMediaElementSource 同元素只能调一次，重复调会 throw） */
 const wiredElements = new WeakSet<HTMLAudioElement>();
 let attachedEl: HTMLAudioElement | null = null;
@@ -67,18 +67,15 @@ let zeroStreak = 0;
 let spectrumActive = false;
 
 // ───────────────────────── 采样状态
-/** 每声道频段的平滑输出与慢速 AGC 电平 */
+/** 每声道频段的平滑输出与慢速基线（差值映射用） */
 let smoothL: number[] = [];
 let smoothR: number[] = [];
 let levelL: number[] = [];
 let levelR: number[] = [];
-/** 人声包络（快攻慢放）与它的慢速 AGC 电平 */
-let vocalLevel = 0;
-let vocalAgc = 0.15;
 let lastSampleAt = 0;
 
 // ───────────────────────── 调参区（观感相关）
-/** 1024 点 FFT：512 个 bin、43Hz/bin，足够分出 28 段 + 人声带；窗口 23ms 跟手 */
+/** 1024 点 FFT：512 个 bin、43Hz/bin，足够分出 28 段；窗口 23ms 跟手 */
 const FFT_SIZE = 1024;
 /** 对数分组覆盖主要音乐能量所在的 40Hz–12kHz，避免把高频段铺到近乎静音的 Nyquist */
 const MIN_BIN_HZ = 40;
@@ -86,32 +83,35 @@ const MAX_BIN_HZ = 12000;
 /**
  * 频谱倾斜补偿：音乐能量天然随频率陡降（低频高、高频贴地），
  * 按频段线性提升 1 → 1+TILT_GAIN，避免高频那几段常年不动。
+ * 不能太大：乘到接近 1 会把频段钉在满格，差值映射就看不到起伏了。
  */
-const TILT_GAIN = 1.6;
-/** 噪声门限（/255）：低于它视为静音，防止 AGC 把底噪放大成抖动 */
-const NOISE_GATE = 3;
+const TILT_GAIN = 0.8;
+/** 归一化后的频谱噪声门限：min/max=-100/0dBFS 时 0.10 约等于 -90dBFS */
+const NOISE_FLOOR = 0.1;
 /**
- * 慢速 AGC 只补偿歌曲/频段间的长期响度差；窗口必须明显长于音节与音符，
- * 否则持续人声的 2–4Hz 包络也会被归一化掉，整圈看起来静止。
+ * 慢速基线：只跟踪长期响度差，时间常数明显长于拍点/音节（0.2–0.5s），
+ * 这样瞬时起伏全落在「当前值 - 基线」的差值里。
  */
-const AGC_TAU = 6.0;
-const AGC_TARGET = 0.34;
+const BASE_TAU = 3.0;
+const BASE_MIN = 0.08;
 /**
- * 频谱轮廓：AGC 把各段平均电平拉平后，完全一致会让整圈「同步齐跳」显得假。
- * 再按频段施加一条静态轮廓（底部低频 1.0 → 顶部高频 SHAPE_MIN），
- * 于是整圈都在跳，但底部一圈长、顶部一圈短，轮廓仍然可辨。
+ * 差值映射（关键）：v = 视觉中位 + (当前能量 - 基线) × 增益。
+ * 绝不能用比值 g/基线 —— 持续音乐下 g≈基线，比值恒等于 1，短线被钉在中位不动；
+ * 也不能用 g/近期峰值 —— 强瞬态把峰值顶高后长期压住，同样静止。
+ * 只有直接放大差值，才能让每一段随自己的频谱起伏而明显跳动。
  */
-const SHAPE_MIN = 0.55;
-/** AGC 电平下限：太安静的频段不会被放大到底噪 */
-const AGC_MIN_LEVEL = 0.06;
-/** 人声频段（Hz）：电话带 300–3400，权重中心 1.2kHz（基频/共振峰/齿音都在内，鼓和贝斯被排除） */
-const VOCAL_LO_HZ = 300;
-const VOCAL_HI_HZ = 3400;
-const VOCAL_CENTER_HZ = 1200;
-const VOCAL_WIDTH_OCT = 1.1;
-const VOCAL_AGC_TAU = 4.0;
-const VOCAL_AGC_TARGET = 0.4;
-const VOCAL_MIN_LEVEL = 0.08;
+const DEV_GAIN = 5.0;
+const VISUAL_MID = 0.42;
+/**
+ * 频段能量采用「均值为主、峰值为辅」。只取峰值时，持续伴奏的稳定音会占住
+ * 整个宽频段的同一个 bin，其余 bin 的变化完全反映不到视觉上。
+ */
+const PEAK_MIX = 0.25;
+/**
+ * 频谱轮廓：差值映射让各段都在跳，再按频段施加一条静态轮廓
+ * （低频 1.0 → 高频 SHAPE_MIN），保留高低频一圈长一圈短的层次，不整圈齐平。
+ */
+const SHAPE_MIN = 0.75;
 
 /**
  * 把元素接入 Web Audio 图（幂等）。声音仍原样直出 destination，听感不变；
@@ -130,6 +130,11 @@ export const attachAudioAnalyser = (audio: HTMLAudioElement): boolean => {
       const make = (): AnalyserNode => {
         const a = audioCtx!.createAnalyser();
         a.fftSize = FFT_SIZE;
+        // 默认 maxDecibels=-30 会把持续伴奏所在的频段全部钉在满格，
+        // 后续归一化看不到任何偏差，反映到画面就是中段短线长期静止。
+        // 用 0dBFS 上限保留完整幅度范围，避免削顶。
+        a.minDecibels = -100;
+        a.maxDecibels = 0;
         a.smoothingTimeConstant = 0; // 平滑自己做（快攻慢放），原始瞬态更跟手
         return a;
       };
@@ -151,8 +156,8 @@ export const attachAudioAnalyser = (audio: HTMLAudioElement): boolean => {
     // 借 play 事件把可能被自动播放策略挂起的 AudioContext 拉起来。
     audio.addEventListener("play", resumeAudioContext);
 
-    if (!freqL) freqL = new Uint8Array(analyserL.frequencyBinCount);
-    if (!freqR) freqR = new Uint8Array(analyserR.frequencyBinCount);
+    if (!freqL) freqL = new Float32Array(analyserL.frequencyBinCount);
+    if (!freqR) freqR = new Float32Array(analyserR.frequencyBinCount);
     wiredElements.add(audio);
     attachedEl = audio;
     resetAnalyserForTrack();
@@ -171,7 +176,7 @@ export const resumeAudioContext = (): void => {
   }
 };
 
-/** 切歌重置：清诊断计数 / 平滑历史 / AGC 电平（Player 换 src 时调用） */
+/** 切歌重置：清诊断计数 / 平滑历史 / 基线（Player 换 src 时调用） */
 export const resetAnalyserForTrack = (): void => {
   zeroStreak = 0;
   spectrumActive = false;
@@ -179,18 +184,14 @@ export const resetAnalyserForTrack = (): void => {
   smoothR = [];
   levelL = [];
   levelR = [];
-  vocalLevel = 0;
-  vocalAgc = 0.15;
   lastSampleAt = 0;
 };
 
 export interface RealtimeRhythm {
-  /** 左声道 count 段频谱 0..1（对数分组 + 倾斜补偿 + 慢速 AGC + 快攻慢放） */
+  /** 左声道 count 段频谱 0..1（对数分组 + 倾斜补偿 + 差值映射 + 快攻慢放） */
   left: number[];
   /** 右声道 count 段频谱 0..1 */
   right: number[];
-  /** 人声频段包络 0..1（封面呼吸 / 光晕用） */
-  vocal: number;
   /** 右声道当前帧是否有信号（false = 单声道或右路静音） */
   stereo: boolean;
 }
@@ -220,12 +221,20 @@ export const sampleRealtimeRhythm = (count: number): RealtimeRhythm | null => {
     return null;
   }
 
-  aL.getByteFrequencyData(fL);
-  aR.getByteFrequencyData(fR);
+  aL.getFloatFrequencyData(fL);
+  aR.getFloatFrequencyData(fR);
 
+  // 浮点 dB 先映射到 AnalyserNode 的 0..1 动态范围。不要用 getByteFrequencyData：
+  // 小幅频谱变化会被 8 位量化抹平，后续 AGC/对比度无从恢复。
   let sumL = 0;
   let sumR = 0;
+  const rangeL = aL.maxDecibels - aL.minDecibels;
+  const rangeR = aR.maxDecibels - aR.minDecibels;
   for (let i = 0; i < fL.length; i++) {
+    const dbL = fL[i];
+    const dbR = fR[i];
+    fL[i] = Number.isFinite(dbL) ? clamp01((dbL - aL.minDecibels) / rangeL) : 0;
+    fR[i] = Number.isFinite(dbR) ? clamp01((dbR - aR.minDecibels) / rangeR) : 0;
     sumL += fL[i];
     sumR += fR[i];
   }
@@ -267,19 +276,19 @@ export const sampleRealtimeRhythm = (count: number): RealtimeRhythm | null => {
   if (smoothL.length !== count) {
     smoothL = new Array(count).fill(0);
     smoothR = new Array(count).fill(0);
-    levelL = new Array(count).fill(AGC_MIN_LEVEL);
-    levelR = new Array(count).fill(AGC_MIN_LEVEL);
+    levelL = new Array(count).fill(BASE_MIN);
+    levelR = new Array(count).fill(BASE_MIN);
   }
 
-  // 快攻慢放 / AGC 系数：按 dt 归一到 60fps 基准
+  // 快攻慢放 / 基线系数：按 dt 归一到 60fps 基准
   const release = Math.pow(0.82, dt * 60);
   const attack = Math.pow(0.35, dt * 60);
-  const agcK = 1 - Math.exp(-dt / AGC_TAU);
+  const baseK = 1 - Math.exp(-dt / BASE_TAU);
   const span = Math.max(1, count - 1);
 
   /** 单声道频谱 → count 段 0..1 */
   const bandsOf = (
-    freq: Uint8Array<ArrayBuffer>,
+    freq: Float32Array<ArrayBuffer>,
     smooth: number[],
     level: number[],
   ): number[] => {
@@ -291,17 +300,25 @@ export const sampleRealtimeRhythm = (count: number): RealtimeRhythm | null => {
         Math.floor(minBin * Math.pow(maxBin / minBin, (i + 1) / count)),
       );
       let peakBin = 0;
+      let sumBin = 0;
+      let binCount = 0;
       for (let b = start; b < end && b < bins; b++) {
         if (freq[b] > peakBin) peakBin = freq[b];
+        sumBin += freq[b];
+        binCount += 1;
       }
-      // 噪声门限：低于门限视为静音，避免 AGC 把底噪放大成抖动
-      const raw = peakBin < NOISE_GATE ? 0 : peakBin / 255;
+      // 宽频段取峰值会被持续伴奏的稳定音占满；均值为主保留整段起伏，
+      // 少量峰值保住鼓点与齿音的瞬态。门限仍看峰值，避免整段底噪被放大。
+      const meanBin = binCount > 0 ? sumBin / binCount : 0;
+      const blendedBin = meanBin * (1 - PEAK_MIX) + peakBin * PEAK_MIX;
+      const raw = peakBin < NOISE_FLOOR ? 0 : blendedBin;
       const g = clamp01(raw * (1 + (i / span) * TILT_GAIN));
-      // 慢速 AGC：每段把自己的慢速平均电平拉到同一高度（整圈都在跳），
-      // 瞬时鼓点/音符仍能顶到 1；AGC 不跟踪静音帧，安静段不会被瞬间拉满
-      if (g > 0) level[i] += (g - level[i]) * agcK;
-      const agc = (g / Math.max(level[i], AGC_MIN_LEVEL)) * AGC_TARGET;
-      const v = clamp01(agc * (1 - (i / span) * (1 - SHAPE_MIN)));
+      // 慢速基线只吸收长期响度差；瞬时起伏全部留在差值里被放大。
+      if (g > 0) level[i] += (g - level[i]) * baseK;
+      const deviation = g - level[i];
+      const v = clamp01(
+        (VISUAL_MID + deviation * DEV_GAIN) * (1 - (i / span) * (1 - SHAPE_MIN)),
+      );
       const prev = smooth[i];
       smooth[i] =
         v > prev ? prev + (v - prev) * (1 - attack) : prev * release + v * (1 - release);
@@ -310,37 +327,9 @@ export const sampleRealtimeRhythm = (count: number): RealtimeRhythm | null => {
     return out;
   };
 
-  const left = bandsOf(fL, smoothL, levelL);
-  const right = bandsOf(fR, smoothR, levelR);
-
-  // 人声包络：300–3400Hz 以 1.2kHz 为中心的对数高斯加权平均。
-  // 单声道时右路静音，按「有信号的声道数」归一，避免人声被稀释一半。
-  const vLo = Math.max(1, Math.round((VOCAL_LO_HZ / nyquist) * bins));
-  const vHi = Math.min(bins - 1, Math.round((VOCAL_HI_HZ / nyquist) * bins));
-  let accL = 0;
-  let accR = 0;
-  let wSum = 0;
-  for (let b = vLo; b <= vHi; b++) {
-    const hz = (b / bins) * nyquist;
-    const w = Math.exp(-Math.pow(Math.log2(hz / VOCAL_CENTER_HZ) / VOCAL_WIDTH_OCT, 2));
-    accL += (fL[b] / 255) * w;
-    accR += (fR[b] / 255) * w;
-    wSum += w;
-  }
-  const activeCh = (sumL > 0 ? 1 : 0) + (sumR > 0 ? 1 : 0);
-  const vocalRaw =
-    wSum > 0 ? (accL + accR) / wSum / Math.max(1, activeCh) : 0;
-  if (vocalRaw > 0) {
-    vocalAgc += (vocalRaw - vocalAgc) * (1 - Math.exp(-dt / VOCAL_AGC_TAU));
-  }
-  const vNorm = clamp01(
-    (vocalRaw / Math.max(vocalAgc, VOCAL_MIN_LEVEL)) * VOCAL_AGC_TARGET,
-  );
-  // 快攻慢放：字头立刻顶上去，尾音缓慢回落
-  vocalLevel =
-    vNorm > vocalLevel
-      ? vocalLevel + (vNorm - vocalLevel) * (1 - Math.pow(0.3, dt * 60))
-      : vocalLevel * Math.pow(0.86, dt * 60) + vNorm * (1 - Math.pow(0.86, dt * 60));
-
-  return { left, right, vocal: clamp01(vocalLevel), stereo: sumR > 0 };
+  return {
+    left: bandsOf(fL, smoothL, levelL),
+    right: bandsOf(fR, smoothR, levelR),
+    stereo: sumR > 0,
+  };
 };

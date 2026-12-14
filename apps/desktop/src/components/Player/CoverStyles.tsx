@@ -6,8 +6,8 @@
  * - cassette：主题色外壳 + 浅色标签（小封面 + SIDE A · 60 MIN + 歌名）+ 黑色带窗内
  *   8 辐条双转轴，播放时 3.2s/圈 旋转；
  * - polaroid：三张相纸堆叠（-9°/7°/-2°）+ 底部手写体歌名/歌手/日期（静态，不随播放动）；
- * - ambient：中心圆形封面呼吸跟人声，56 根环形短线 + 24 束光线分左右两组，
- *   各跟左右声道频谱（详见下方 AmbientCover 注释）。
+ * - ambient：中心圆形封面呼吸跟左右声道低频节拍，56 根环形短线 + 24 束光线
+ *   分左右两组，各跟左右声道频谱（详见下方 AmbientCover 注释）。
  *
  * 动效：旋转走 CSS animation-play-state（暂停停在当前帧，恢复续转，同 mobile useSpin）；
  * 光晕走 rAF 写 CSS 变量 + 频谱条直写 DOM（不重渲染 React 树），暂停冻结时钟、恢复续接
@@ -18,7 +18,7 @@
  */
 import React, { useEffect, useMemo, useRef } from "react";
 import LazyImage from "../LazyImage";
-import { barEnergy, beatEnvelope, energyWithBeatFloor, rhythmSeed, vocalEnvelope } from "../../utils/audioRhythm";
+import { barEnergy, beatEnvelope, energyWithBeatFloor, rhythmSeed } from "../../utils/audioRhythm";
 import { sampleRealtimeRhythm } from "../../services/audioAnalyser";
 import { rgba, shade, tint } from "../../hooks/useCoverDominantColor";
 import type { Rgb } from "../../hooks/useCoverDominantColor";
@@ -304,11 +304,11 @@ export const PolaroidCover: React.FC<ArtProps> = ({
 // ─────────────────────────────────────────────────────────────────
 // 沉浸光晕：中心圆形封面 + 24 束放射光线 + 56 根环形短线，全部取自封面主题色。
 //
-// 三段视觉各绑一路音频信号（services/audioAnalyser.ts）：
-// - 中心封面呼吸/光晕   ← 人声频段包络（300–3400Hz）
+// 视觉信号全部来自左右声道频谱（services/audioAnalyser.ts），不做人声解析：
+// - 中心封面呼吸/光晕   ← 左右声道低频段（节拍）
 // - 环形短线 & 光线 右半 ← 右声道频谱
 // - 环形短线 & 光线 左半 ← 左声道频谱
-// 左右按竖直中轴严格镜像取同一频段，所以：左右内容相同 → 视觉镜像对称；
+// 左右按竖直中轴严格镜像取同一频段（低频在底、高频在顶）：左右内容相同 → 视觉镜像对称；
 // 单声道媒体右路恒静音 → 只有左半圈跳，右半圈静止在最短态。
 //
 // rAF 只写 CSS 变量 / DOM style，不触发 React 重渲染；暂停冻结本地时钟（timeRef），
@@ -319,7 +319,7 @@ const AMBIENT_RAYS = 24; // 放射光线总数（每侧 12）
 const HALF_BARS = AMBIENT_BARS / 2;
 
 /**
- * 环形元素的几何与频段映射。
+ * 环形元素的几何与频段映射（左右镜像对称）。
  * 半步错位（i+0.5）让竖直中轴上不落任何元素，镜像对（i, total-1-i）共享同一频段，
  * 因此左右两侧在同一组信号下严格镜像对称。频段按「低频在底部、高频在顶部」排布。
  * bandCount 允许大于每侧元素数（光线 12 束从 28 段里抽样），保证左右取到同一段。
@@ -351,7 +351,7 @@ export const AmbientCover: React.FC<ArtProps> = ({
   const orbD = size * 0.5; // 中心封面直径
   const radius = size * 0.433; // 频谱环半径
   const barW = Math.max(1.5, size * 0.007);
-  const barH = size * 0.14;
+  const barH = size * 0.12;
   // 放射光线：束心半径 0.37（封面缘 0.25 与频谱环 0.433 之间），比频谱条更细更长
   const rayRadius = size * 0.37;
   const rayW = Math.max(2, size * 0.008);
@@ -382,10 +382,12 @@ export const AmbientCover: React.FC<ArtProps> = ({
       // null 时回退本地合成节奏（暂停态 / 第三方直连源 / 挂接失败）。
       // 每声道 HALF_BARS 段，短线左右各取自己那一路。
       const rt = sampleRealtimeRhythm(HALF_BARS);
-      // 封面呼吸：绑人声包络（真实人声频段优先，回退合成人声）
-      const vocal = rt ? rt.vocal : vocalEnvelope(t, seed);
-      el.style.setProperty("--cs-breathe", vocal.toFixed(3));
-      el.style.setProperty("--cs-vocal", vocal.toFixed(3));
+      // 封面呼吸：只取左右声道低频段的能量（节拍），不解析人声。
+      // 真实频谱取两路低频均值；回退时用合成拍点，视觉语义一致。
+      const breathe = rt
+        ? Math.max(rt.left[0], rt.right[0])
+        : beatEnvelope(t, seed);
+      el.style.setProperty("--cs-breathe", breathe.toFixed(3));
 
       // 合成兜底才混入全局拍点底噪；真实频谱下每段已自适应归一，
       // 不再叠加公共分量 —— 否则左右两路会被同一份底噪带起来，破坏「各跟各声道」。
@@ -486,13 +488,13 @@ export const AmbientCover: React.FC<ArtProps> = ({
         />
       ))}
 
-      {/* 中心圆形封面：主题色发光 + 斜向高光，呼吸与光晕强度都跟人声包络 */}
+      {/* 中心圆形封面：主题色发光 + 斜向高光，呼吸与光晕强度都跟左右低频节拍 */}
       <div
         className={styles.ambientOrb}
         style={{
           width: orbD,
           height: orbD,
-          boxShadow: `0 0 calc(${size * 0.1}px + var(--cs-vocal, 0) * ${size * 0.1}px) ${rgba(accent, 0.7)}`,
+          boxShadow: `0 0 calc(${size * 0.1}px + var(--cs-breathe, 0) * ${size * 0.1}px) ${rgba(accent, 0.7)}`,
           transform: `scale(calc(1 + var(--cs-breathe, 0) * 0.07))`,
         }}
       >
