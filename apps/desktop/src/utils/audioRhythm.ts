@@ -41,6 +41,20 @@ export const barEnergy = (
 };
 
 /**
+ * 合成人声包络（真实频谱不可用时的兜底）：慢速乐句起伏 + 音节抖动 + 少量拍点。
+ * 只在没有 AnalyserNode 数据时使用，语义与 audioAnalyser 的 vocal 一致（0..1，驱动封面呼吸）。
+ */
+export const vocalEnvelope = (timeSec: number, seed: number): number => {
+  const bpm = 88 + (seed % 48);
+  // 乐句级起伏（约 1 句/秒量级）
+  const phrase = 0.5 + 0.5 * Math.sin(timeSec * (0.9 + (seed % 7) * 0.11) + seed * 0.017);
+  // 音节级抖动（八分音符）
+  const syllable = Math.abs(Math.sin(timeSec * (bpm / 60) * 2 + seed * 0.03));
+  const beat = beatEnvelope(timeSec, seed, 0.15);
+  return clamp01(phrase * 0.45 + syllable * 0.35 + beat * 0.2);
+};
+
+/**
  * 能量混合全局节拍底噪：floor 是随拍点起伏的公共分量权重（0~1）。
  *
  * 频谱条的能量按「低频→高频」线性映射到圆周角度，低频段持续高能量、高频段
