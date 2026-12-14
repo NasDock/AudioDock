@@ -362,12 +362,36 @@ export const PolaroidCover: React.FC<ArtProps> = ({
 };
 
 // ─────────────────────────────────────────────────────────────────
-// 沉浸光晕（参照用户 demo 的动效）：中心圆形封面呼吸 +
-// 24 束放射光线随音律伸缩 + 56 根环形音频频谱条随节奏跳动。
+// 沉浸光晕（对齐 desktop）：中心圆形封面呼吸 +
+// 24 束放射光线 + 56 根环形频谱条，左右镜像对称取同一路频段。
+// 视觉能量走真实频谱差值映射（services/spectrumVisual.ts），不做人声解析、
+// 真实数据不叠公共拍点；仅合成回退才混入拍点底噪。
+// mobile 无左右声道分离（Android 全局混音 / 服务端包络单路），左右两半镜像同一路，
+// 等价于 desktop 单声道 / 双声道同内容时的表现。
 // 颜色全部取自封面主题色。暂停：频谱/光线停帧、封面停在当前帧并续接。
 const AMBIENT_BARS = 56;
 /** 放射光线束数（与频谱条错开采样：barEnergy 的 index 取 i*2+1） */
 const AMBIENT_RAYS = 24;
+/** 每路频段数（左右镜像取同一频段，与 desktop 一致） */
+const HALF_BARS = AMBIENT_BARS / 2;
+
+/**
+ * 环形元素的几何与频段映射（左右镜像对称，与 desktop 一致）。
+ * 半步错位（i+0.5）让竖直中轴上不落任何元素，镜像对（i, total-1-i）共享同一频段，
+ * 因此左右两侧严格镜像对称；频段按「低频在底部、高频在顶部」排布。
+ * mobile 的真实频谱是单路全局混音（无左右声道分离），左右两半取同一路频段，
+ * 等价于 desktop 单声道 / 双声道同内容时的自然表现。
+ */
+const ringSlot = (i: number, total: number, bandCount: number) => {
+  const half = total / 2;
+  const isRight = i < half; // deg ∈ (0,180) 落右半圈
+  const slot = isRight ? i : total - 1 - i; // 到中轴顶部的序号 0..half-1
+  const band = Math.min(
+    bandCount - 1,
+    Math.round(((half - 1 - slot) / Math.max(1, half - 1)) * (bandCount - 1)),
+  );
+  return { deg: ((i + 0.5) * 360) / total, band };
+};
 
 export const AmbientCover: React.FC<ArtProps> = ({
   uri,
@@ -454,25 +478,29 @@ export const AmbientCover: React.FC<ArtProps> = ({
       lastTsRef.current = ts;
       const t = (timeRef.current += dt);
       // 优先级：服务端包络（按播放位置）→ Android 实时 Visualizer → 本地合成节奏
+      // 真实频谱走差值映射（services/spectrumVisual.ts），每条频段随自身起伏跳动；
+      // 合成回退才叠加公共拍点底噪，避免左右两路被同一拍点带起来。
       const anchor = posAnchorRef.current;
       const estPos = anchor.pos + (Date.now() - anchor.at) / 1000;
-      const env = trackId != null ? sampleEnvelopeRhythm(AMBIENT_BARS, estPos) : null;
-      const rt = env ? null : sampleRealtimeRhythm(AMBIENT_BARS);
+      const env = trackId != null ? sampleEnvelopeRhythm(HALF_BARS, estPos) : null;
+      const rt = env ? null : sampleRealtimeRhythm(HALF_BARS);
       const live = env ?? rt;
-      // 全局拍点：能量与拍点按 65/35 混合，让落在低/高频段（原本几乎不动）
-      // 的象限也随拍点起伏，整圈光环都动起来，同时保留原有频段轮廓。
-      const beat = live ? live.beat : beatEnvelope(t, seed);
+      const fallbackBeat = live ? 0 : beatEnvelope(t, seed);
+      const energy = (raw: number) =>
+        live ? raw : energyWithBeatFloor(raw, fallbackBeat);
       for (let i = 0; i < AMBIENT_BARS; i++) {
-        const raw = live ? live.bars[i] : barEnergy(t, seed, i, AMBIENT_BARS);
-        bars[i].setValue(energyWithBeatFloor(raw, beat));
+        const { band } = ringSlot(i, AMBIENT_BARS, HALF_BARS);
+        const raw = live ? live.bars[band] : barEnergy(t, seed, band, HALF_BARS);
+        bars[i].setValue(energy(raw));
       }
-      // 24 束放射光线：与频谱条错开采样（i*2+1），同拍点体系
+      // 24 束放射光线：从 HALF_BARS 段里抽样，同频段体系
       for (let i = 0; i < AMBIENT_RAYS; i++) {
-        const raw = live ? live.bars[(i * 2 + 1) % live.bars.length] : barEnergy(t, seed, i * 2 + 1, AMBIENT_RAYS);
-        rays[i].setValue(energyWithBeatFloor(raw, beat));
+        const { band } = ringSlot(i, AMBIENT_RAYS, HALF_BARS);
+        const raw = live ? live.bars[band] : barEnergy(t, seed, band, HALF_BARS);
+        rays[i].setValue(energy(raw));
       }
-      // 封面呼吸：跟随低频拍点（同起同落更贴合鼓点）
-      breathe.setValue(live ? live.beat : beatEnvelope(t, seed, 0.15));
+      // 封面呼吸：只取低频段能量（单路全局混音无声道分离），不解析人声、不混拍点
+      breathe.setValue(live ? live.bars[0] : beatEnvelope(t, seed, 0.15));
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
@@ -485,7 +513,7 @@ export const AmbientCover: React.FC<ArtProps> = ({
 
   const radius = size * 0.433; // 频谱环半径（demo 186/430）
   const barW = Math.max(1.5, size * 0.007);
-  const barH = size * 0.14; // 满高（demo 60/430）
+  const barH = size * 0.12; // 满高（与 desktop 一致，略短于 demo 60/430）
   // 放射光线：束心半径 0.37（封面缘 0.25 与频谱环 0.433 之间），比频谱条更细更长
   const rayRadius = size * 0.37;
   const rayW = Math.max(2, size * 0.008);
@@ -504,7 +532,7 @@ export const AmbientCover: React.FC<ArtProps> = ({
               top: c - rayH / 2,
               width: rayW,
               height: rayH,
-              transform: [{ rotate: `${((i * 360) / AMBIENT_RAYS).toFixed(2)}deg` }, { translateY: -rayRadius }],
+              transform: [{ rotate: `${ringSlot(i, AMBIENT_RAYS, HALF_BARS).deg.toFixed(2)}deg` }, { translateY: -rayRadius }],
             }}
           >
             <Animated.View
@@ -536,7 +564,7 @@ export const AmbientCover: React.FC<ArtProps> = ({
               top: c - barH / 2,
               width: barW,
               height: barH,
-              transform: [{ rotate: `${((i * 360) / AMBIENT_BARS).toFixed(2)}deg` }, { translateY: -radius }],
+              transform: [{ rotate: `${ringSlot(i, AMBIENT_BARS, HALF_BARS).deg.toFixed(2)}deg` }, { translateY: -radius }],
             }}
           >
             <Animated.View

@@ -36,6 +36,21 @@ const LYRIC_IDLE_TIMEOUT_MS = 2000;
 /** scroll-into-view 平滑动画期间屏蔽「用户滚动」误判 */
 const LYRIC_SCROLL_GUARD_MS = 1000;
 
+const AMBIENT_BARS = 56;
+const AMBIENT_RAYS = 24;
+const HALF_BARS = AMBIENT_BARS / 2;
+
+/**
+ * 环形元素频段映射（左右镜像对称，与 desktop 一致）：
+ * 镜像对（i, total-1-i）共享同一频段，低频在底、高频在顶。
+ * 小程序只有合成节奏，左右两半取同一路频段，等价于 desktop 单声道表现。
+ */
+const ringSlot = (i: number, total: number): number => {
+  const half = total / 2;
+  const slot = i < half ? i : total - 1 - i;
+  return Math.min(HALF_BARS - 1, Math.round(((half - 1 - slot) / Math.max(1, half - 1)) * (HALF_BARS - 1)));
+};
+
 const resolveActiveLyricIndex = (lines: LyricLine[], time: number): number => {
   if (lines.length === 0) return -1;
   for (let i = 0; i < lines.length; i += 1) {
@@ -144,16 +159,20 @@ export default function Player() {
   const [tempSkipTime, setTempSkipTime] = useState(30);
   const [isMiDeviceSelectorVisible, setIsMiDeviceSelectorVisible] = useState(false);
   const [isCastingToMi, setIsCastingToMi] = useState(false);
-  // 动感光晕波纹：本地音律包络（100ms 一帧，仅播放 + ambient 样式时运行）
-  // 放射光线：24 束随音律伸缩/明暗（与 mobile/desktop/hm 同一套 barEnergy，采样错开 i*2+1）
-  const AMBIENT_RAY_COUNT = 24;
+  // 动感光晕（对齐 desktop）：56 根环形短线 + 24 束放射光线，左右镜像对称。
+  // 小程序无频谱 / 服务端包络能力，走 desktop 的「合成回退」路径（energyWithBeatFloor），
+  // 每条按 ringSlot 取频段（低频在底、高频在顶），镜像对共享同一频段。
+  const [barEnergies, setBarEnergies] = useState<number[]>(() =>
+    Array.from({ length: AMBIENT_BARS }, () => 0.12),
+  );
   const [rayEnergies, setRayEnergies] = useState<number[]>(() =>
-    Array.from({ length: AMBIENT_RAY_COUNT }, () => 0.12),
+    Array.from({ length: AMBIENT_RAYS }, () => 0.12),
   );
 
   useEffect(() => {
     if (!isPlaying || coverStyle !== 'ambient') {
-      setRayEnergies(Array.from({ length: AMBIENT_RAY_COUNT }, () => 0.12));
+      setBarEnergies(Array.from({ length: AMBIENT_BARS }, () => 0.12));
+      setRayEnergies(Array.from({ length: AMBIENT_RAYS }, () => 0.12));
       return;
     }
     const seed = rhythmSeed(`${currentTrack?.cover ?? ''}${currentTrack?.name ?? ''}`);
@@ -161,11 +180,15 @@ export default function Player() {
     const timer = setInterval(() => {
       const t = (Date.now() - start) / 1000;
       const beat = beatEnvelope(t, seed);
-      // 能量与全局拍点按 65/35 混合：让落在低/高频段（原本几乎不动）的光线
-      // 也随拍点起伏，整圈都动起来，同时保留频段轮廓。
+      // 能量与全局拍点按 65/35 混合：让落在低/高频段（原本几乎不动）的象限
+      // 也随拍点起伏，整圈都动起来，同时保留频段轮廓（与 desktop 合成回退一致）。
+      setBarEnergies(
+        Array.from({ length: AMBIENT_BARS }, (_, i) =>
+          energyWithBeatFloor(barEnergy(t, seed, ringSlot(i, AMBIENT_BARS), HALF_BARS), beat)),
+      );
       setRayEnergies(
-        Array.from({ length: AMBIENT_RAY_COUNT }, (_, i) =>
-          energyWithBeatFloor(barEnergy(t, seed, i * 2 + 1, AMBIENT_RAY_COUNT), beat)),
+        Array.from({ length: AMBIENT_RAYS }, (_, i) =>
+          energyWithBeatFloor(barEnergy(t, seed, ringSlot(i, AMBIENT_RAYS), HALF_BARS), beat)),
       );
     }, 100);
     return () => clearInterval(timer);
@@ -734,7 +757,7 @@ const handleOpenMore = () => {
                                     </View>
                                 ) : coverStyle === 'ambient' ? (
                                     <View className='cover-ambient'>
-                                        {/* 放射光线：24 束随音律伸缩/明暗（对齐 mobile/desktop/hm） */}
+                                        {/* 放射光线：24 束随音律伸缩/明暗（半步错位，左右镜像，对齐 mobile/desktop/hm） */}
                                         {rayEnergies.map((e, i) => {
                                             const rc = i % 3 === 0 ? tintRgb(ambientAccent, 0.35) : ambientAccent;
                                             return (
@@ -743,13 +766,36 @@ const handleOpenMore = () => {
                                                     className='cover-ambient-ray'
                                                     style={{
                                                         background: `linear-gradient(to top, rgba(${rc.r}, ${rc.g}, ${rc.b}, 0.85) 0%, rgba(${rc.r}, ${rc.g}, ${rc.b}, 0) 100%)`,
-                                                        transform: `rotate(${i * 15}deg) translateY(-160rpx) scaleY(${(0.3 + e * 0.7).toFixed(3)})`,
+                                                        transform: `rotate(${((i + 0.5) * 360 / AMBIENT_RAYS).toFixed(2)}deg) translateY(-160rpx) scaleY(${(0.3 + e * 0.7).toFixed(3)})`,
                                                         opacity: 0.18 + e * 0.6,
                                                     }}
                                                 />
                                             );
                                         })}
-                                        <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='cover-ambient-glow' mode='aspectFill' webp />
+                                        {/* 环形音频频谱：56 根竖条环绕封面，左右镜像对称（对齐 desktop） */}
+                                        {barEnergies.map((e, i) => {
+                                            const softC = tintRgb(ambientAccent, 0.35);
+                                            const bc = i % 3 === 0 ? softC : ambientAccent;
+                                            return (
+                                                <View
+                                                    key={i}
+                                                    className='cover-ambient-bar'
+                                                    style={{
+                                                        backgroundColor: `rgb(${bc.r}, ${bc.g}, ${bc.b})`,
+                                                        transform: `rotate(${((i + 0.5) * 360 / AMBIENT_BARS).toFixed(2)}deg) translateY(-190rpx) scaleY(${(0.14 + e * 0.86).toFixed(3)})`,
+                                                        opacity: 0.32 + e * 0.66,
+                                                    }}
+                                                />
+                                            );
+                                        })}
+                                        {/* 中心发光呼吸：跟低频段能量（不解析人声、不混拍点，对齐 desktop） */}
+                                        <Image
+                                            src={resolvePlayerCoverSrc(currentTrack.cover)}
+                                            className='cover-ambient-glow'
+                                            mode='aspectFill'
+                                            webp
+                                            style={{ transform: `scale(${(0.92 + (barEnergies[0] ?? 0.2) * 0.18).toFixed(3)})` }}
+                                        />
                                         <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='cover-ambient-main' mode='aspectFill' webp />
                                     </View>
                                 ) : (

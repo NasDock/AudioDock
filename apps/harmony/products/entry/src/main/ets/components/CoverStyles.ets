@@ -6,8 +6,9 @@
  * - cassette：主题色外壳 + 浅色标签（小封面 + SIDE A · 60 MIN + 歌名）+ 黑色带窗内
  *   8 辐条双转轴，播放时 3.2s/圈 旋转（转轴按中心点定位，旧版误把中心坐标当左上角导致歪斜）；
  * - polaroid：三张相纸堆叠（-9°/7°/-2°）+ 底部手写体歌名/歌手/日期（静态，不随播放动）；
- * - ambient：中心圆形封面呼吸 + 56 根环形
- *   音频频谱条随节奏跳动（本地音律包络，切歌换种子）。
+ * - ambient：中心圆形封面呼吸 + 56 根环形频谱条 + 24 束放射光线，
+ *   左右镜像对称取同一路频段；真实包络走差值映射、不叠公共拍点、不做人声解析，
+ *   仅合成回退混入拍点（对齐 desktop，切歌换种子）。
  *
  * 动效：暂停停表/冻结时钟，恢复从同一帧续接（对齐 mobile useSpin / timeRef）。
  * 颜色：cassette / ambient 全部取封面主题色（accentHex，PlayerPage 本地取色传入，兜底 #B08080）。
@@ -31,6 +32,23 @@ const FALLBACK_ACCENT_HEX: string = '#B08080';
 const AMBIENT_BARS: number = 56;
 /** 放射光线束数（与频谱条错开采样：barEnergy 的 index 取 i*2+1） */
 const AMBIENT_RAYS: number = 24;
+/** 每路频段数（左右镜像取同一频段，与 desktop 一致） */
+const HALF_BARS: number = AMBIENT_BARS / 2;
+
+/**
+ * 环形元素的频段映射（左右镜像对称，与 desktop 一致）。
+ * 镜像对（i, total-1-i）共享同一频段，左右两侧严格镜像对称；
+ * 频段按「低频在底部、高频在顶部」排布。
+ * harmony 只有服务端包络（单路），左右两半取同一路，等价于 desktop 单声道表现。
+ */
+function ringSlot(i: number, total: number, bandCount: number): number {
+  const half: number = total / 2;
+  const slot: number = i < half ? i : total - 1 - i;
+  return Math.min(
+    bandCount - 1,
+    Math.round(((half - 1 - slot) / Math.max(1, half - 1)) * (bandCount - 1)),
+  );
+}
 
 function hexToRgb(hex: string): Rgb {
   const out: Rgb = {
@@ -558,7 +576,7 @@ export struct AmbientCover {
     if (this.envCacheT === this.t) return this.envCache;
     const estSec = (this.posAnchorMs + (this.t - this.posAnchorT) * 1000) / 1000;
     this.envCacheT = this.t;
-    this.envCache = sampleEnvelopeRhythm(AMBIENT_BARS, estSec);
+    this.envCache = sampleEnvelopeRhythm(HALF_BARS, estSec);
     return this.envCache;
   }
 
@@ -616,12 +634,12 @@ export struct AmbientCover {
   }
 
   private barH(): number {
-    return this.discSize * 0.14;
+    return this.discSize * 0.12;
   }
 
-  // ─── 56 根环形频谱条
+  // ─── 56 根环形频谱条（半步错位让竖直中轴不落元素，左右严格镜像）
   private barRad(i: number): number {
-    return (i * 2 * Math.PI) / AMBIENT_BARS;
+    return ((i + 0.5) * 2 * Math.PI) / AMBIENT_BARS;
   }  private barX(i: number): number {
     return this.c() + this.ringRadius() * Math.sin(this.barRad(i)) - this.barW() / 2;
   }
@@ -638,12 +656,12 @@ export struct AmbientCover {
   }
 
   private barE(i: number): number {
-    // 服务端包络优先（按播放位置采样）；无包络回退本地合成节奏。
-    // 能量与全局拍点按 65/35 混合，让落在低/高频段（原本几乎不动）的象限
-    // 也随拍点起伏，整圈光环都动起来，同时保留频段轮廓。
+    // 服务端包络走差值映射，每条频段随自身起伏跳动，不叠公共拍点；
+    // 仅合成回退混入拍点底噪。左右镜像：i 与 total-1-i 取同一频段。
     const env = this.envelopeSample();
-    const raw: number = env !== null ? env.bars[i] : barEnergy(this.t, this.seed, i, AMBIENT_BARS);
-    return energyWithBeatFloor(raw, this.beatNow(), 0.35);
+    const band: number = ringSlot(i, AMBIENT_BARS, HALF_BARS);
+    if (env !== null) return env.bars[band];
+    return energyWithBeatFloor(barEnergy(this.t, this.seed, band, HALF_BARS), this.beatNow(), 0.35);
   }
 
   private barScale(i: number): number {
@@ -672,7 +690,7 @@ export struct AmbientCover {
   }
 
   private rayRad(i: number): number {
-    return (i * 2 * Math.PI) / AMBIENT_RAYS;
+    return ((i + 0.5) * 2 * Math.PI) / AMBIENT_RAYS;
   }
 
   private rayX(i: number): number {
@@ -684,12 +702,11 @@ export struct AmbientCover {
   }
 
   private rayE(i: number): number {
-    // 服务端包络优先：放射线与频谱条错开采样（与 mobile 一致取 i*2+1）
+    // 放射线从 HALF_BARS 段里抽样，与频谱条同频段体系。
     const env = this.envelopeSample();
-    const raw: number = env !== null
-      ? env.bars[(i * 2 + 1) % env.bars.length]
-      : barEnergy(this.t, this.seed, i * 2 + 1, AMBIENT_RAYS);
-    return energyWithBeatFloor(raw, this.beatNow(), 0.35);
+    const band: number = ringSlot(i, AMBIENT_RAYS, HALF_BARS);
+    if (env !== null) return env.bars[band];
+    return energyWithBeatFloor(barEnergy(this.t, this.seed, band, HALF_BARS), this.beatNow(), 0.35);
   }
 
   private rayScale(i: number): number {
@@ -704,11 +721,10 @@ export struct AmbientCover {
     return i % 3 === 0 ? tint(this.accent(), 0.35) : this.accent();
   }
 
-  // ─── 中心封面呼吸（mobile breathe = beatEnvelope(t, seed, 0.15)，scale 1~1.05）
+  // ─── 中心封面呼吸：只取低频段能量（无声道分离、不解析人声、不混拍点）
   private coverScale(): number {
-    // 服务端包络优先：呼吸共用低频拍点（与 mobile 一致）
     const env = this.envelopeSample();
-    if (env !== null) return 1 + env.beat * 0.05;
+    if (env !== null) return 1 + env.bars[0] * 0.05;
     return 1 + beatEnvelope(this.t, this.seed, 0.15) * 0.05;
   }
 
@@ -729,7 +745,7 @@ export struct AmbientCover {
           })
           .opacity(this.rayOpacity(i))
           .position({ x: this.rayX(i), y: this.rayY(i) })
-          .rotate({ angle: (i * 360) / AMBIENT_RAYS })
+          .rotate({ angle: ((i + 0.5) * 360) / AMBIENT_RAYS })
           .scale({ x: 1, y: this.rayScale(i) })
       }, (i: number) => i.toString())
 
@@ -742,7 +758,7 @@ export struct AmbientCover {
           .backgroundColor(this.barColor(i))
           .opacity(this.barOpacity(i))
           .position({ x: this.barX(i), y: this.barY(i) })
-          .rotate({ angle: (i * 360) / AMBIENT_BARS })
+          .rotate({ angle: ((i + 0.5) * 360) / AMBIENT_BARS })
           .scale({ x: 1, y: this.barScale(i) })
       }, (i: number) => i.toString())
 

@@ -14,6 +14,12 @@ import {
   sampleBands,
   startVisualizer,
 } from "../../modules/audio-visualizer";
+import {
+  createSpectrumVisualState,
+  mapSpectrumToVisual,
+  resetSpectrumVisualState,
+  type SpectrumVisualState,
+} from "./spectrumVisual";
 
 type State = "idle" | "requesting" | "ready" | "unavailable";
 
@@ -22,8 +28,8 @@ let state: State = "idle";
 let zeroStreak = 0;
 let disabled = false;
 
-/** 频段平滑（快攻慢放）与低频拍点自适应基线 */
-let smoothBars: number[] = [];
+/** 差值映射状态（对齐 desktop），低频拍点自适应基线 */
+let visualState: SpectrumVisualState = createSpectrumVisualState(0);
 let lowBaseline = 0;
 let beatPulse = 0;
 let lastSampleAt = 0;
@@ -61,7 +67,7 @@ export const ensureVisualizerStarted = (): void => {
 export const resetVisualizerForTrack = (): void => {
   zeroStreak = 0;
   disabled = false;
-  smoothBars = [];
+  resetSpectrumVisualState(visualState);
   lowBaseline = 0;
   beatPulse = 0;
   lastSampleAt = 0;
@@ -100,22 +106,11 @@ export const sampleRealtimeRhythm = (count: number): RealtimeRhythm | null => {
     : 0.016;
   lastSampleAt = now;
 
-  if (smoothBars.length !== count) smoothBars = new Array(count).fill(0);
-  // 快攻慢放：按 dt 归一到 60fps 基准（与 desktop 同参数）
-  const release = Math.pow(0.82, dt * 60);
-  const attack = Math.pow(0.35, dt * 60);
-
-  const bars = new Array<number>(count);
-  for (let i = 0; i < count; i++) {
-    // 原生幅值 0..~180，1.6 倍增益把常规段落拉回观感区间
-    const v = clamp01((raw[i] / 255) * 1.6);
-    const prev = smoothBars[i];
-    smoothBars[i] =
-      v > prev
-        ? prev + (v - prev) * (1 - attack)
-        : prev * release + v * (1 - release);
-    bars[i] = clamp01(smoothBars[i]);
-  }
+  // 差值映射（对齐 desktop）：原生幅值 0..255 → 0..1 后交给 spectrumVisual，
+  // 每段按自身慢速基线放大瞬时起伏，不做比值/峰值归一化。
+  const g = new Array<number>(count);
+  for (let i = 0; i < count; i++) g[i] = clamp01(raw[i] / 255);
+  const bars = mapSpectrumToVisual(g, count, visualState, dt);
 
   // 低频拍点：前 3 个对数频段（≈30-150Hz）平均能量 vs 自适应慢基线的瞬态
   const lowBins = Math.min(3, count);

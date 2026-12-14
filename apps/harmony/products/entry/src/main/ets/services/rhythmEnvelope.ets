@@ -13,6 +13,7 @@
  */
 import { httpClient, isFnosSource } from 'features_network';
 import { util } from '@kit.ArkTS';
+import { SpectrumVisualState, mapSpectrumToVisual } from './SpectrumVisual';
 
 export const RHYTHM_INTERVAL_MS: number = 50;
 export const RHYTHM_BANDS: number = 8;
@@ -41,8 +42,8 @@ let active: ActiveEnvelope | null = null;
 let loadingKey: string = '';
 let retryTimer: number = -1;
 
-/** 频段平滑（快攻慢放）与低频拍点自适应基线（与 mobile 同参数） */
-let smoothBars: number[] = [];
+/** 差值映射状态（与 mobile / desktop 同参数）与低频拍点自适应基线 */
+let visualState: SpectrumVisualState = new SpectrumVisualState(0);
 let lowBaseline: number = 0;
 let beatPulse: number = 0;
 let lastSampleAt: number = 0;
@@ -56,7 +57,7 @@ function sourceKeyOf(): string {
 }
 
 function resetSmoothing(): void {
-  smoothBars = [];
+  visualState.reset();
   lowBaseline = 0;
   beatPulse = 0;
   lastSampleAt = 0;
@@ -146,30 +147,20 @@ export function sampleEnvelopeRhythm(count: number, positionSec: number): Envelo
   const dt = lastSampleAt > 0 ? Math.min(0.1, (now - lastSampleAt) / 1000) : 0.016;
   lastSampleAt = now;
 
-  if (smoothBars.length !== count) smoothBars = new Array<number>(count).fill(0);
-  const release = Math.pow(0.82, dt * 60);
-  const attack = Math.pow(0.35, dt * 60);
-
-  const bars = new Array<number>(count);
+  // 对数位置映射到 8 频带并线性插值（count 条 → 8 带平滑展开），
+  // 相邻两帧取均值掩盖 50ms 采样颗粒感，再交给 SpectrumVisual 做差值映射。
+  const g: number[] = new Array<number>(count);
   for (let i = 0; i < count; i++) {
-    // 对数位置映射到 8 频带并线性插值（56 条 → 8 带平滑展开）
-    const pos = (i / count) * RHYTHM_BANDS;
-    const b0 = Math.min(RHYTHM_BANDS - 1, Math.floor(pos));
-    const b1 = Math.min(RHYTHM_BANDS - 1, b0 + 1);
-    const frac = pos - b0;
-    // 相邻两帧取均值，掩盖 50ms 采样颗粒感
-    const v =
+    const pos: number = (i / count) * RHYTHM_BANDS;
+    const b0: number = Math.min(RHYTHM_BANDS - 1, Math.floor(pos));
+    const b1: number = Math.min(RHYTHM_BANDS - 1, b0 + 1);
+    const frac: number = pos - b0;
+    g[i] =
       ((frameAt(env, idx, b0) * (1 - frac) + frameAt(env, idx, b1) * frac) +
         (frameAt(env, idx + 1, b0) * (1 - frac) + frameAt(env, idx + 1, b1) * frac)) *
-      0.5 * 1.6; // 与 mobile / desktop 实时路径同增益
-    const clamped = clamp01(v);
-    const prev = smoothBars[i];
-    smoothBars[i] =
-      clamped > prev
-        ? prev + (clamped - prev) * (1 - attack)
-        : prev * release + clamped * (1 - release);
-    bars[i] = clamp01(smoothBars[i]);
+      0.5;
   }
+  const bars: number[] = mapSpectrumToVisual(g, count, visualState, dt);
 
   // 低频拍点：第 0/1 频带（40/80Hz）平均能量 vs 自适应慢基线（与 mobile 同参数）
   const low = (frameAt(env, idx, 0) + frameAt(env, idx, 1)) / 2;

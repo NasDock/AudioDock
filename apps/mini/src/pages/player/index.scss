@@ -190,6 +190,20 @@
       transform-origin: center;
       pointer-events: none;
     }
+    // 环形频谱条：56 根竖条环绕封面（左右镜像，transform/opacity 由音律每 100ms 更新）
+    .cover-ambient-bar {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 3rpx;
+      height: 53rpx;
+      margin-left: -1.5rpx;
+      margin-top: -26.5rpx;
+      border-radius: 2rpx;
+      transform-origin: center;
+      pointer-events: none;
+    }
+    // 呼吸 scale 由低频段能量每 100ms 更新（见 index.tsx），不再用固定周期动画
     .cover-ambient-glow {
       position: absolute;
       width: 440rpx;
@@ -197,7 +211,7 @@
       border-radius: 50%;
       filter: blur(50rpx);
       opacity: 0.65;
-      animation: ambient-breathe 4.5s ease-in-out infinite;
+      transform-origin: center;
     }
     .cover-ambient-main {
       position: relative;
@@ -207,11 +221,6 @@
       box-shadow: 0 24rpx 60rpx rgba(0,0,0,0.5);
     }
   }
-  @keyframes ambient-breathe {
-    0%, 100% { transform: scale(0.92); opacity: 0.5; }
-    50% { transform: scale(1.1); opacity: 0.75; }
-  }
-
   // 样式选择勾号
   .player-style-check {
     color: #4a90e2;
