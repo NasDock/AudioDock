@@ -59,7 +59,11 @@ const decodeFrames = (b64: string): Uint8Array | null => {
 const fetchEnvelope = async (key: string): Promise<boolean> => {
   try {
     const resp = await request.get("/track/rhythm", { params: { key } });
-    const data = resp?.data?.data;
+    // 响应拦截器（https/index.ts）已 return response.data，拿到的 resp 就是 body
+    // { code, message, data }，业务包络在 resp.data。兼容个别未剥外壳的环境多包一层。
+    const body = resp as any;
+    const data = body?.data?.status ? body.data : body?.data?.data;
+    console.log(`[Rhythm] key=${key} status=${data?.status ?? "none"}`);
     if (data?.status === "ready" && typeof data.frames === "string") {
       const frames = decodeFrames(data.frames);
       if (
@@ -74,11 +78,14 @@ const fetchEnvelope = async (key: string): Promise<boolean> => {
           frameCount: frames.length / RHYTHM_BANDS,
         };
         resetSmoothing();
+        // 取到包络后结束等待：允许后续 pending 重试的守卫失效
+        if (loadingKey === key) loadingKey = null;
         return true;
       }
     }
     if (data?.status === "pending") {
-      // 服务端生成中：15s 后重试一次（重试时仍同一首歌才写 active）
+      // 服务端 ffmpeg 异步生成中：保留 loadingKey 让重试守卫生效，15s 后再拉。
+      // 长歌曲生成可能超过 15s，这里会递归重试直到 ready / unsupported / 切歌。
       if (retryTimer) clearTimeout(retryTimer);
       retryTimer = setTimeout(() => {
         retryTimer = null;
@@ -86,10 +93,13 @@ const fetchEnvelope = async (key: string): Promise<boolean> => {
           void fetchEnvelope(key);
         }
       }, 15000);
+    } else if (loadingKey === key) {
+      // unsupported / 格式不符：终态，结束等待（调用方走实时/合成回退链）
+      loadingKey = null;
     }
-    // unsupported：服务端给不了，保持 null（调用方走实时/合成回退链）
     return false;
   } catch {
+    if (loadingKey === key) loadingKey = null;
     return false;
   }
 };
@@ -108,11 +118,10 @@ export const loadRhythmForTrack = (trackId: number | string): Promise<boolean> =
     retryTimer = null;
   }
   loadingKey = key;
-  return fetchEnvelope(key).then((ready) => {
-    if (loadingKey !== key) return false;
-    loadingKey = null;
-    return ready;
-  });
+  // 直接透传 fetchEnvelope：pending 时不能清 loadingKey，否则 15s 重试的
+  // 守卫（loadingKey === key）永远为 false，服务端异步生成完成后再也拿不到。
+  // loadingKey 只在 ready / unsupported / catch 终态里由 fetchEnvelope 清理。
+  return fetchEnvelope(key);
 };
 
 const resetSmoothing = (): void => {
@@ -136,8 +145,11 @@ export const sampleEnvelopeRhythm = (
   positionSec: number,
 ): EnvelopeRhythm | null => {
   if (!active) return null;
-  const idx = Math.floor((positionSec * 1000) / RHYTHM_INTERVAL_MS);
+  const framePos = (positionSec * 1000) / RHYTHM_INTERVAL_MS;
+  const idx = Math.floor(framePos);
   if (idx < 0 || idx >= active.frameCount) return null;
+  // 帧内小数：在相邻两包络帧之间线性插值，消除 20fps 阶梯的「一顿一顿」。
+  const frameMix = framePos - idx;
 
   const now = Date.now();
   const dt = lastSampleAt
@@ -157,15 +169,18 @@ export const sampleEnvelopeRhythm = (
     const b0 = Math.min(RHYTHM_BANDS - 1, Math.floor(pos));
     const b1 = Math.min(RHYTHM_BANDS - 1, b0 + 1);
     const frac = pos - b0;
-    g[i] =
-      ((frameAt(idx, b0) * (1 - frac) + frameAt(idx, b1) * frac) +
-        (frameAt(idx + 1, b0) * (1 - frac) + frameAt(idx + 1, b1) * frac)) *
-      0.5;
+    // 相邻帧按播放位置插值，而不是固定取两帧均值（后者在 50ms 窗口内恒定 → 阶梯）
+    const cur = frameAt(idx, b0) * (1 - frac) + frameAt(idx, b1) * frac;
+    const next = frameAt(idx + 1, b0) * (1 - frac) + frameAt(idx + 1, b1) * frac;
+    g[i] = cur * (1 - frameMix) + next * frameMix;
   }
-  const bars = mapSpectrumToVisual(g, count, visualState, dt);
+  // 服务端包络是粗数据（8 频带 / 20fps），用柔和档避免视觉在贴底↔满格间猛甩
+  const bars = mapSpectrumToVisual(g, count, visualState, dt, true);
 
   // 低频拍点：第 0/1 频带（40/80Hz）平均能量 vs 自适应慢基线（与实时同参数）
-  const low = (frameAt(idx, 0) + frameAt(idx, 1)) / 2;
+  const low =
+    ((frameAt(idx, 0) + frameAt(idx, 1)) / 2) * (1 - frameMix) +
+    ((frameAt(idx + 1, 0) + frameAt(idx + 1, 1)) / 2) * frameMix;
   lowBaseline += (low - lowBaseline) * Math.min(1, dt * 1.5);
   const transient = Math.max(0, low - lowBaseline * 1.12);
   beatPulse = Math.max(

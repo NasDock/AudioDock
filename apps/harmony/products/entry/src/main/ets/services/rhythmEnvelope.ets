@@ -27,11 +27,6 @@ interface RhythmData {
   frames?: string;
 }
 
-interface RhythmResp {
-  code: number;
-  data?: RhythmData;
-}
-
 interface ActiveEnvelope {
   key: string;
   frames: Uint8Array;
@@ -77,8 +72,9 @@ async function fetchEnvelope(key: string): Promise<boolean> {
     // ArkTS 严格模式禁对象字面量直接初始化 Record，先建空再赋值（同 api/track.ets）
     const params: Record<string, string | number | boolean> = {};
     params['key'] = key;
-    const resp = await httpClient.get<RhythmResp>('/track/rhythm', params);
-    const data = resp.data;
+    // httpClient.get 内部已解包后端 body 的 data 段（HarmonyHttpClient.request
+    // return env.data as T），这里拿到的就是 RhythmData，不能再取 .data。
+    const data = await httpClient.get<RhythmData>('/track/rhythm', params);
     if (
       data && data.status === 'ready' &&
       typeof data.frames === 'string' &&
@@ -89,11 +85,14 @@ async function fetchEnvelope(key: string): Promise<boolean> {
       if (frames !== null && frames.length % RHYTHM_BANDS === 0 && frames.length > 0) {
         active = { key: key, frames: frames, frameCount: frames.length / RHYTHM_BANDS };
         resetSmoothing();
+        // 取到包络结束等待，让 pending 重试守卫失效
+        if (loadingKey === key) loadingKey = '';
         return true;
       }
     }
     if (data && data.status === 'pending') {
-      // 服务端生成中：15s 后重试一次（重试时仍同一首歌才写 active）
+      // 服务端 ffmpeg 异步生成中：保留 loadingKey 让 15s 重试守卫生效，
+      // 长歌曲会持续重试直到 ready / unsupported / 切歌。
       if (retryTimer !== -1) clearTimeout(retryTimer);
       retryTimer = setTimeout((): void => {
         retryTimer = -1;
@@ -101,10 +100,14 @@ async function fetchEnvelope(key: string): Promise<boolean> {
           void fetchEnvelope(key);
         }
       }, 15000);
+    } else if (loadingKey === key) {
+      // unsupported / 格式不符：终态，结束等待
+      loadingKey = '';
     }
     // unsupported：服务端给不了，保持 null（调用方继续合成节奏）
     return false;
   } catch {
+    if (loadingKey === key) loadingKey = '';
     return false;
   }
 }
@@ -123,9 +126,9 @@ export function loadRhythmForTrack(trackId: string): void {
     retryTimer = -1;
   }
   loadingKey = key;
-  void fetchEnvelope(key).then((): void => {
-    if (loadingKey === key) loadingKey = '';
-  });
+  // 不在 .then 里无条件清 loadingKey：pending 时会把重试守卫清掉导致永远拿不到包络。
+  // loadingKey 只在 ready / unsupported / catch 终态里由 fetchEnvelope 清理。
+  void fetchEnvelope(key);
 }
 
 export interface EnvelopeRhythm {
@@ -140,8 +143,11 @@ export interface EnvelopeRhythm {
 export function sampleEnvelopeRhythm(count: number, positionSec: number): EnvelopeRhythm | null {
   if (active === null) return null;
   const env: ActiveEnvelope = active;
-  const idx = Math.floor((positionSec * 1000) / RHYTHM_INTERVAL_MS);
+  const framePos: number = (positionSec * 1000) / RHYTHM_INTERVAL_MS;
+  const idx = Math.floor(framePos);
   if (idx < 0 || idx >= env.frameCount) return null;
+  // 帧内小数：相邻两包络帧线性插值，消除 20fps 阶梯的「一顿一顿」
+  const frameMix: number = framePos - idx;
 
   const now = Date.now();
   const dt = lastSampleAt > 0 ? Math.min(0.1, (now - lastSampleAt) / 1000) : 0.016;
@@ -155,15 +161,18 @@ export function sampleEnvelopeRhythm(count: number, positionSec: number): Envelo
     const b0: number = Math.min(RHYTHM_BANDS - 1, Math.floor(pos));
     const b1: number = Math.min(RHYTHM_BANDS - 1, b0 + 1);
     const frac: number = pos - b0;
-    g[i] =
-      ((frameAt(env, idx, b0) * (1 - frac) + frameAt(env, idx, b1) * frac) +
-        (frameAt(env, idx + 1, b0) * (1 - frac) + frameAt(env, idx + 1, b1) * frac)) *
-      0.5;
+    // 相邻帧按播放位置插值，而不是固定取两帧均值（后者在 50ms 窗口内恒定 → 阶梯）
+    const cur: number = frameAt(env, idx, b0) * (1 - frac) + frameAt(env, idx, b1) * frac;
+    const next: number = frameAt(env, idx + 1, b0) * (1 - frac) + frameAt(env, idx + 1, b1) * frac;
+    g[i] = cur * (1 - frameMix) + next * frameMix;
   }
-  const bars: number[] = mapSpectrumToVisual(g, count, visualState, dt);
+  // 服务端粗包络走柔和档；实时频谱走激进档（audioVisualizer.ets）
+  const bars: number[] = mapSpectrumToVisual(g, count, visualState, dt, true);
 
   // 低频拍点：第 0/1 频带（40/80Hz）平均能量 vs 自适应慢基线（与 mobile 同参数）
-  const low = (frameAt(env, idx, 0) + frameAt(env, idx, 1)) / 2;
+  const low: number =
+    ((frameAt(env, idx, 0) + frameAt(env, idx, 1)) / 2) * (1 - frameMix) +
+    ((frameAt(env, idx + 1, 0) + frameAt(env, idx + 1, 1)) / 2) * frameMix;
   lowBaseline += (low - lowBaseline) * Math.min(1, dt * 1.5);
   const transient = Math.max(0, low - lowBaseline * 1.12);
   beatPulse = Math.max(beatPulse * Math.pow(0.12, dt), clamp01(transient * 3.2));

@@ -99,6 +99,10 @@ export async function checkServerConnectivity(address: string, sourceType: strin
     });
     clearTimeout(timeoutId);
 
+    console.log(
+      `[Connectivity] ${mappedType} ${pingUrl} -> ${response.status}`
+    );
+
     if (
       response.ok ||
       (mappedType === "subsonic" && response.status === 401)
@@ -143,24 +147,18 @@ export async function selectBestServer(
   console.log('Network State:', networkState.type, 'Is WiFi:', isWifi);
   console.log('Candidates:', { internalAddress: internal, externalAddress: external });
 
-  // Priority Logic
-  if (isWifi) {
-    // 1. Try Internal
-    if (internal) {
-      const internalAlive = await checkServerConnectivity(internal, sourceType);
-      if (internalAlive) return internal;
-    }
-    // 2. Try External
-    if (external) {
-      const externalAlive = await checkServerConnectivity(external, sourceType);
-      if (externalAlive) return external;
-    }
-  } else {
-    // Cellular / Other: Only try External
-    if (external) {
-      const externalAlive = await checkServerConnectivity(external, sourceType);
-      if (externalAlive) return external;
-    }
+  // 内网优先、外网兜底，两个都试（对齐 hm 端 selectBestServer）。
+  // 不要按 WiFi / 蜂窝跳过内网：expo-network 在 iOS 上对网络类型的判定有
+  // 不确定性（WiFi 可能被判为 UNKNOWN / CELLULAR）。一旦误判，原逻辑只探外网，
+  // 填在「内网地址」框里的地址会被整个跳过 → 明明同一地址 hm 能连，
+  // iOS 却提示「无法连接到任一服务器地址」。多探一个地址没有副作用。
+  if (internal) {
+    const internalAlive = await checkServerConnectivity(internal, sourceType);
+    if (internalAlive) return internal;
+  }
+  if (external) {
+    const externalAlive = await checkServerConnectivity(external, sourceType);
+    if (externalAlive) return external;
   }
 
   return null;

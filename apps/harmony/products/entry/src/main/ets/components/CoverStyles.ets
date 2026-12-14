@@ -25,6 +25,12 @@ import {
   sampleEnvelopeRhythm,
 } from '../services/rhythmEnvelope';
 import type { EnvelopeRhythm } from '../services/rhythmEnvelope';
+import {
+  ensureVisualizerStarted,
+  resetVisualizerForTrack,
+  sampleRealtimeRhythm,
+  stopVisualizer,
+} from '../services/audioVisualizer';
 
 /** 取色未就绪时的中性兜底（与 mobile FALLBACK_ACCENT = {176,128,128} 一致） */
 const FALLBACK_ACCENT_HEX: string = '#B08080';
@@ -539,12 +545,14 @@ export struct AmbientCover {
   /** 播放位置锚点：positionMs 更新时对齐组件时钟，渲染期内插值出估计位置 */
   private posAnchorMs: number = 0;
   private posAnchorT: number = 0;
-  /** 每帧（按 t 变化）只采样一次包络：56 条 + 24 束 + 呼吸共用 */
+  /** 每帧（按 t 变化）只采样一次节奏：56 条 + 24 束 + 呼吸共用 */
   private envCacheT: number = -1;
   private envCache: EnvelopeRhythm | null = null;
 
   onTrackIdChange(): void {
     if (this.trackId.length > 0) loadRhythmForTrack(this.trackId);
+    // 切歌重置实时频谱的平滑/全零判定（与 mobile resetVisualizerForTrack 对齐）
+    resetVisualizerForTrack();
     this.envCacheT = -1;
     this.envCache = null;
   }
@@ -565,28 +573,47 @@ export struct AmbientCover {
     for (let i = 0; i < AMBIENT_RAYS; i++) {
       this.rayIdx.push(i);
     }
-    if (this.isPlaying) this.startClock();
+    if (this.isPlaying) {
+      ensureVisualizerStarted();
+      this.startClock();
+    }
   }
 
   /**
-   * 本帧包络采样（按 t 变化 memo 一次）：返回 null 表示无包络，走合成节奏。
-   * 估计位置 = 位置锚点 + 组件时钟增量（t 暂停时冻结，位置也随之冻结）。
+   * 本帧节奏采样（按 t 变化 memo 一次）：返回 null 表示无任何真实数据，走合成节奏。
+   * 优先级（对齐 mobile AmbientCover）：本地实时频谱（内录系统混音）→ 服务端包络 → 合成。
    */
-  private envelopeSample(): EnvelopeRhythm | null {
+  private rhythmSample(): EnvelopeRhythm | null {
     if (this.envCacheT === this.t) return this.envCache;
-    const estSec = (this.posAnchorMs + (this.t - this.posAnchorT) * 1000) / 1000;
     this.envCacheT = this.t;
+    // 1) 本地实时频谱：真机内录正在播放的音频，一定能拿到真实节拍
+    const rt = sampleRealtimeRhythm(HALF_BARS);
+    if (rt !== null) {
+      // 显式构造，避免两个同构接口间的结构化赋值（arkts-no-structural-typing）
+      const e: EnvelopeRhythm = { bars: rt.bars, beat: rt.beat };
+      this.envCache = e;
+      return this.envCache;
+    }
+    // 2) 服务端包络兜底：估计位置 = 位置锚点 + 组件时钟增量（t 暂停时冻结）
+    const estSec = (this.posAnchorMs + (this.t - this.posAnchorT) * 1000) / 1000;
     this.envCache = sampleEnvelopeRhythm(HALF_BARS, estSec);
     return this.envCache;
   }
 
   aboutToDisappear(): void {
     this.stopClock();
+    stopVisualizer();
   }
 
   onPlayingChange(): void {
-    if (this.isPlaying) this.startClock();
-    else this.stopClock();
+    if (this.isPlaying) {
+      // 播放时懒启动内录（对齐 mobile ensureVisualizerStarted）
+      ensureVisualizerStarted();
+      this.startClock();
+    } else {
+      this.stopClock();
+      stopVisualizer();
+    }
   }
 
   private startClock(): void {
@@ -648,9 +675,9 @@ export struct AmbientCover {
     return this.c() - this.ringRadius() * Math.cos(this.barRad(i)) - this.barH() / 2;
   }
 
-  /** 当前全局拍点：包络优先，无包络回退合成（envelopeSample 已按 t memo） */
+  /** 当前全局拍点：真实数据优先（实时频谱>包络），无数据回退合成（rhythmSample 已按 t memo） */
   private beatNow(): number {
-    const env = this.envelopeSample();
+    const env = this.rhythmSample();
     if (env !== null) return env.beat;
     return beatEnvelope(this.t, this.seed, 0);
   }
@@ -658,7 +685,7 @@ export struct AmbientCover {
   private barE(i: number): number {
     // 服务端包络走差值映射，每条频段随自身起伏跳动，不叠公共拍点；
     // 仅合成回退混入拍点底噪。左右镜像：i 与 total-1-i 取同一频段。
-    const env = this.envelopeSample();
+    const env = this.rhythmSample();
     const band: number = ringSlot(i, AMBIENT_BARS, HALF_BARS);
     if (env !== null) return env.bars[band];
     return energyWithBeatFloor(barEnergy(this.t, this.seed, band, HALF_BARS), this.beatNow(), 0.35);
@@ -703,7 +730,7 @@ export struct AmbientCover {
 
   private rayE(i: number): number {
     // 放射线从 HALF_BARS 段里抽样，与频谱条同频段体系。
-    const env = this.envelopeSample();
+    const env = this.rhythmSample();
     const band: number = ringSlot(i, AMBIENT_RAYS, HALF_BARS);
     if (env !== null) return env.bars[band];
     return energyWithBeatFloor(barEnergy(this.t, this.seed, band, HALF_BARS), this.beatNow(), 0.35);
@@ -723,7 +750,7 @@ export struct AmbientCover {
 
   // ─── 中心封面呼吸：只取低频段能量（无声道分离、不解析人声、不混拍点）
   private coverScale(): number {
-    const env = this.envelopeSample();
+    const env = this.rhythmSample();
     if (env !== null) return 1 + env.bars[0] * 0.05;
     return 1 + beatEnvelope(this.t, this.seed, 0.15) * 0.05;
   }
