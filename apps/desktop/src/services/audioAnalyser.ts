@@ -55,9 +55,16 @@ let freqR: Uint8Array<ArrayBuffer> | null = null;
 const wiredElements = new WeakSet<HTMLAudioElement>();
 let attachedEl: HTMLAudioElement | null = null;
 
-/** 连续全零帧计数：跨源媒体被浏览器 taint 后 analyser 恒输出 0（双保险，正常不会触发） */
+/**
+ * 连续全零帧计数：仅用于诊断告警（播放中 + 数据就绪还长期全零，大概率跨源污染）。
+ * 刻意不做「污染闩锁」——零数据帧本来就回退合成节奏，闩锁的唯一作用是把
+ * 「缓冲慢 / AudioContext 挂起 / 超长安静前奏」这类**暂时**状态误锁成整首歌回退
+ * （实测：慢缓冲 4s、60fps 采样下 2s 就锁死，之后真实频谱永远回不来）。
+ * 不闩锁则自愈：任何一帧拿到真实数据，真实频谱立即接管。
+ */
 let zeroStreak = 0;
-let tainted = false;
+/** 真实频谱是否已接管过（一次性诊断日志用，切歌重置） */
+let spectrumActive = false;
 
 // ───────────────────────── 采样状态
 /** 每声道频段的平滑输出与慢速 AGC 电平 */
@@ -143,6 +150,10 @@ export const attachAudioAnalyser = (audio: HTMLAudioElement): boolean => {
     }
     src.connect(splitter);
 
+    // 任何播放路径（点击 / 媒体键 / 流转恢复）都在手势或已激活链路内，
+    // 借 play 事件把可能被自动播放策略挂起的 AudioContext 拉起来。
+    audio.addEventListener("play", resumeAudioContext);
+
     if (!freqL) freqL = new Uint8Array(analyserL.frequencyBinCount);
     if (!freqR) freqR = new Uint8Array(analyserR.frequencyBinCount);
     wiredElements.add(audio);
@@ -163,10 +174,10 @@ export const resumeAudioContext = (): void => {
   }
 };
 
-/** 切歌重置：清污染判定 / 平滑历史 / AGC 电平（Player 换 src 时调用） */
+/** 切歌重置：清诊断计数 / 平滑历史 / AGC 电平（Player 换 src 时调用） */
 export const resetAnalyserForTrack = (): void => {
   zeroStreak = 0;
-  tainted = false;
+  spectrumActive = false;
   smoothL = [];
   smoothR = [];
   levelL = [];
@@ -190,8 +201,9 @@ export interface RealtimeRhythm {
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /**
- * 采样一帧真实频谱。未挂接 / 暂停中 / 判定跨源污染时返回 null，
- * 调用方回退本地合成节奏（barEnergy），两端视觉参数无缝衔接。
+ * 采样一帧真实频谱。未挂接 / 暂停中 / 缓冲中 / AudioContext 挂起 / 数据全零时
+ * 返回 null，调用方回退本地合成节奏（barEnergy），两端视觉参数无缝衔接；
+ * 不做永久回退闩锁 —— 任何一帧拿到真实数据立即切回真实频谱（自愈）。
  *
  * count = 每个声道的频段数（左右各 count 段）。
  */
@@ -200,9 +212,16 @@ export const sampleRealtimeRhythm = (count: number): RealtimeRhythm | null => {
   const aR = analyserR;
   const fL = freqL;
   const fR = freqR;
-  if (!aL || !aR || !fL || !fR || tainted) return null;
-  // 暂停时不推进污染计数（数据本就静止），直接交合成节奏出静态帧
-  if (attachedEl && attachedEl.paused) return null;
+  if (!aL || !aR || !fL || !fR) return null;
+  const el = attachedEl;
+  // 暂停时不推进任何状态（数据本就静止），直接交合成节奏出静态帧
+  if (el && el.paused) return null;
+  // AudioContext 被自动播放策略挂起：此期间 analyser 恒输出 0，是假象不是静音。
+  // 不计零帧、直接回退合成并尝试恢复；恢复成功后的帧自然走真实频谱。
+  if (audioCtx && audioCtx.state !== "running") {
+    resumeAudioContext();
+    return null;
+  }
 
   aL.getByteFrequencyData(fL);
   aR.getByteFrequencyData(fR);
@@ -214,13 +233,25 @@ export const sampleRealtimeRhythm = (count: number): RealtimeRhythm | null => {
     sumR += fR[i];
   }
   if (sumL + sumR === 0) {
+    // 缓冲中（数据未就绪）：是网络慢不是静音，不计零帧，等数据到了自然恢复
+    if (el && el.readyState < 3) return null;
     zeroStreak += 1;
-    // 连续 ~2s（120 帧）播放中全零：判定跨源污染，永久回退合成（直到切歌重置）。
-    // 阈值放宽避免歌曲开头/安静段落的真实静音被误判。
-    if (zeroStreak > 120) tainted = true;
+    // 播放中 + context 在跑 + 数据就绪还连续 ~2s 全零：大概率跨源污染（或超长安静前奏）。
+    // 只告警、不闩锁：零数据帧本帧回退合成即可，数据一恢复下一帧自动切回真实频谱。
+    if (zeroStreak === 120) {
+      console.warn(
+        "[AudioAnalyser] 连续 2s 频谱全零，疑似跨源污染或超长安静段落，暂用合成节奏（数据恢复会自动切回真实频谱）",
+      );
+    }
     return null;
   }
   zeroStreak = 0;
+  if (!spectrumActive) {
+    spectrumActive = true;
+    console.info(
+      `[AudioAnalyser] 真实频谱已接管动感光晕（${sumR > 0 ? "立体声" : "单声道"}）`,
+    );
+  }
 
   const now = performance.now();
   const dt = lastSampleAt ? Math.min(0.1, (now - lastSampleAt) / 1000) : 0.016;
