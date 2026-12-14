@@ -29,7 +29,7 @@ import {
   ensureVisualizerStarted,
   resetVisualizerForTrack,
   sampleRealtimeRhythm,
-  stopVisualizer,
+  pauseVisualizer,
 } from '../services/audioVisualizer';
 
 /** 取色未就绪时的中性兜底（与 mobile FALLBACK_ACCENT = {176,128,128} 一致） */
@@ -401,6 +401,10 @@ export struct CassetteCover {
     }
     .width(this.reelR() * 2)
     .height(this.reelR() * 2)
+    // 圆盘渐变走通用属性会铺满矩形边界，不裁剪就会在转轴外露出一圈正方形框；
+    // 半径取 reelR（= 宽高一半）即裁成圆形，与 CD 样式的 clip + borderRadius 同理。
+    .clip(true)
+    .borderRadius(this.reelR())
     .position({ x: cx - this.reelR(), y: this.reelY() - this.reelR() })
     .rotate({ angle: this.reelAngle })
   }
@@ -602,17 +606,18 @@ export struct AmbientCover {
 
   aboutToDisappear(): void {
     this.stopClock();
-    stopVisualizer();
+    // 只暂停分析，不释放内录采集器：避免每次重进光晕都重新弹系统授权框
+    pauseVisualizer();
   }
 
   onPlayingChange(): void {
     if (this.isPlaying) {
-      // 播放时懒启动内录（对齐 mobile ensureVisualizerStarted）
+      // 播放时懒启动内录（已授权常驻时只恢复接收 PCM，不会再次授权）
       ensureVisualizerStarted();
       this.startClock();
     } else {
       this.stopClock();
-      stopVisualizer();
+      pauseVisualizer();
     }
   }
 
@@ -809,6 +814,10 @@ export struct AmbientCover {
       }
       .width(this.orbD())
       .height(this.orbD())
+      // shadow 沿组件边界投射：不加 borderRadius 会沿矩形边界发光，封面外露出一圈正方形框；
+      // 半径取 orbD/2 裁成圆形，对齐 mobile AmbientCover 的 borderRadius: orbD/2。
+      .borderRadius(this.orbD() / 2)
+      .clip(true)
       .scale({ x: this.coverScale(), y: this.coverScale() })
       .shadow({ radius: this.discSize * 0.12, color: alphaHex(this.accent(), 0.65), offsetX: 0, offsetY: 0 })
     }

@@ -1388,10 +1388,11 @@ struct PlayerPage {
           // 宽屏（>=600vp，如平板横屏）下半模态默认 popup 贴边，显式指定：横屏居中、竖屏底部
           preferType: this.isLandscape ? SheetType.CENTER : SheetType.BOTTOM,
         })
-      // 播放器样式选择（内置皮肤层：默认/黑胶）
+      // 播放器样式选择（内置皮肤层：默认/黑胶/CD/卡带/拍立得/光晕，共 6 项）
+      // 标题 ~32vp + 6 行 × ~54vp ≈ 360vp，给足高度避免只有几项却要滚动
       Column().width(0).height(0)
         .bindSheet($$this.showPlayerStyle, this.playerStyleSheet(), {
-          height: 220,
+          height: 400,
           dragBar: true,
           backgroundColor: this.theme.colors.surface,
           preferType: this.isLandscape ? SheetType.CENTER : SheetType.BOTTOM,
