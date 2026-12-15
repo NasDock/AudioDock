@@ -2878,7 +2878,6 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
               accentColor={coverColor}
               title={currentTrack?.name}
               artist={currentTrack?.artist}
-              album={currentTrack?.album}
               lyrics={parsedLyrics}
             />
             <DownOutlined
