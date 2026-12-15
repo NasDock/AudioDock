@@ -2867,7 +2867,20 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
               content 自身 z-index:1 会形成层叠上下文，内部 z-index:10 也压不过
               外层的拖动区（z-index:2），win 上按钮上半截会被挡住点不到 */}
           <div className={styles.fullPlayerClose}>
-            <SkinSettings className={styles.fullPlayerCloseIcon} />
+            <SkinSettings
+              className={styles.fullPlayerCloseIcon}
+              coverUri={resolveArtworkUri(currentTrack, {
+                width: 600,
+                format: "webp",
+                quality: 80,
+              })}
+              placeholderUri={coverPlaceholderUri}
+              accentColor={coverColor}
+              title={currentTrack?.name}
+              artist={currentTrack?.artist}
+              album={currentTrack?.album}
+              lyrics={parsedLyrics}
+            />
             <DownOutlined
               onClick={() => setIsFullPlayerVisible(false)}
               className={styles.fullPlayerCloseIcon}

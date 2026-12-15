@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>播放器样式弹窗 · 重设计 Demo</title>
+<style>
+/* ============================================================
+   0. 基础与主题变量（--accent 由 JS 从当前封面主色实时写入）
+   ============================================================ */
+*, *::before, *::after { box-sizing: border-box; }
+:root {
+  --bg: #0b0b0e;
+  --panel: rgba(26, 26, 32, 0.84);
+  --line: rgba(255, 255, 255, 0.1);
+  --line-strong: rgba(255, 255, 255, 0.2);
+  --text: #edeff3;
+  --text-2: rgba(237, 239, 243, 0.64);
+  --text-3: rgba(237, 239, 243, 0.38);
+  --card: rgba(255, 255, 255, 0.05);
+  --card-hover: rgba(255, 255, 255, 0.09);
+  --accent: rgb(140, 120, 220);
+  --accent-glow: rgba(140, 120, 220, 0.35);
+  --radius: 22px;
+}
+body.light {
+  --bg: #eceef2;
+  --panel: rgba(255, 255, 255, 0.88);
+  --line: rgba(0, 0, 0, 0.1);
+  --line-strong: rgba(0, 0, 0, 0.2);
+  --text: #1a1c20;
+  --text-2: rgba(26, 28, 32, 0.64);
+  --text-3: rgba(26, 28, 32, 0.42);
+  --card: rgba(0, 0, 0, 0.04);
+  --card-hover: rgba(0, 0, 0, 0.08);
+}
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ============================================================
+   1. Demo 顶部控制条（仅用于演示，不属于设计稿）
+   ============================================================ */
+.demo-bar {
+  position: fixed; inset: 0 0 auto 0; z-index: 80;
+  height: 44px; padding: 0 14px;
+  display: flex; align-items: center; gap: 14px; flex-wrap: nowrap;
+  background: rgba(0, 0, 0, 0.55); backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px; color: rgba(255, 255, 255, 0.72);
+  overflow-x: auto;
+}
+.demo-bar .grp { display: flex; align-items: center; gap: 6px; flex: none; }
+.demo-bar .sep { width: 1px; height: 18px; background: rgba(255, 255, 255, 0.14); flex: none; }
+.demo-bar b { font-weight: 600; color: #fff; letter-spacing: 0.02em; }
+.demo-bar button {
+  border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06);
+  border-radius: 8px; padding: 4px 10px; cursor: pointer; white-space: nowrap;
+}
+.demo-bar button:hover { background: rgba(255, 255, 255, 0.14); }
+.demo-bar button.on { background: #fff; color: #111; border-color: #fff; }
+
+/* ============================================================
+   2. 背景：模拟桌面播放详情页（弹窗关闭后能看到生效结果）
+   ============================================================ */
+.mock {
+  position: fixed; inset: 44px 0 0 0; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+}
+.mock-bg {
+  position: absolute; inset: -10%;
+  background-size: cover; background-position: center;
+  filter: blur(80px) saturate(1.3) brightness(0.72); transform: scale(1.15);
+}
+.mock-tint { position: absolute; inset: 0; }
+.mock-inner {
+  position: relative; z-index: 1; display: flex; align-items: center; gap: 72px;
+  padding: 0 6vw; max-width: 1180px; width: 100%;
+}
+.mock-info { flex: 1; min-width: 0; }
+.mock-title { font-size: 30px; font-weight: 650; letter-spacing: -0.01em; }
+.mock-artist { margin-top: 6px; font-size: 14px; color: rgba(255, 255, 255, 0.66); }
+.mock-lyrics { margin-top: 34px; color: rgba(255, 255, 255, 0.42); line-height: 2.05; }
+.mock-lyrics p { margin: 0; transition: color 0.2s; }
+.mock-lyrics p.on { color: #fff; font-weight: 600; }
+.mock-hint {
+  position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 2;
+  font-size: 12px; color: rgba(255, 255, 255, 0.55);
+  background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 6px 14px; border-radius: 999px;
+}
+
+/* ============================================================
+   3. 六种封面样式（几何比例 1:1 移植自 CoverStyles.tsx）
+      所有尺寸走 --s，卡片缩略图与预览舞台共用同一套渲染
+   ============================================================ */
+.cv { position: relative; width: var(--s); height: var(--s); line-height: 0; flex: none; }
+.cv img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.rotor, .cas-reel { animation: spin 8s linear infinite; animation-play-state: paused; }
+.cas-reel { animation-duration: 3.2s; }
+.cv.is-playing .rotor, .cv.is-playing .cas-reel { animation-play-state: running; }
+
+/* — 默认（方形） */
+.cv-square img {
+  border-radius: calc(var(--s) * 0.0625);
+  box-shadow: 0 calc(var(--s) * 0.0625) calc(var(--s) * 0.156) rgba(0, 0, 0, 0.5);
+}
+
+/* — 黑胶 */
+.cv-vinyl {
+  border-radius: 50%;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.18) 0%, rgba(255,255,255,.05) 18%, transparent 38%, transparent 62%, rgba(255,255,255,.04) 82%, rgba(255,255,255,.14) 100%),
+    radial-gradient(circle at center, #1a1a1a 0%, #0a0a0a 60%, #000 100%);
+  box-shadow: 0 calc(var(--s) * .0625) calc(var(--s) * .19) rgba(0,0,0,.6), inset 0 0 calc(var(--s) * .0625) rgba(255,255,255,.04);
+  display: flex; align-items: center; justify-content: center;
+}
+.cv-vinyl .sheen { position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255,255,255,.16) 0%, transparent 40%, transparent 60%, rgba(255,255,255,.1) 100%); }
+.cv-vinyl .rotor { position: absolute; inset: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+.cv-vinyl .gr {
+  position: absolute; inset: calc(var(--s) * 0.056); border-radius: 50%;
+  background: repeating-radial-gradient(circle at center, transparent 0, transparent calc(var(--s) * .0094),
+    rgba(255,255,255,.09) calc(var(--s) * .0094), rgba(255,255,255,.09) calc(var(--s) * .0125));
+}
+.cv-vinyl .label {
+  position: relative; z-index: 1; width: calc(var(--s) * 0.406); height: calc(var(--s) * 0.406);
+  border-radius: 50%; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,.5), 0 0 0 2px rgba(255,255,255,.12);
+}
+
+/* — CD 光盘 */
+.cv-cd .rotor { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; }
+.cv-cd img { border-radius: 50%; }
+.cv-cd svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.cv-cd::after {
+  content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  box-shadow: 0 calc(var(--s) * .05) calc(var(--s) * .16) rgba(0,0,0,.5);
+}
+
+/* — 卡带 */
+.cv-cassette { filter: drop-shadow(0 calc(var(--s) * .0375) calc(var(--s) * .0875) rgba(0,0,0,.4)); }
+.cv-cassette > svg.shell { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cas-label {
+  position: absolute; left: 7%; top: 7%; width: 86%; height: 35%;
+  display: flex; align-items: center; z-index: 1;
+  padding: 0 calc(var(--s) * .022); border-radius: calc(var(--s) * .012);
+  overflow: hidden;
+}
+.cas-label img { width: calc(var(--s) * .1755); height: calc(var(--s) * .1755); border-radius: calc(var(--s) * .006); flex: none; }
+.cas-text { flex: 1; min-width: 0; margin-left: calc(var(--s) * .028); line-height: 1.35; }
+.cas-side { font-size: calc(var(--s) * .031); letter-spacing: 0.08em; white-space: nowrap; }
+.cas-title { font-size: calc(var(--s) * .045); margin-top: calc(var(--s) * .012); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cas-reel {
+  position: absolute; z-index: 1; width: 23%; aspect-ratio: 1;
+  top: 53.3%; border-radius: 50%;
+}
+.cas-reel svg { width: 100%; height: 100%; display: block; }
+
+/* — 拍立得 */
+.cv-polaroid { display: flex; align-items: center; justify-content: center; }
+.pol-bd { position: absolute; width: calc(var(--s) * .86); height: calc(var(--s) * .86); border-radius: 50%; background: #e3c9b5; opacity: 0.1; }
+.pol-paper {
+  position: absolute; display: flex; flex-direction: column;
+  padding: calc(var(--s) * .045); border-radius: calc(var(--s) * .008);
+  box-shadow: 0 calc(var(--s) * .031) calc(var(--s) * .05) rgba(0,0,0,.25);
+}
+.pol-paper.back { padding-bottom: calc(var(--s) * .16); }
+.pol-paper.front { box-shadow: 0 calc(var(--s) * .031) calc(var(--s) * .05) rgba(0,0,0,.45); }
+.pol-paper img { width: calc(var(--s) * .8); height: calc(var(--s) * .8); border-radius: calc(var(--s) * .004); }
+.pol-cap {
+  height: calc(var(--s) * .16); display: flex; align-items: center; width: 100%; line-height: 1.3;
+  font-size: calc(var(--s) * .04); color: #4a453e; font-style: italic; overflow: hidden; white-space: nowrap;
+}
+.pol-cap .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pol-cap .d { font-size: calc(var(--s) * .03); color: #9a9388; margin-left: calc(var(--s) * .02); font-style: normal; }
+
+/* — 沉浸光晕 */
+.cv-ambient { display: flex; align-items: center; justify-content: center; }
+.amb-bar, .amb-ray {
+  position: absolute; pointer-events: none; will-change: transform, opacity;
+  left: calc(50% - var(--w) / 2); top: calc(50% - var(--h) / 2);
+  width: var(--w); height: var(--h); border-radius: calc(var(--w) / 2);
+}
+.amb-bar { --w: max(1.5px, calc(var(--s) * .007)); --h: calc(var(--s) * .12); }
+.amb-ray { --w: max(2px, calc(var(--s) * .008)); --h: calc(var(--s) * .18); }
+.amb-orb {
+  position: relative; z-index: 1; width: calc(var(--s) * .5); height: calc(var(--s) * .5);
+  border-radius: 50%; overflow: hidden;
+  box-shadow: 0 0 calc(var(--s) * .1 + var(--cs-breathe, 0) * var(--s) * .1) var(--amb-glow);
+  transform: scale(calc(1 + var(--cs-breathe, 0) * .07));
+}
+.amb-orb img { border-radius: 50%; }
+.amb-sheen { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rotor, .cas-reel { animation: none !important; }
+}
+
+/* ============================================================
+   4. 新版弹窗
+   ============================================================ */
+.scrim {
+  position: fixed; inset: 0; z-index: 60;
+  background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(6px);
+  display: grid; place-items: center;
+  transition: opacity 0.2s;
+}
+.scrim[hidden] { display: none; }
+.dialog {
+  width: min(960px, 94vw); height: min(584px, 88vh);
+  display: grid; grid-template-columns: 500px minmax(0, 1fr);
+  border-radius: var(--radius); overflow: hidden;
+  background: var(--panel); backdrop-filter: blur(44px) saturate(1.5);
+  border: 1px solid var(--line);
+  box-shadow: 0 40px 120px rgba(0, 0, 0, 0.55);
+  animation: pop 0.22s cubic-bezier(.2,.9,.3,1);
+}
+@keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.985); } }
+
+/* — 左：实时预览舞台 */
+.pv { position: relative; overflow: hidden; display: flex; flex-direction: column; padding: 22px 26px 20px; color: #fff; }
+.pv-bg { position: absolute; inset: -12%; background-size: cover; background-position: center; filter: blur(46px) saturate(1.35) brightness(.78); transform: scale(1.1); }
+.pv-tint { position: absolute; inset: 0; }
+.pv-top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; }
+.chip {
+  display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px;
+  border-radius: 999px; font-size: 11.5px; letter-spacing: .02em;
+  background: rgba(0, 0, 0, 0.32); border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+.chip.ghost { background: transparent; border-color: transparent; color: rgba(255,255,255,.6); padding: 0 2px; }
+.pv-main { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; align-items: center; gap: 30px; }
+.pv-cover { flex: none; width: 210px; height: 210px; display: grid; place-items: center; }
+.pv-info { flex: 1; min-width: 0; }
+.pv-title { font-size: 19px; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-artist { margin-top: 4px; font-size: 12.5px; color: rgba(255,255,255,.62); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-lyrics { margin-top: 20px; color: rgba(255,255,255,.42); line-height: 1.95; transition: font-size .16s; }
+.pv-lyrics p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-lyrics p.on { color: #fff; font-weight: 600; }
+.pv-foot { position: relative; z-index: 1; }
+.pv-bar { height: 3px; border-radius: 3px; background: rgba(255,255,255,.2); overflow: hidden; }
+.pv-bar i { display: block; height: 100%; width: 38%; background: #fff; border-radius: 3px; }
+.pv-ctl { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; }
+.pv-time { font-size: 11px; color: rgba(255,255,255,.6); font-variant-numeric: tabular-nums; }
+.pv-btns { display: flex; align-items: center; gap: 18px; }
+.pv-btns button { background: none; border: 0; padding: 0; cursor: pointer; opacity: .78; display: grid; place-items: center; }
+.pv-btns button:hover { opacity: 1; }
+.pv-btns svg { width: 18px; height: 18px; fill: #fff; }
+.pv-btns .play svg { width: 30px; height: 30px; }
+
+/* — 右：设置面板 */
+.panel { display: flex; flex-direction: column; min-width: 0; border-left: 1px solid var(--line); }
+.panel-head { padding: 22px 24px 10px; display: flex; align-items: flex-start; gap: 12px; }
+.panel-head h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+.panel-head .sub { margin-top: 3px; font-size: 12px; color: var(--text-2); }
+.icon-btn {
+  margin-left: auto; flex: none; width: 30px; height: 30px; border-radius: 9px;
+  border: 1px solid transparent; background: transparent; cursor: pointer;
+  display: grid; place-items: center; color: var(--text-2);
+}
+.icon-btn:hover { background: var(--card-hover); color: var(--text); }
+.icon-btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; }
+
+.panel-body { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 24px 18px; display: flex; flex-direction: column; gap: 20px; }
+.sec-head { display: flex; align-items: baseline; justify-content: space-between; }
+.sec-title { font-size: 12px; font-weight: 600; color: var(--text-2); letter-spacing: .04em; }
+.sec-hint { font-size: 11.5px; color: var(--text-3); }
+
+.grid { margin-top: 10px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.card {
+  position: relative; height: 126px; padding: 12px 6px 9px;
+  border-radius: 14px; border: 1px solid var(--line); background: var(--card);
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  cursor: pointer; transition: background .16s, border-color .16s, transform .16s, box-shadow .16s;
+}
+.card:hover { background: var(--card-hover); transform: translateY(-1px); }
+.card[aria-checked="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 10px 26px -12px var(--accent);
+  background: var(--card-hover);
+}
+.card .thumb { flex: 1; min-height: 0; display: grid; place-items: center; width: 100%; }
+.card .name { font-size: 12.5px; color: var(--text-2); }
+.card[aria-checked="true"] .name { color: var(--text); font-weight: 600; }
+.card .badge {
+  position: absolute; top: 7px; right: 7px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--accent); display: grid; place-items: center; opacity: 0; transform: scale(.6);
+  transition: opacity .16s, transform .16s;
+}
+.card[aria-checked="true"] .badge { opacity: 1; transform: none; }
+.card .badge svg { width: 10px; height: 10px; stroke: #fff; fill: none; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+
+.row { margin-top: 10px; display: flex; align-items: center; gap: 12px; }
+.row-label { width: 34px; flex: none; font-size: 13px; color: var(--text-2); }
+.seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--card); border: 1px solid var(--line); }
+.seg button {
+  height: 30px; min-width: 46px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 12.5px; color: var(--text-2); transition: background .15s, color .15s;
+}
+.seg button:hover { color: var(--text); }
+.seg button[aria-checked="true"] { background: var(--accent); color: #fff; }
+.seg svg { width: 14px; height: 14px; fill: currentColor; }
+.slider-wrap { flex: 1; display: flex; align-items: center; gap: 12px; }
+input[type="range"] { flex: 1; height: 4px; accent-color: var(--accent); cursor: pointer; }
+output { width: 38px; text-align: right; font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+.panel-foot {
+  padding: 13px 24px; border-top: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.foot-note { font-size: 11.5px; color: var(--text-3); }
+.btn { height: 34px; padding: 0 18px; border-radius: 10px; cursor: pointer; font-size: 13px; border: 1px solid var(--line); background: transparent; }
+.btn:hover { background: var(--card-hover); }
+.btn.primary { background: var(--accent); border-color: transparent; color: #fff; font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.08); }
+
+/* ============================================================
+   5. 旧版气泡（对照用）
+   ============================================================ */
+.old-pop {
+  position: fixed; top: 86px; right: 40px; z-index: 60; width: 360px;
+  border-radius: 12px; padding: 12px 16px 16px;
+  background: rgba(30, 30, 40, 0.92); border: 1px solid rgba(255,255,255,.15);
+  box-shadow: 0 12px 40px rgba(0,0,0,.45); color: #edeff3;
+}
+.old-pop[hidden] { display: none; }
+.old-pop h4 { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+.old-pop .lab { font-size: 12px; color: rgba(237,239,243,.6); margin: 14px 0 8px; }
+.old-seg { display: flex; padding: 2px; border-radius: 8px; background: rgba(255,255,255,.08); gap: 2px; }
+.old-seg span {
+  flex: 1; text-align: center; font-size: 12px; padding: 4px 2px; border-radius: 6px;
+  color: rgba(237,239,243,.7); white-space: nowrap; overflow: hidden; text-overflow: clip;
+}
+.old-seg span.on { background: #fff; color: #111; }
+.old-slider { height: 4px; border-radius: 4px; background: rgba(255,255,255,.18); position: relative; margin: 14px 4px 4px; }
+.old-slider i { position: absolute; left: 0; top: 0; bottom: 0; width: 25%; background: #fff; border-radius: 4px; }
+.old-slider::after { content: ""; position: absolute; left: 25%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #fff; }
+.old-tag {
+  position: fixed; top: 60px; right: 40px; z-index: 61; font-size: 11px; color: #fff;
+  background: #c2410c; padding: 2px 8px; border-radius: 6px 6px 0 0;
+}
+.old-tag[hidden] { display: none; }
+
+/* 窄屏：预览在上、设置在下 */
+@media (max-width: 860px) {
+  .dialog { grid-template-columns: 1fr; grid-template-rows: 260px 1fr; height: min(760px, 92vh); }
+  .panel { border-left: 0; border-top: 1px solid var(--line); }
+  .pv-main { gap: 20px; }
+  .pv-cover { width: 160px; height: 160px; }
+  .mock-inner { flex-direction: column; gap: 28px; text-align: center; }
+}
+</style>
+</head>
+<body>
+
+<!-- ============ Demo 控制条（仅演示用） ============ -->
+<div class="demo-bar">
+  <div class="grp"><b>Demo</b></div>
+  <div class="sep"></div>
+  <div class="grp" id="coverSwitch"><span>当前封面</span></div>
+  <div class="sep"></div>
+  <div class="grp">
+    <button id="btnPlay" class="on">播放中</button>
+    <button id="btnMode">深色</button>
+  </div>
+  <div class="sep"></div>
+  <div class="grp">
+    <button id="btnNew" class="on">新版弹窗</button>
+    <button id="btnOld">旧版气泡（对照）</button>
+  </div>
+  <div class="sep"></div>
+  <div class="grp"><button id="btnOpen">打开弹窗</button></div>
+</div>
+
+<!-- ============ 背景：模拟桌面播放详情页 ============ -->
+<div class="mock" id="mock"></div>
+
+<!-- ============ 旧版气泡（对照） ============ -->
+<div class="old-tag" id="oldTag" hidden>旧版 · 360px Popover</div>
+<div class="old-pop" id="oldPop" hidden>
+  <h4>皮肤设置</h4>
+  <div class="lab">播放器样式</div>
+  <div class="old-seg">
+    <span class="on">默认</span><span>黑胶</span><span>CD 光盘</span><span>卡带</span><span>拍立得</span><span>沉浸光晕</span>
+  </div>
+  <div class="lab">歌词对齐</div>
+  <div class="old-seg"><span>靠左</span><span class="on">居中</span><span>靠右</span></div>
+  <div class="lab">歌词字体大小</div>
+  <div class="old-slider"><i></i></div>
+</div>
+
+<!-- ============ 新版弹窗 ============ -->
+<div class="scrim" id="scrim">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+
+    <!-- 左：实时预览舞台 -->
+    <section class="pv" id="pv" aria-label="实时预览">
+      <div class="pv-bg" id="pvBg"></div>
+      <div class="pv-tint" id="pvTint"></div>
+      <div class="pv-top">
+        <span class="chip"><span class="dot"></span><span id="pvChip">实时预览 · 默认</span></span>
+        <span class="chip ghost">取自当前封面</span>
+      </div>
+      <div class="pv-main">
+        <div class="pv-cover" id="pvCover"></div>
+        <div class="pv-info">
+          <div class="pv-title" id="pvTitle"></div>
+          <div class="pv-artist" id="pvArtist"></div>
+          <div class="pv-lyrics" id="pvLyrics"></div>
+        </div>
+      </div>
+      <div class="pv-foot">
+        <div class="pv-bar"><i></i></div>
+        <div class="pv-ctl">
+          <span class="pv-time">1:24 / 3:52</span>
+          <div class="pv-btns">
+            <button aria-label="上一首"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+            <button class="play" id="pvPlay" aria-label="暂停"><svg viewBox="0 0 24 24"><path id="pvPlayIcon" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+            <button aria-label="下一首"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+          </div>
+          <span class="pv-time" style="text-align:right">FLAC</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右：设置面板 -->
+    <section class="panel">
+      <header class="panel-head">
+        <div>
+          <h2 id="dlgTitle">播放器样式</h2>
+          <div class="sub">悬停卡片即可预览，点击应用</div>
+        </div>
+        <button class="icon-btn" id="btnClose" aria-label="关闭">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+
+      <div class="panel-body">
+        <section>
+          <div class="sec-head">
+            <span class="sec-title">封面样式</span>
+            <span class="sec-hint">6 种 · 均用当前封面渲染</span>
+          </div>
+          <div class="grid" id="grid" role="radiogroup" aria-label="封面样式"></div>
+        </section>
+
+        <section>
+          <div class="sec-head">
+            <span class="sec-title">歌词</span>
+            <span class="sec-hint">左侧预览同步生效</span>
+          </div>
+          <div class="row">
+            <span class="row-label">对齐</span>
+            <div class="seg" id="alignSeg" role="radiogroup" aria-label="歌词对齐"></div>
+          </div>
+          <div class="row">
+            <span class="row-label">字号</span>
+            <div class="slider-wrap">
+              <input type="range" id="fontRange" min="12" max="28" step="1" value="16" aria-label="歌词字体大小" />
+              <output id="fontOut">16px</output>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="panel-foot">
+        <span class="foot-note">设置即时生效并本地保存</span>
+        <div style="display:flex;gap:8px">
+          <button class="btn" id="btnReset">恢复默认</button>
+          <button class="btn primary" id="btnDone">完成</button>
+        </div>
+      </footer>
+    </section>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   演示数据：4 张封面（离线 SVG），主色用与 useCoverDominantColor
+   相同的算法（32×32 canvas，跳过死黑/死白/低饱和）现场提取
+   ============================================================ */
+const svgUri = (svg) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.trim());
+
+const COVERS = [
+  {
+    title: "Nocturne in Blue", artist: "Luna Park", album: "夜航",
+    lyrics: ["The city folds into a quiet key", "月光落在未寄出的信上", "We drift past the last lit window", "谁把夜色调成了慢板"],
+    fallback: { r: 72, g: 54, b: 140 },
+    src: svgUri(`
+      <svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+        <defs><linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a36a8"/><stop offset="1" stop-color="#150c3a"/></linearGradient></defs>
+        <rect width="600" height="600" fill="url(#a)"/>
+        <circle cx="410" cy="200" r="150" fill="#f4cf86" opacity=".18"/>
+        <circle cx="410" cy="200" r="110" fill="#f4cf86"/>
+        <path d="M0 430 C140 340 260 470 400 400 S600 380 600 420 V600 H0Z" fill="#35288a"/>
+        <path d="M0 500 C160 430 300 540 450 470 S600 500 600 520 V600 H0Z" fill="#221a60"/>
+        <circle cx="120" cy="110" r="4" fill="#fff" opacity=".8"/><circle cx="220" cy="70" r="3" fill="#fff" opacity=".6"/><circle cx="80" cy="220" r="3" fill="#fff" opacity=".5"/>
+        <text x="48" y="548" font-family="Helvetica,Arial,sans-serif" font-size="34" font-weight="600" fill="#fff" opacity=".92">NOCTURNE</text>
+      </svg>`),
+  },
+  {
+    title: "Amber Coast", artist: "Saltwater Choir", album: "夏末",
+    lyrics: ["Sunlight spills across the tide", "潮水把昨天带回了岸", "Hold the last warm afternoon", "我们在琥珀色里道别"],
+    fallback: { r: 200, g: 100, b: 70 },
+    src: svgUri(`
+      <svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+        <defs><linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb35c"/><stop offset=".6" stop-color="#f0603f"/><stop offset="1" stop-color="#8c2f5a"/></linearGradient></defs>
+        <rect width="600" height="600" fill="url(#a)"/>
+        <circle cx="300" cy="290" r="130" fill="#ffe9b8"/>
+        <rect y="360" width="600" height="14" fill="#8c2f5a" opacity=".55"/>
+        <rect y="392" width="600" height="22" fill="#7a2850" opacity=".7"/>
+        <rect y="436" width="600" height="34" fill="#5e1f45" opacity=".85"/>
+        <rect y="492" width="600" height="108" fill="#43163a"/>
+        <text x="48" y="548" font-family="Helvetica,Arial,sans-serif" font-size="34" font-weight="600" fill="#fff" opacity=".92">AMBER COAST</text>
+      </svg>`),
+  },
+  {
+    title: "Green Room", artist: "Moss &amp; Mirror", album: "温室",
+    lyrics: ["Leaves are learning how to speak", "苔藓在窗台上慢慢呼吸", "Every corner keeps a secret", "连沉默都长出了叶子"],
+    fallback: { r: 40, g: 130, b: 90 },
+    src: svgUri(`
+      <svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+        <defs><linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f4a37"/><stop offset="1" stop-color="#1c7a55"/></linearGradient></defs>
+        <rect width="600" height="600" fill="url(#a)"/>
+        <ellipse cx="220" cy="320" rx="150" ry="230" fill="#4fb87a" transform="rotate(-18 220 320)"/>
+        <ellipse cx="400" cy="300" rx="120" ry="200" fill="#a8de62" transform="rotate(14 400 300)"/>
+        <circle cx="300" cy="170" r="56" fill="#f2f7d8"/>
+        <text x="48" y="548" font-family="Helvetica,Arial,sans-serif" font-size="34" font-weight="600" fill="#0f3a2c" opacity=".9">GREEN ROOM</text>
+      </svg>`),
+  },
+  {
+    title: "Rose Circuit", artist: "NOVA//86", album: "霓虹回路",
+    lyrics: ["Signal running through the wire", "电流在耳膜上轻轻敲击", "We are the pulse inside the noise", "把心跳调成同一频率"],
+    fallback: { r: 200, g: 70, b: 150 },
+    src: svgUri(`
+      <svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+        <defs><linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5f8f"/><stop offset="1" stop-color="#6a2bff"/></linearGradient></defs>
+        <rect width="600" height="600" fill="url(#a)"/>
+        <g stroke="#fff" stroke-opacity=".2" stroke-width="2">
+          <path d="M60 0V600M180 0V600M300 0V600M420 0V600M540 0V600M0 60H600M0 180H600M0 300H600M0 420H600M0 540H600"/>
+        </g>
+        <circle cx="300" cy="290" r="150" fill="none" stroke="#fff" stroke-width="10" opacity=".85"/>
+        <circle cx="300" cy="290" r="70" fill="#fff" opacity=".92"/>
+        <text x="48" y="548" font-family="Helvetica,Arial,sans-serif" font-size="34" font-weight="600" fill="#fff" opacity=".92">ROSE CIRCUIT</text>
+      </svg>`),
+  },
+];
+
+const STYLES = [
+  { id: "square", label: "默认" },
+  { id: "vinyl", label: "黑胶" },
+  { id: "cd", label: "CD 光盘" },
+  { id: "cassette", label: "卡带" },
+  { id: "polaroid", label: "拍立得" },
+  { id: "ambient", label: "沉浸光晕" },
+];
+const ALIGNS = [
+  { id: "left", label: "靠左", icon: '<path d="M3 4h18v2H3zM3 9h12v2H3zM3 14h18v2H3zM3 19h10v2H3z"/>' },
+  { id: "center", label: "居中", icon: '<path d="M3 4h18v2H3zM6 9h12v2H6zM3 14h18v2H3zM7 19h10v2H7z"/>' },
+  { id: "right", label: "靠右", icon: '<path d="M3 4h18v2H3zM9 9h12v2H9zM3 14h18v2H3zM11 19h10v2H11z"/>' },
+];
+const DEFAULTS = { style: "square", align: "center", fontSize: 16 };
+
+const state = { coverIdx: 0, style: "square", hover: null, align: "center", fontSize: 16, playing: true };
+const activeStyle = () => state.hover || state.style;
+
+/* ---------- 颜色工具（与 useCoverDominantColor 一致） ---------- */
+const shade = (c, f) => ({ r: Math.round(c.r * f), g: Math.round(c.g * f), b: Math.round(c.b * f) });
+const tint = (c, f) => ({ r: Math.round(c.r + (255 - c.r) * f), g: Math.round(c.g + (255 - c.g) * f), b: Math.round(c.b + (255 - c.b) * f) });
+const rgb = (c) => `rgb(${c.r},${c.g},${c.b})`;
+const rgba = (c, a) => `rgba(${c.r},${c.g},${c.b},${a})`;
+
+function extractAccent(src, fallback) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const n = 32, cv = document.createElement("canvas");
+        cv.width = cv.height = n;
+        const ctx = cv.getContext("2d");
+        ctx.drawImage(img, 0, 0, n, n);
+        const d = ctx.getImageData(0, 0, n, n).data;
+        let r = 0, g = 0, b = 0, c = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          const pr = d[i], pg = d[i + 1], pb = d[i + 2];
+          const max = Math.max(pr, pg, pb), min = Math.min(pr, pg, pb);
+          if (max < 40 || min > 215) continue;
+          if (max - min < 20) continue;
+          r += pr; g += pg; b += pb; c++;
+        }
+        resolve(c < 8 ? fallback : { r: Math.round(r / c), g: Math.round(g / c), b: Math.round(b / c) });
+      } catch (e) { resolve(fallback); }
+    };
+    img.onerror = () => resolve(fallback);
+    img.src = src;
+  });
+}
+
+/* ---------- 封面渲染：同一函数供缩略图 / 预览 / 背景页复用 ---------- */
+let uid = 0;
+const AMBIENT_BARS = 56, AMBIENT_RAYS = 24, HALF_BARS = 28;
+
+function ringSlot(i, total, bandCount) {
+  const half = total / 2;
+  const isRight = i < half;
+  const slot = isRight ? i : total - 1 - i;
+  const band = Math.min(bandCount - 1, Math.round(((half - 1 - slot) / Math.max(1, half - 1)) * (bandCount - 1)));
+  return { deg: ((i + 0.5) * 360) / total, isRight, band };
+}
+const BAR_SLOTS = Array.from({ length: AMBIENT_BARS }, (_, i) => ringSlot(i, AMBIENT_BARS, HALF_BARS));
+const RAY_SLOTS = Array.from({ length: AMBIENT_RAYS }, (_, i) => ringSlot(i, AMBIENT_RAYS, HALF_BARS));
+
+function coverHTML(style, { size, cover, accent, playing }) {
+  const img = `<img src="${cover.src}" alt="">`;
+  const playCls = playing ? " is-playing" : "";
+  const base = `--s:${size}px`;
+
+  if (style === "square") return `<div class="cv cv-square${playCls}" style="${base}">${img}</div>`;
+
+  if (style === "vinyl") {
+    return `<div class="cv cv-vinyl${playCls}" style="${base}">
+      <div class="rotor"><div class="gr"></div><div class="label">${img}</div></div>
+      <div class="sheen"></div>
+    </div>`;
+  }
+
+  if (style === "cd") {
+    const id = "cd" + ++uid;
+    return `<div class="cv cv-cd${playCls}" style="${base}">
+      <div class="rotor">${img}
+        <svg viewBox="0 0 100 100">
+          <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".35" stop-color="#c9d2dc" stop-opacity=".35"/>
+            <stop offset=".6" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#9aa5b1" stop-opacity=".3"/>
+          </linearGradient></defs>
+          <circle cx="50" cy="50" r="18" fill="none" stroke="url(#${id})" stroke-width="5.5"/>
+          <circle cx="50" cy="50" r="18" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width=".3"/>
+          <circle cx="50" cy="50" r="11.5" fill="#fff" fill-opacity=".12"/>
+          <circle cx="50" cy="50" r="11.5" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1"/>
+          <circle cx="50" cy="50" r="6.5" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width=".7"/>
+          <circle cx="50" cy="50" r="2.8" fill="#1b1b1b" stroke="#fff" stroke-opacity=".8" stroke-width=".7"/>
+        </svg>
+      </div>
+    </div>`;
+  }
+
+  if (style === "cassette") {
+    const id = "cs" + ++uid;
+    const shellLight = rgb(shade(accent, 0.52)), shellMid = rgb(shade(accent, 0.36)), shellDark = rgb(shade(accent, 0.21));
+    const labelBg = rgb(tint(accent, 0.86)), labelSub = rgb(shade(accent, 0.62)), labelText = rgb(shade(accent, 0.3));
+    const reelLight = rgb(tint(accent, 0.62)), reelMid = rgb(tint(accent, 0.34)), reelEdge = rgb(shade(accent, 0.55));
+    const spoke = rgb(shade(accent, 0.26)), hub = rgb(shade(accent, 0.12));
+    const reel = (left) => `<div class="cas-reel" style="left:${left}%">
+      <svg viewBox="0 0 100 100">
+        <defs><radialGradient id="${id}${left}" cx="50%" cy="50%" r="50%">
+          <stop offset="0" stop-color="${reelLight}"/><stop offset=".75" stop-color="${reelMid}"/><stop offset="1" stop-color="${reelEdge}"/>
+        </radialGradient></defs>
+        <circle cx="50" cy="50" r="48" fill="url(#${id}${left})" stroke="${reelEdge}" stroke-width="3"/>
+        ${Array.from({ length: 8 }, (_, i) => `<rect x="46.1" y="9" width="7.8" height="30" rx="1.7" fill="${spoke}" transform="rotate(${i * 45} 50 50)"/>`).join("")}
+        <circle cx="50" cy="50" r="10" fill="${hub}" stroke="${reelLight}" stroke-width="3"/>
+      </svg></div>`;
+    const screws = [[4.5, 6.5], [95.5, 6.5], [4.5, 58.5], [95.5, 58.5]]
+      .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.4" fill="${hub}" stroke="${shellLight}" stroke-width="1"/>`).join("");
+    return `<div class="cv cv-cassette${playCls}" style="${base};height:${size * 0.65}px">
+      <svg class="shell" viewBox="0 0 100 65" preserveAspectRatio="none">
+        <defs><linearGradient id="${id}s" x1="0" y1="0" x2=".25" y2="1">
+          <stop offset="0" stop-color="${shellLight}"/><stop offset=".45" stop-color="${shellMid}"/><stop offset="1" stop-color="${shellDark}"/>
+        </linearGradient></defs>
+        <rect x=".5" y=".5" width="99" height="64" rx="4.5" fill="url(#${id}s)" stroke="${shellLight}" stroke-width="1"/>
+        <rect x="12" y="30.5" width="76" height="28.6" rx="3" fill="#14110e" stroke="#000" stroke-opacity=".6" stroke-width="1"/>
+        ${screws}
+      </svg>
+      <div class="cas-label" style="background:${labelBg}">
+        ${img}
+        <div class="cas-text">
+          <div class="cas-side" style="color:${labelSub}">SIDE A · 60 MIN</div>
+          <div class="cas-title" style="color:${labelText}">${cover.title}</div>
+        </div>
+      </div>
+      ${reel(19.5)}${reel(57.5)}
+    </div>`;
+  }
+
+  if (style === "polaroid") {
+    const now = new Date();
+    const months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+    const date = `${months[now.getMonth()]} ${String(now.getDate()).padStart(2, "0")}`;
+    const paper = (rot, bg, opacity, front) => `<div class="pol-paper ${front ? "front" : "back"}" style="transform:rotate(${rot});background:${bg};opacity:${opacity}">
+      ${img}${front ? `<div class="pol-cap"><span class="t">${cover.title} · ${cover.artist}</span><span class="d">${date}</span></div>` : ""}
+    </div>`;
+    return `<div class="cv cv-polaroid${playCls}" style="${base}">
+      <div class="pol-bd"></div>
+      ${paper("-9deg", "#e9e6dd", 0.75, false)}
+      ${paper("7deg", "#e9e6dd", 0.85, false)}
+      ${paper("-2deg", "#f8f7f3", 1, true)}
+    </div>`;
+  }
+
+  // ambient
+  const soft = rgb(tint(accent, 0.35)), primary = rgb(accent);
+  const rays = RAY_SLOTS.map(({ deg }, i) => {
+    const c = i % 3 === 0 ? tint(accent, 0.35) : accent;
+    return `<i class="amb-ray" style="background:linear-gradient(to top,${rgba(c, 0.85)} 0%,${rgba(accent, 0)} 100%);box-shadow:0 0 ${size * 0.02}px ${rgba(accent, 0.5)};transform:rotate(${deg}deg) translateY(calc(var(--s) * -0.37)) scaleY(.3)"></i>`;
+  }).join("");
+  const bars = BAR_SLOTS.map(({ deg }, i) =>
+    `<i class="amb-bar" style="background:${i % 3 === 0 ? soft : primary};transform:rotate(${deg}deg) translateY(calc(var(--s) * -0.433)) scaleY(.14)"></i>`
+  ).join("");
+  return `<div class="cv cv-ambient${playCls}" style="${base};--amb-glow:${rgba(accent, 0.7)}" data-seed="${cover.title.length * 97 + cover.title.charCodeAt(0)}">
+    ${rays}${bars}
+    <div class="amb-orb">${img}
+      <div class="amb-sheen" style="background:linear-gradient(135deg,rgba(255,255,255,.2) 0%,rgba(255,255,255,0) 42%,${rgba(shade(accent, 0.55), 0.5)} 100%)"></div>
+    </div>
+  </div>`;
+}
+
+/* ---------- 沉浸光晕动效（rAF 直写 transform，不重渲染） ---------- */
+let ambientRoots = [];
+function paintAmbient(root, t) {
+  const seed = +root.dataset.seed || 1;
+  const bars = root._bars || (root._bars = root.querySelectorAll(".amb-bar"));
+  const rays = root._rays || (root._rays = root.querySelectorAll(".amb-ray"));
+  const playing = root.classList.contains("is-playing");
+  const sideSeed = (isRight) => (isRight ? seed : seed ^ 0x5bd1);
+  const energy = (tt, s, band) => {
+    const f = band / HALF_BARS;
+    const a = Math.sin(tt * (1.7 + f * 3.1) + s * 0.13 + band * 0.9);
+    const b = Math.sin(tt * (2.9 + f * 5.3) + s * 0.071 + band * 1.7);
+    const beat = Math.pow(Math.max(0, Math.sin(tt * 2.4 + s * 0.05)), 6);
+    return Math.min(1, Math.max(0.05, (0.5 + 0.28 * a + 0.18 * b) * (0.55 + 0.45 * (1 - f * 0.6)) + beat * 0.28 * (1 - f)));
+  };
+  let breathe = 0;
+  RAY_SLOTS.forEach(({ isRight, band }, i) => {
+    const e = energy(t, sideSeed(isRight), band);
+    if (band === 0) breathe = Math.max(breathe, e);
+    const ray = rays[i]; if (!ray) return;
+    ray.style.transform = `rotate(${RAY_SLOTS[i].deg}deg) translateY(calc(var(--s) * -0.37)) scaleY(${(0.3 + e * 0.7).toFixed(3)})`;
+    ray.style.opacity = (0.18 + e * 0.6).toFixed(3);
+  });
+  BAR_SLOTS.forEach(({ isRight, band }, i) => {
+    const e = energy(t, sideSeed(isRight), band);
+    const bar = bars[i]; if (!bar) return;
+    bar.style.transform = `rotate(${BAR_SLOTS[i].deg}deg) translateY(calc(var(--s) * -0.433)) scaleY(${(0.14 + e * 0.86).toFixed(3)})`;
+    bar.style.opacity = (0.32 + e * 0.66).toFixed(3);
+  });
+  root.style.setProperty("--cs-breathe", breathe.toFixed(3));
+}
+let lastTs = 0;
+function loop(ts) {
+  const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+  lastTs = ts;
+  for (const root of ambientRoots) {
+    if (root.classList.contains("is-playing")) root._t = (root._t || 0) + dt;
+    paintAmbient(root, root._t || 0);
+  }
+  requestAnimationFrame(loop);
+}
+function collectAmbient() { ambientRoots = Array.from(document.querySelectorAll(".cv-ambient")); ambientRoots.forEach((r) => paintAmbient(r, r._t || 0)); }
+
+/* ---------- 渲染 ---------- */
+const $ = (id) => document.getElementById(id);
+const curCover = () => COVERS[state.coverIdx];
+const pvFont = () => Math.round(state.fontSize * 0.72 * 10) / 10; // 预览按 0.72 缩放
+
+function applyAccent() {
+  const a = curCover().accent;
+  document.documentElement.style.setProperty("--accent", rgb(a));
+  document.documentElement.style.setProperty("--accent-glow", rgba(a, 0.35));
+  document.documentElement.style.setProperty("--amb-glow", rgba(a, 0.7));
+}
+
+function renderGrid() {
+  const c = curCover();
+  $("grid").innerHTML = STYLES.map((s) => `
+    <button class="card" role="radio" aria-checked="${s.id === state.style}" tabindex="${s.id === state.style ? 0 : -1}" data-style="${s.id}">
+      <span class="thumb">${coverHTML(s.id, { size: 68, cover: c, accent: c.accent, playing: s.id === state.style })}</span>
+      <span class="name">${s.label}</span>
+      <span class="badge"><svg viewBox="0 0 24 24"><path d="M5 12.5l5 5L19 7.5"/></svg></span>
+    </button>`).join("");
+}
+
+function renderAlign() {
+  $("alignSeg").innerHTML = ALIGNS.map((a) => `
+    <button role="radio" aria-checked="${a.id === state.align}" tabindex="${a.id === state.align ? 0 : -1}" data-align="${a.id}" aria-label="${a.label}">
+      <svg viewBox="0 0 24 24">${a.icon}</svg>${a.label}
+    </button>`).join("");
+}
+
+function renderPreview() {
+  const c = curCover(), style = activeStyle();
+  $("pvBg").style.backgroundImage = `url("${c.src}")`;
+  $("pvTint").style.background = `linear-gradient(155deg, ${rgba(c.accent, 0.42)} 0%, ${rgba(c.accent, 0.1)} 52%, rgba(0,0,0,0.42) 100%)`;
+  $("pvChip").textContent = "实时预览 · " + STYLES.find((s) => s.id === style).label;
+  $("pvCover").innerHTML = coverHTML(style, { size: 200, cover: c, accent: c.accent, playing: state.playing });
+  $("pvTitle").textContent = c.title;
+  $("pvArtist").innerHTML = `${c.artist} · ${c.album}`;
+  const ly = $("pvLyrics");
+  ly.style.textAlign = state.align;
+  ly.style.fontSize = pvFont() + "px";
+  ly.innerHTML = c.lyrics.map((l, i) => `<p class="${i === 1 ? "on" : ""}">${l}</p>`).join("");
+  $("pvPlayIcon").setAttribute("d", state.playing ? "M7 5h4v14H7zM13 5h4v14h-4z" : "M8 5v14l11-7z");
+  $("pvPlay").setAttribute("aria-label", state.playing ? "暂停" : "播放");
+}
+
+function renderMock() {
+  const c = curCover();
+  $("mock").innerHTML = `
+    <div class="mock-bg" style="background-image:url('${c.src}')"></div>
+    <div class="mock-tint" style="background:linear-gradient(155deg, ${rgba(c.accent, 0.4)} 0%, ${rgba(c.accent, 0.08)} 55%, rgba(0,0,0,0.5) 100%)"></div>
+    <div class="mock-inner">
+      ${coverHTML(state.style, { size: 300, cover: c, accent: c.accent, playing: state.playing })}
+      <div class="mock-info">
+        <div class="mock-title">${c.title}</div>
+        <div class="mock-artist">${c.artist} · ${c.album}</div>
+        <div class="mock-lyrics" style="text-align:${state.align};font-size:${state.fontSize}px">
+          ${c.lyrics.map((l, i) => `<p class="${i === 1 ? "on" : ""}">${l}</p>`).join("")}
+        </div>
+      </div>
+    </div>
+    <div class="mock-hint">关闭弹窗后，播放页即按所选样式渲染 · 点右上角「打开弹窗」可再次调整</div>`;
+}
+
+function renderAll() { renderGrid(); renderPreview(); renderMock(); collectAmbient(); }
+
+/* ---------- 交互 ---------- */
+function setStyle(id) { state.style = id; state.hover = null; renderAll(); }
+
+$("grid").addEventListener("click", (e) => {
+  const card = e.target.closest(".card"); if (!card) return;
+  setStyle(card.dataset.style);
+});
+$("grid").addEventListener("pointerover", (e) => {
+  const card = e.target.closest(".card"); if (!card) return;
+  if (state.hover !== card.dataset.style) { state.hover = card.dataset.style; renderPreview(); collectAmbient(); }
+});
+$("grid").addEventListener("pointerleave", () => { if (state.hover) { state.hover = null; renderPreview(); collectAmbient(); } });
+$("grid").addEventListener("keydown", (e) => {
+  const dir = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (!dir) return;
+  e.preventDefault();
+  const i = STYLES.findIndex((s) => s.id === state.style);
+  setStyle(STYLES[(i + dir + STYLES.length) % STYLES.length].id);
+  $("grid").querySelector(`[data-style="${state.style}"]`).focus();
+});
+
+$("alignSeg").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  state.align = b.dataset.align; renderAlign(); renderPreview(); renderMock();
+});
+$("fontRange").addEventListener("input", (e) => {
+  state.fontSize = +e.target.value; $("fontOut").textContent = state.fontSize + "px";
+  renderPreview(); renderMock();
+});
+$("btnReset").addEventListener("click", () => {
+  Object.assign(state, DEFAULTS); state.hover = null;
+  $("fontRange").value = state.fontSize; $("fontOut").textContent = state.fontSize + "px";
+  renderAlign(); renderAll();
+});
+
+/* 播放 / 暂停（旋转、光晕频谱随之冻结） */
+function togglePlay() {
+  state.playing = !state.playing;
+  $("btnPlay").textContent = state.playing ? "播放中" : "已暂停";
+  $("btnPlay").classList.toggle("on", state.playing);
+  renderAll();
+}
+$("btnPlay").addEventListener("click", togglePlay);
+$("pvPlay").addEventListener("click", togglePlay);
+
+/* 切换封面：重新取主色 → 全量重渲染（验证「实时跟随当前封面」） */
+async function setCover(i) {
+  state.coverIdx = i;
+  const c = curCover();
+  c.accent = await extractAccent(c.src, c.fallback);
+  document.querySelectorAll("#coverSwitch button").forEach((b, k) => b.classList.toggle("on", k === i));
+  applyAccent(); renderAll();
+}
+
+/* 弹窗开关 / 版本切换 / 明暗 */
+const openDialog = (v) => { $("scrim").hidden = !v; if (v) { state.hover = null; renderAll(); $("grid").querySelector(".card[aria-checked='true']")?.focus(); } };
+$("btnOpen").addEventListener("click", () => openDialog(true));
+$("btnClose").addEventListener("click", () => openDialog(false));
+$("btnDone").addEventListener("click", () => openDialog(false));
+$("scrim").addEventListener("click", (e) => { if (e.target === $("scrim")) openDialog(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("scrim").hidden) openDialog(false); });
+
+function setVersion(v) {
+  $("btnNew").classList.toggle("on", v === "new");
+  $("btnOld").classList.toggle("on", v === "old");
+  $("oldPop").hidden = v !== "old";
+  $("oldTag").hidden = v !== "old";
+  $("scrim").hidden = v !== "new";
+  if (v === "new") openDialog(true);
+}
+$("btnNew").addEventListener("click", () => setVersion("new"));
+$("btnOld").addEventListener("click", () => setVersion("old"));
+
+$("btnMode").addEventListener("click", () => {
+  const light = document.body.classList.toggle("light");
+  $("btnMode").textContent = light ? "浅色" : "深色";
+});
+
+/* ---------- 启动（支持 ?style=&cover=&align=&size=&play=0&mode=light&ver=old 便于逐项验收） ---------- */
+const q = new URLSearchParams(location.search);
+const qStyle = STYLES.some((s) => s.id === q.get("style")) ? q.get("style") : null;
+const qAlign = ALIGNS.some((a) => a.id === q.get("align")) ? q.get("align") : null;
+const qSize = Math.min(28, Math.max(12, parseInt(q.get("size") || "16", 10) || 16));
+const qCover = Math.min(COVERS.length - 1, Math.max(0, parseInt(q.get("cover") || "0", 10) || 0));
+if (qStyle) state.style = qStyle;
+if (qAlign) state.align = qAlign;
+state.fontSize = qSize;
+$("fontRange").value = qSize; $("fontOut").textContent = qSize + "px";
+if (q.get("play") === "0") { state.playing = false; $("btnPlay").textContent = "已暂停"; $("btnPlay").classList.remove("on"); }
+if (q.get("mode") === "light") { document.body.classList.add("light"); $("btnMode").textContent = "浅色"; }
+
+$("coverSwitch").insertAdjacentHTML("beforeend", COVERS.map((c, i) => `<button data-i="${i}">${c.album}</button>`).join(""));
+$("coverSwitch").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setCover(+b.dataset.i); });
+renderAlign();
+setCover(qCover).then(() => {
+  if (q.get("ver") === "old") setVersion("old");
+  requestAnimationFrame(loop);
+});
+</script>
+</body>
+</html>
