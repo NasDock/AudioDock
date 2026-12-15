@@ -99,6 +99,13 @@
   line-height: 0;
 }
 
+// 圆盘投影：独立层不参与旋转，shadow 参数由 TSX 按 size 计算
+.cdShadow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 .cdSpin {
   position: absolute;
   inset: 0;

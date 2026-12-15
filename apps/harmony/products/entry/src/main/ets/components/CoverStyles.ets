@@ -220,7 +220,7 @@ export struct CassetteCover {
   }
 
   private reelR(): number {
-    return this.discSize * 0.115;
+    return this.discSize * 0.095;
   }
 
   private reelY(): number {

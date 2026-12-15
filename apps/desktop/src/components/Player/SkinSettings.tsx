@@ -152,9 +152,12 @@ const SkinSettings: React.FC<SkinSettingsProps> = ({
     setPreviewCoverStyle(null);
   };
 
-  /** 悬停卡片：临时把该样式同步到背后真实播放详情页 + 卡片自身动画点亮 */
+  /**
+   * 悬停卡片：临时把该样式同步到背后真实播放详情页 + 卡片自身动画点亮。
+   * 预览不受会员限制（非会员也能预览会员样式，仅点击应用时拦截提示）。
+   */
   const previewStyle = (value: CoverStyle) => {
-    setPreviewCoverStyle(canUseStyle(value) ? value : null);
+    setPreviewCoverStyle(value);
   };
 
   const handleGridKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {

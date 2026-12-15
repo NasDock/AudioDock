@@ -141,6 +141,15 @@ export const CdCover: React.FC<ArtProps> = ({
       className={`${styles.cd} ${isPlaying ? styles.playing : ""}`}
       style={{ width: size, height: size }}
     >
+      {/* 圆盘投影（对齐 demo `.cv-cd::after`）：静止不随盘旋转，让光盘有悬浮感 */}
+      <div
+        className={styles.cdShadow}
+        style={{
+          borderRadius: "50%",
+          boxShadow: `0 ${size * 0.05}px ${size * 0.16}px rgba(0, 0, 0, 0.5)`,
+        }}
+        aria-hidden
+      />
       <div className={styles.cdSpin}>
         {/* 封面铺满圆盘 */}
         <LazyImage
@@ -198,7 +207,7 @@ export const CassetteCover: React.FC<ArtProps> = ({
   const spoke = rgbStr(shade(accent, 0.26));
   const w = size;
   const h = size * 0.65;
-  const reelR = size * 0.115;
+  const reelR = size * 0.08;
   const reelY = h * 0.71;
 
   const reel = (cx: number) => (
@@ -228,7 +237,7 @@ export const CassetteCover: React.FC<ArtProps> = ({
             transform={`rotate(${i * 45} ${reelR} ${reelR})`}
           />
         ))}
-        <circle cx={reelR} cy={reelR} r={reelR * 0.2} fill={rgbStr(shade(accent, 0.12))} stroke={reelLight} strokeWidth={1.5} />
+        <circle cx={reelR} cy={reelR} r={reelR * 0.38} fill={rgbStr(shade(accent, 0.12))} stroke="none" strokeWidth={0} />
       </svg>
     </div>
   );

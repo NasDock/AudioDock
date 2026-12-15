@@ -228,11 +228,11 @@ export function useUiTheme() {
   const skinLyricsAlign = usePlayerSkinStore((s) => s.lyricsAlign);
   const skinLyricsFontSize = usePlayerSkinStore((s) => s.lyricsFontSize);
 
-  // 悬停预览优先于已保存样式；动感光晕仅会员可用，
-  // 会员过期/退出后的本地残留在这里回退默认方形（不只是拦点击）
+  // 悬停预览优先于已保存样式，且预览不受会员限制（非会员也能预览动感光晕）；
+  // 动感光晕仅会员可用，会员过期/退出后的本地残留在这里回退默认方形（不只是拦点击）
   const effectiveCoverStyle = useMemo<CoverStyle>(() => {
-    const raw = previewCoverStyle ?? skinCoverStyle;
-    return raw === "ambient" && !isVip ? "square" : raw;
+    if (previewCoverStyle) return previewCoverStyle;
+    return skinCoverStyle === "ambient" && !isVip ? "square" : skinCoverStyle;
   }, [previewCoverStyle, skinCoverStyle, isVip]);
 
   // 本地皮肤设置 → 与用户插件同构的 tokens（内置插件层，优先级低于用户插件）
