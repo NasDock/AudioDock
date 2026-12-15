@@ -5,7 +5,7 @@ import { kvStore } from 'features_storage';
 import { t } from 'features_i18n';
 import { Logger } from 'audiodock_common';
 import {
-  artistApi, albumApi, trackApi, collectionApi, mvApi, miApi, playlistApi, isMvSupported, trackEvent, TE,
+  artistApi, albumApi, trackApi, collectionApi, mvApi, miApi, playlistApi, isFnosSource, isMvSupported, trackEvent, TE,
 } from 'features_network';
 import type {
   ArtistDto, AlbumDto, TrackDto, CollectionDto, MVDto,
@@ -26,9 +26,8 @@ import type { Theme, ThemeMode } from 'features_ui';
 const GAP: number = 15;
 const SCREEN_PADDING: number = 40; // 左右各 20
 const TARGET_WIDTH: number = 100;
-/** mobile：单曲一次拉 2000，艺术家/专辑一次拉 1000。 */
-const TRACK_PAGE: number = 2000;
-const GRID_PAGE: number = 1000;
+/** 声仓各分页 tab 首屏与触底加载均为 200 条。 */
+const LIBRARY_PAGE_SIZE: number = 200;
 
 class TabInfo {
   key: string = '';
@@ -61,12 +60,17 @@ export struct LibraryTab {
   @State activeTab: string = 'songs';
   @State loading: boolean = true;
   @State refreshing: boolean = false;
+  @State loadingMore: boolean = false;
   @State error: string = '';
   @State tracks: TrackDto[] = [];
   @State artists: ArtistDto[] = [];
   @State albums: AlbumDto[] = [];
   @State collections: CollectionDto[] = [];
   @State mvs: MVDto[] = [];
+  @State tracksHasMore: boolean = true;
+  @State artistsHasMore: boolean = true;
+  @State albumsHasMore: boolean = true;
+  @State mvsHasMore: boolean = true;
   @State tabCounts: Record<string, number> = {};
   // ─── 歌曲多选（对齐 mobile selection mode） ───
   @State isSelectionMode: boolean = false;
@@ -103,6 +107,8 @@ export struct LibraryTab {
   // ─── 每 tab 数据缓存：切 tab 回来不再重新拉数据闪骨架屏（对齐 mobile 的「已有数据直接展示」） ───
   // key 格式 `${tab}_${mode}`（切内容模式后缓存自然失效，因为 key 变了）
   private tabDataLoaded: Record<string, boolean> = {};
+  private requestGeneration: number = 0;
+  private requestInFlight: boolean = false;
   private unsubPlayer: () => void = () => {};
   private songScroller: Scroller = new Scroller();
   private artistScroller: Scroller = new Scroller();
@@ -140,6 +146,8 @@ export struct LibraryTab {
   }
 
   aboutToDisappear(): void {
+    this.requestGeneration++;
+    this.requestInFlight = false;
     this.unsubPlayer();
     this.stopMiPolling();
   }
@@ -203,16 +211,21 @@ export struct LibraryTab {
    * loading 永远停在 true，声仓页就卡死在骨架屏。现在统一在 finally 收口。
    */
   async loadAllData(): Promise<void> {
+    const generation = ++this.requestGeneration;
+    this.requestInFlight = true;
     this.loading = true;
+    this.loadingMore = false;
     this.error = '';
+    const mode = this.mode;
+    const userId = this.userId;
     try {
       const counts: Record<string, number> = {};
-      const isMusic = this.mode === 'MUSIC';
+      const isMusic = mode === 'MUSIC';
 
-      const artistCount = await artistApi.loadMore({ pageSize: 1, loadCount: 0, type: this.mode });
+      const artistCount = await artistApi.loadMore({ pageSize: 1, loadCount: 0, type: mode });
       counts['artists'] = artistCount.total;
 
-      const albumCount = await albumApi.loadMore({ pageSize: 1, loadCount: 0, type: this.mode });
+      const albumCount = await albumApi.loadMore({ pageSize: 1, loadCount: 0, type: mode });
       counts['albums'] = albumCount.total;
 
       if (isMusic) {
@@ -224,18 +237,24 @@ export struct LibraryTab {
           const mvCount = await mvApi.list({ pageSize: 1, skip: 0 });
           counts['mvs'] = mvCount.total;
         }
-      } else if (this.userId.length > 0) {
-        const cols = await collectionApi.list(this.userId);
+      } else if (userId.length > 0) {
+        const cols = await collectionApi.list(userId);
         counts['collections'] = cols.length;
       }
 
+      if (generation !== this.requestGeneration) return;
       this.tabCounts = counts;
+      this.requestInFlight = false;
       await this.loadTabData(false);
     } catch (e) {
+      if (generation !== this.requestGeneration) return;
       this.error = e instanceof Error ? e.message : String(e);
       Logger.e('LibraryTab', `loadAllData failed: ${this.error}`);
     } finally {
-      this.loading = false;
+      if (generation === this.requestGeneration) {
+        this.requestInFlight = false;
+        this.loading = false;
+      }
     }
   }
 
@@ -248,55 +267,119 @@ export struct LibraryTab {
     this.tabDataLoaded[`${tab}_${this.mode}`] = true;
   }
 
-  /**
-   * 加载当前 tab 数据。silent=true 用于下拉刷新：不显示骨架屏
-   * （对齐 mobile setLoading(list.length === 0) 的行为）。
-   */
-  async loadTabData(silent: boolean): Promise<void> {
-    if (!silent) this.loading = true;
+  private invalidateTabRequest(): void {
+    this.requestGeneration++;
+    this.requestInFlight = false;
+    this.loading = false;
+    this.refreshing = false;
+    this.loadingMore = false;
     this.error = '';
+  }
+
+  private currentTabHasMore(): boolean {
+    if (this.activeTab === 'songs') return this.tracksHasMore;
+    if (this.activeTab === 'artists') return this.artistsHasMore;
+    if (this.activeTab === 'albums') return this.albumsHasMore;
+    if (this.activeTab === 'mvs') return this.mvsHasMore;
+    return false;
+  }
+
+  private currentTabLength(): number {
+    if (this.activeTab === 'songs') return this.tracks.length;
+    if (this.activeTab === 'artists') return this.artists.length;
+    if (this.activeTab === 'albums') return this.albums.length;
+    if (this.activeTab === 'mvs') return this.mvs.length;
+    return this.collections.length;
+  }
+
+  private pageHasMore(skip: number, count: number, total: number): boolean {
+    return total > 0 ? skip + count < total : count === LIBRARY_PAGE_SIZE;
+  }
+
+  /**
+   * silent=true 用于下拉刷新和触底加载；isLoadMore=true 时追加，否则从 skip=0 替换。
+   * AudioDock 的 loadCount 是页码，飞牛是已加载条数，这里统一从 skip 转换。
+   */
+  async loadTabData(silent: boolean, isLoadMore: boolean = false): Promise<void> {
+    if (this.requestInFlight) return;
+    if (isLoadMore && (!this.currentTabHasMore() || this.activeTab === 'collections')) return;
+
+    const generation = ++this.requestGeneration;
+    const tab = this.activeTab;
+    const mode = this.mode;
+    const heartbeat = this.heartbeatModeActive;
+    const userId = this.userId;
+    const skip = isLoadMore ? this.currentTabLength() : 0;
+    const fnos = isFnosSource();
+    if (!fnos && skip % LIBRARY_PAGE_SIZE !== 0) {
+      Logger.e('LibraryTab', `unaligned library skip: ${skip}`);
+      return;
+    }
+    const loadCount = fnos ? skip : skip / LIBRARY_PAGE_SIZE;
+    const sortBy = heartbeat ? 'heartbeat' : (fnos ? undefined : 'name');
+
+    this.requestInFlight = true;
+    if (!silent && !isLoadMore) this.loading = true;
+    if (silent && !isLoadMore) this.refreshing = true;
+    if (isLoadMore) this.loadingMore = true;
+    if (!isLoadMore) this.error = '';
     try {
-      const sortBy = this.heartbeatModeActive ? 'heartbeat' : undefined;
-      if (this.activeTab === 'songs' && this.mode === 'MUSIC') {
-        const res = await trackApi.loadMore({ pageSize: TRACK_PAGE, loadCount: 0, type: 'MUSIC', sortBy });
-        const list = res.list.slice();
-        // 心动模式保持服务端返回顺序，其它模式按名称排序（对齐 mobile）
-        if (!this.heartbeatModeActive) {
-          list.sort((a: TrackDto, b: TrackDto) => a.name.localeCompare(b.name));
-        }
-        this.listVersion++;
-        this.tracks = list;
-      } else if (this.activeTab === 'artists') {
-        const res = await artistApi.loadMore({ pageSize: GRID_PAGE, loadCount: 0, type: this.mode, sortBy });
-        const list = res.list.slice();
-        if (!this.heartbeatModeActive) {
-          list.sort((a: ArtistDto, b: ArtistDto) => a.name.localeCompare(b.name));
-        }
-        this.listVersion++;
-        this.artists = list;
-      } else if (this.activeTab === 'albums') {
-        const res = await albumApi.loadMore({ pageSize: GRID_PAGE, loadCount: 0, type: this.mode, sortBy });
-        const list = res.list.slice();
-        if (!this.heartbeatModeActive) {
-          list.sort((a: AlbumDto, b: AlbumDto) => a.name.localeCompare(b.name));
-        }
-        this.listVersion++;
-        this.albums = list;
-      } else if (this.activeTab === 'collections' && this.mode === 'AUDIOBOOK' && this.userId.length > 0) {
-        this.listVersion++;
-        this.collections = await collectionApi.list(this.userId);
-      } else if (this.activeTab === 'mvs' && this.mode === 'MUSIC' && isMvSupported()) {
-        const res = await mvApi.list({ pageSize: GRID_PAGE, skip: 0 });
-        this.listVersion++;
-        // 倒序展示：最新添加的 MV 排在前面
-        this.mvs = res.list.slice().reverse();
+      if (tab === 'songs' && mode === 'MUSIC') {
+        const res = await trackApi.loadMore({
+          pageSize: LIBRARY_PAGE_SIZE, loadCount: loadCount, type: 'MUSIC', sortBy: sortBy,
+        });
+        if (generation !== this.requestGeneration) return;
+        this.tracks = isLoadMore ? this.tracks.concat(res.list) : res.list.slice();
+        this.tracksHasMore = this.pageHasMore(skip, res.list.length, res.total);
+      } else if (tab === 'artists') {
+        const res = await artistApi.loadMore({
+          pageSize: LIBRARY_PAGE_SIZE, loadCount: loadCount, type: mode, sortBy: sortBy,
+        });
+        if (generation !== this.requestGeneration) return;
+        this.artists = isLoadMore ? this.artists.concat(res.list) : res.list.slice();
+        this.artistsHasMore = this.pageHasMore(skip, res.list.length, res.total);
+      } else if (tab === 'albums') {
+        const res = await albumApi.loadMore({
+          pageSize: LIBRARY_PAGE_SIZE, loadCount: loadCount, type: mode, sortBy: sortBy,
+        });
+        if (generation !== this.requestGeneration) return;
+        this.albums = isLoadMore ? this.albums.concat(res.list) : res.list.slice();
+        this.albumsHasMore = this.pageHasMore(skip, res.list.length, res.total);
+      } else if (tab === 'collections' && mode === 'AUDIOBOOK' && userId.length > 0) {
+        const list = await collectionApi.list(userId);
+        if (generation !== this.requestGeneration) return;
+        this.collections = list;
+      } else if (tab === 'mvs' && mode === 'MUSIC' && isMvSupported()) {
+        const res = await mvApi.list({ pageSize: LIBRARY_PAGE_SIZE, skip: skip });
+        if (generation !== this.requestGeneration) return;
+        this.mvs = isLoadMore ? this.mvs.concat(res.list) : res.list.slice();
+        this.mvsHasMore = this.pageHasMore(skip, res.list.length, res.total);
       }
-      this.markTabCache(this.activeTab);
+      if (generation !== this.requestGeneration) return;
+      this.listVersion++;
+      this.markTabCache(tab);
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
-      Logger.e('LibraryTab', `loadTabData failed: ${this.error}`);
+      if (generation !== this.requestGeneration) return;
+      const message = e instanceof Error ? e.message : String(e);
+      Logger.e('LibraryTab', `loadTabData failed: ${message}`);
+      if (isLoadMore) {
+        promptAction.showToast({ message: t('common.error') });
+      } else {
+        this.error = message;
+      }
     } finally {
-      this.loading = false;
+      if (generation === this.requestGeneration) {
+        this.requestInFlight = false;
+        this.loading = false;
+        this.refreshing = false;
+        this.loadingMore = false;
+      }
+    }
+  }
+
+  private loadMoreCurrentTab(): void {
+    if (!this.loading && !this.refreshing) {
+      this.loadTabData(true, true);
     }
   }
 
@@ -307,6 +390,8 @@ export struct LibraryTab {
 
   // @Watch('onModeChange')：无论本页还是首页/设置页切换模式都会触发。
   async onModeChange(): Promise<void> {
+    this.invalidateTabRequest();
+    this.tabDataLoaded = {};
     try {
       await kvStore.set('playMode', this.mode);
     } catch (e) {
@@ -333,6 +418,8 @@ export struct LibraryTab {
 
   switchTab(tab: string): void {
     if (tab === 'mvs' && !isMvSupported()) return;
+    if (tab === this.activeTab) return;
+    this.invalidateTabRequest();
     this.activeTab = tab;
     // 对齐 mobile：离开 songs tab 时退出多选
     if (tab !== 'songs') {
@@ -346,14 +433,18 @@ export struct LibraryTab {
   }
 
   toggleHeartbeat(): void {
+    this.invalidateTabRequest();
+    this.tabDataLoaded = {};
     this.heartbeatModeActive = !this.heartbeatModeActive;
     this.loadTabData(false);
   }
 
   // ─── 下拉刷新 ───
   async onPullRefresh(): Promise<void> {
+    // 刷新必须重新从 skip=0 请求；让进行中的首屏/加载更多请求失效，避免旧响应覆盖刷新结果。
+    // refreshing 由 loadTabData 按 generation 收口，旧刷新不能清除新刷新的状态。
+    this.invalidateTabRequest();
     await this.loadTabData(true);
-    this.refreshing = false;
   }
 
   navigateToSearch(): void {
@@ -401,8 +492,9 @@ export struct LibraryTab {
   }
 
   async playFrom(index: number): Promise<void> {
+    if (index < 0 || index >= this.tracks.length) return;
     try {
-      // 秒播：先播 index 这首，完整队列后台并行补齐
+      // 只播放当前已加载队列；未加载曲目不会在播放时隐式拉取。
       await playQueueFast(this.tracks, index);
       // 不再自动打开播放详情页：播放交给 MiniPlayer，用户点 MiniPlayer 再进详情
     } catch (e) {
@@ -920,12 +1012,13 @@ export struct LibraryTab {
         }
       }, (track: TrackDto) => `${track.id}-v${this.listVersion}`)
       ListItem() {
-        this.FooterBuilder(t('libraryPage.loadedTracks', [['count', this.tracks.length]]))
+        this.FooterBuilder(this.loadingMore ? t('common.loading') : t('libraryPage.loadedTracks', [['count', this.tracks.length]]))
       }
     }
     .width('100%').height('100%')
     .padding({ left: 20, right: 20 })
     .scrollBar(BarState.Off).edgeEffect(EdgeEffect.Spring)
+    .onReachEnd(() => this.loadMoreCurrentTab())
   }
 
   /**
@@ -974,11 +1067,14 @@ export struct LibraryTab {
         .columnsTemplate(this.columnsTemplate).columnsGap(GAP).rowsGap(GAP)
         .padding({ left: 20, right: 20 })
         .width('100%')
-        this.FooterBuilder(t('libraryPage.loadedTracks', [['count', this.tracks.length]]))
+        this.FooterBuilder(this.loadingMore ? t('common.loading') : t('libraryPage.loadedTracks', [['count', this.tracks.length]]))
       }
       .width('100%').alignItems(HorizontalAlign.Start)
     }
     .width('100%').height('100%').scrollBar(BarState.Off).align(Alignment.Top)
+    .onScrollEdge((edge: Edge) => {
+      if (edge === Edge.End) this.loadMoreCurrentTab();
+    })
   }
 
   @Builder
@@ -1006,11 +1102,14 @@ export struct LibraryTab {
         .columnsTemplate(this.columnsTemplate).columnsGap(GAP).rowsGap(GAP)
         .padding({ left: 20, right: 20 })
         .width('100%').height(this.gridContentHeight(this.artists.length, this.artistBlockHeight()))
-        this.FooterBuilder(t('libraryPage.loadedArtists', [['count', this.artists.length]]))
+        this.FooterBuilder(this.loadingMore ? t('common.loading') : t('libraryPage.loadedArtists', [['count', this.artists.length]]))
       }
       .width('100%').alignItems(HorizontalAlign.Start)
     }
     .width('100%').height('100%').scrollBar(BarState.Off).align(Alignment.Top)
+    .onScrollEdge((edge: Edge) => {
+      if (edge === Edge.End) this.loadMoreCurrentTab();
+    })
   }
 
   @Builder
@@ -1055,11 +1154,14 @@ export struct LibraryTab {
         .columnsTemplate(this.columnsTemplate).columnsGap(GAP).rowsGap(GAP)
         .padding({ left: 20, right: 20 })
         .width('100%').height(this.gridContentHeight(this.albums.length, this.albumBlockHeight()))
-        this.FooterBuilder(t('libraryPage.loadedAlbums', [['count', this.albums.length]]))
+        this.FooterBuilder(this.loadingMore ? t('common.loading') : t('libraryPage.loadedAlbums', [['count', this.albums.length]]))
       }
       .width('100%').alignItems(HorizontalAlign.Start)
     }
     .width('100%').height('100%').scrollBar(BarState.Off).align(Alignment.Top)
+    .onScrollEdge((edge: Edge) => {
+      if (edge === Edge.End) this.loadMoreCurrentTab();
+    })
   }
 
   @Builder
@@ -1125,11 +1227,14 @@ export struct LibraryTab {
         .columnsTemplate(this.columnsTemplate).columnsGap(GAP).rowsGap(GAP)
         .padding({ left: 20, right: 20 })
         .width('100%').height(this.gridContentHeight(this.mvs.length, this.albumBlockHeight()))
-        this.FooterBuilder(t('libraryPage.loadedMvs', [['count', this.mvs.length]]))
+        this.FooterBuilder(this.loadingMore ? t('common.loading') : t('libraryPage.loadedMvs', [['count', this.mvs.length]]))
       }
       .width('100%').alignItems(HorizontalAlign.Start)
     }
     .width('100%').height('100%').scrollBar(BarState.Off).align(Alignment.Top)
+    .onScrollEdge((edge: Edge) => {
+      if (edge === Edge.End) this.loadMoreCurrentTab();
+    })
   }
 
   @Builder

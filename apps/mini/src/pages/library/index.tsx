@@ -1,4 +1,20 @@
-import { Album, Artist, Track, getCollections, loadMoreAlbum, loadMoreArtist, loadMoreTrack, Mv, getMvList, TrackingEvent as TE, TrackingFeature as TF } from '@soundx/services';
+import {
+  Album,
+  Artist,
+  Track,
+  getCollections,
+  loadLibraryAlbums,
+  loadLibraryArtists,
+  loadLibraryMvs,
+  loadLibraryTracks,
+  loadMoreAlbum,
+  loadMoreArtist,
+  loadMoreTrack,
+  Mv,
+  getMvList,
+  TrackingEvent as TE,
+  TrackingFeature as TF,
+} from '@soundx/services';
 import { mvPlaylistStore } from '../../store/mvPlaylist';
 import { Image, ScrollView, Text, View } from '@tarojs/components';
 import Taro from '@tarojs/taro';
@@ -8,7 +24,7 @@ import MiniPlayer from '../../components/MiniPlayer';
 import QuickLocate from '../../components/QuickLocate';
 import SkeletonBlock from '../../components/SkeletonBlock';
 import { useAuth } from '../../context/AuthContext';
-import { usePlayer } from '../../context/PlayerContext';
+import { Track as PlayerTrack, usePlayer } from '../../context/PlayerContext';
 import { usePlayMode } from '../../utils/playMode';
 import { getImageUrl as buildImageUrl } from '../../utils/image';
 import { isMvSupported } from '../../utils/mvSupport';
@@ -17,6 +33,7 @@ import './index.scss';
 
 const SONG_SKELETON_COUNT = 9;
 const GRID_SKELETON_COUNT = 12;
+const PAGE_SIZE = 200;
 
 type CollectionItem = {
   id: number | string;
@@ -27,6 +44,8 @@ type CollectionItem = {
 };
 
 type LibraryTab = 'songs' | 'artists' | 'albums' | 'collections' | 'mvs';
+type LibraryItem = Artist | Album | Track | CollectionItem | Mv;
+type LibraryLoadKind = 'initial' | 'refresh' | 'more';
 
 export default function Library() {
   const { t } = useTranslation();
@@ -41,12 +60,11 @@ export default function Library() {
     collections: null,
     mvs: null,
   });
-  const [sortedItems, setSortedItems] = useState<(Artist | Album | Track | CollectionItem | Mv)[]>([]);
+  const [sortedItems, setSortedItems] = useState<LibraryItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
-  const [total, setTotal] = useState(0);
-  const [loadCount, setLoadCount] = useState(0);
   const [scrollIntoView, setScrollIntoView] = useState('');
   const [showTrackMoreMenu, setShowTrackMoreMenu] = useState(false);
   const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
@@ -54,7 +72,12 @@ export default function Library() {
   const currentSourceType = Taro.getStorageSync('currentSourceType') || 'AudioDock';
   const canSwitchMode = currentSourceType !== 'Subsonic';
   const mvSupported = isMvSupported(currentSourceType);
+  const hasReliableTotals = currentSourceType !== 'Subsonic';
   const libraryOpenedRef = useRef(false);
+  const itemsRef = useRef<LibraryItem[]>([]);
+  const hasMoreRef = useRef(true);
+  const requestInFlightRef = useRef(false);
+  const requestGenerationRef = useRef(0);
 
   useEffect(() => {
     if (libraryOpenedRef.current) return;
@@ -62,114 +85,117 @@ export default function Library() {
     void trackEvent({ feature: TF.LIBRARY, eventName: TE.LIBRARY_OPEN });
   }, []);
 
-  const loadData = async (isLoadMore = false) => {
-    if (!isLoadMore) {
-      setLoading(true);
-      setSortedItems([]);
-      setLoadCount(0);
-      setHasMore(true);
-      setTotal(0);
+  const loadData = async (kind: LibraryLoadKind = 'initial') => {
+    const isLoadMore = kind === 'more';
+    if (isLoadMore) {
+      if (requestInFlightRef.current || !hasMoreRef.current || activeTab === 'collections') return;
     } else {
-      if (!hasMore || loadingMore) return;
+      // 首屏和刷新都必须从 skip=0 开始；旧响应只能作废，不能覆盖新列表。
+      requestGenerationRef.current += 1;
+      requestInFlightRef.current = false;
+    }
+
+    const generation = ++requestGenerationRef.current;
+    const tab = activeTab;
+    const currentMode = mode;
+    const heartbeat = currentMode === 'MUSIC' && heartbeatModeActive;
+    const supportsMv = mvSupported;
+    const userId = user?.id;
+    const skip = isLoadMore ? itemsRef.current.length : 0;
+    requestInFlightRef.current = true;
+
+    if (kind === 'initial') {
+      itemsRef.current = [];
+      hasMoreRef.current = true;
+      setSortedItems([]);
+      setHasMore(true);
+      setLoading(true);
+      setRefreshing(false);
+      setLoadingMore(false);
+    } else if (kind === 'refresh') {
+      // 刷新可能打断首屏请求；旧请求失效后不能再由它负责关闭首屏 loading。
+      setLoading(false);
+      setRefreshing(true);
+      setLoadingMore(false);
+    } else {
       setLoadingMore(true);
     }
+
+    const commitItems = (list: LibraryItem[], nextHasMore: boolean) => {
+      if (generation !== requestGenerationRef.current) return;
+      const nextItems = isLoadMore ? itemsRef.current.concat(list) : list;
+      itemsRef.current = nextItems;
+      hasMoreRef.current = nextHasMore;
+      setSortedItems(nextItems);
+      setHasMore(nextHasMore);
+    };
+
     try {
-      if (activeTab === 'songs') {
-        const res = await loadMoreTrack({
-          pageSize: 50,
-          loadCount: isLoadMore ? loadCount : 0,
-          type: mode,
-          sortBy:
-            mode === 'MUSIC' && heartbeatModeActive ? 'heartbeat' : undefined,
+      if (tab === 'songs' && currentMode === 'MUSIC') {
+        const result = await loadLibraryTracks({
+          pageSize: PAGE_SIZE,
+          skip,
+          type: currentMode,
+          sortBy: heartbeat ? 'heartbeat' : 'name',
         });
-        if (res.code === 200 && res.data) {
-          const list = res.data.list.map((item: any) => (item.track ? item.track : item)) as Track[];
-          const sorted =
-            mode === 'MUSIC' && heartbeatModeActive
-              ? [...list]
-              : [...list].sort((a, b) => a.name.localeCompare(b.name));
-          const newItems = isLoadMore ? [...sortedItems, ...sorted] : sorted;
-          setSortedItems(newItems);
-          setTotal(res.data.total || newItems.length);
-          setHasMore(res.data.hasMore ?? newItems.length < (res.data.total || 0));
-          setLoadCount((isLoadMore ? loadCount : 0) + 1);
-        }
-      } else if (activeTab === 'artists') {
-        const res = await loadMoreArtist({
-          pageSize: 50,
-          loadCount: isLoadMore ? loadCount : 0,
-          type: mode,
-          sortBy: mode === 'MUSIC' && heartbeatModeActive ? 'heartbeat' : undefined,
+        // 保留旧 adapter 可能返回 { track } 包装的运行时兼容。
+        const list = result.list.map((item) => {
+          const wrapped = item as Track & { track?: Track };
+          return wrapped.track ?? item;
         });
-        if (res.code === 200 && res.data) {
-          const list = res.data.list as Artist[];
-          const sorted =
-            mode === 'MUSIC' && heartbeatModeActive
-              ? [...list]
-              : [...list].sort((a, b) => a.name.localeCompare(b.name));
-          const newItems = isLoadMore ? [...sortedItems, ...sorted] : sorted;
-          setSortedItems(newItems);
-          setTotal(res.data.total || newItems.length);
-          setHasMore(res.data.hasMore ?? newItems.length < (res.data.total || 0));
-          setLoadCount((isLoadMore ? loadCount : 0) + 1);
-        }
-      } else if (activeTab === 'albums') {
-        const res = await loadMoreAlbum({
-          pageSize: 50,
-          loadCount: isLoadMore ? loadCount : 0,
-          type: mode,
-          sortBy:
-            mode === 'MUSIC' && heartbeatModeActive ? 'heartbeat' : undefined,
+        commitItems(list, result.hasMore);
+      } else if (tab === 'artists') {
+        const result = await loadLibraryArtists({
+          pageSize: PAGE_SIZE,
+          skip,
+          type: currentMode,
+          sortBy: heartbeat ? 'heartbeat' : 'name',
         });
-        if (res.code === 200 && res.data) {
-          const list = res.data.list as Album[];
-          const sorted =
-            mode === 'MUSIC' && heartbeatModeActive
-              ? [...list]
-              : [...list].sort((a, b) => a.name.localeCompare(b.name));
-          const newItems = isLoadMore ? [...sortedItems, ...sorted] : sorted;
-          setSortedItems(newItems);
-          setTotal(res.data.total || newItems.length);
-          setHasMore(res.data.hasMore ?? newItems.length < (res.data.total || 0));
-          setLoadCount((isLoadMore ? loadCount : 0) + 1);
-        }
-      } else if (mvSupported && activeTab === 'mvs') {
-        const res = await getMvList(50, isLoadMore ? loadCount * 50 : 0);
-        if (res && res.list) {
-          const list = res.list as Mv[];
-          const newItems = isLoadMore ? [...sortedItems, ...list] : list;
-          setSortedItems(newItems);
-          setTotal(res.total || newItems.length);
-          setHasMore(newItems.length < (res.total || 0));
-          setLoadCount((isLoadMore ? loadCount : 0) + 1);
-        }
-      } else if (user) {
-        const res = await getCollections(user.id);
-        if (res.code === 200 && res.data) {
-          const list = res.data as CollectionItem[];
-          setSortedItems(list);
-          setTotal(list.length);
-          setHasMore(false);
-          setLoadCount(1);
-        }
+        commitItems(result.list, result.hasMore);
+      } else if (tab === 'albums') {
+        const result = await loadLibraryAlbums({
+          pageSize: PAGE_SIZE,
+          skip,
+          type: currentMode,
+          sortBy: heartbeat ? 'heartbeat' : 'name',
+        });
+        commitItems(result.list, result.hasMore);
+      } else if (tab === 'mvs' && currentMode === 'MUSIC' && supportsMv) {
+        const result = await loadLibraryMvs({ pageSize: PAGE_SIZE, skip });
+        commitItems(result.list, result.hasMore);
+      } else if (tab === 'collections' && currentMode === 'AUDIOBOOK' && userId) {
+        const res = await getCollections(userId);
+        if (res.code !== 200) throw new Error(res.message || 'Failed to load collections');
+        commitItems((res.data ?? []) as CollectionItem[], false);
+      } else {
+        commitItems([], false);
       }
     } catch (error) {
-      console.error('Failed to load library data:', error);
+      if (generation === requestGenerationRef.current) {
+        console.error('Failed to load library data:', error);
+      }
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
+      if (generation === requestGenerationRef.current) {
+        requestInFlightRef.current = false;
+        if (kind === 'initial') setLoading(false);
+        if (kind === 'refresh') setRefreshing(false);
+        if (kind === 'more') setLoadingMore(false);
+      }
     }
   };
 
   const onScrollToLower = () => {
-    if (hasMore && !loadingMore && !loading) {
-      loadData(true);
-    }
+    void loadData('more');
   };
 
   useEffect(() => {
-    loadData();
-  }, [mode, activeTab, heartbeatModeActive, mvSupported]);
+    void loadData('initial');
+    return () => {
+      // tab、模式、数据源切换或页面卸载后，旧请求不得再写入状态。
+      requestGenerationRef.current += 1;
+      requestInFlightRef.current = false;
+    };
+  }, [mode, activeTab, heartbeatModeActive, mvSupported, currentSourceType, user?.id]);
 
   // 飞牛音乐没有 MV 能力：切源后若停在 MV tab 就退回可用 tab
   useEffect(() => {
@@ -199,6 +225,11 @@ export default function Library() {
   }, [mode, heartbeatModeActive]);
 
   useEffect(() => {
+    if (!hasReliableTotals) {
+      // Subsonic 分页接口没有可靠曲库总数，不能把当前 offset 下界当成总数展示。
+      setTabCounts({ songs: null, artists: null, albums: null, collections: null, mvs: null });
+      return;
+    }
     let cancelled = false;
 
     const loadTabCounts = async () => {
@@ -261,7 +292,7 @@ export default function Library() {
     return () => {
       cancelled = true;
     };
-  }, [mode, user, mvSupported]);
+  }, [mode, user, mvSupported, hasReliableTotals]);
 
   // 占位图各文件不同，这里绑死；调用点传显示尺寸（rpx 值 ≈ 目标设备像素，见 utils/image.ts）
   const getImageUrl = (url: string | null, width = 300) =>
@@ -309,7 +340,7 @@ export default function Library() {
 
   const handlePlayAll = () => {
     if (activeTab !== 'songs' || sortedItems.length === 0) return;
-    playTrackList(sortedItems as Track[], 0);
+    playTrackList(sortedItems as unknown as PlayerTrack[], 0);
   };
 
   const showTrackPathModal = async (track: Track) => {
@@ -408,9 +439,9 @@ export default function Library() {
         scrollIntoView={scrollIntoView}
         className='content-scroll'
         refresherEnabled
-        onRefresherRefresh={loadData}
-        refresherTriggered={loading}
-        onScrollToLower={(e: any) => { onScrollToLower(); }}
+        onRefresherRefresh={() => { void loadData('refresh'); }}
+        refresherTriggered={refreshing}
+        onScrollToLower={onScrollToLower}
       >
          <View id='top-anchor' />
          {loading ? (
@@ -475,7 +506,7 @@ export default function Library() {
                      onClick={() => {
                        const idx = (sortedItems as Track[]).findIndex((track) => track.id === item.id);
                        if (idx > -1) {
-                         playTrackList(sortedItems as Track[], idx);
+                         playTrackList(sortedItems as unknown as PlayerTrack[], idx);
                        }
                      }}
                    >
@@ -524,7 +555,7 @@ export default function Library() {
                        className={`item-image ${activeTab === 'artists' ? 'circle' : 'rounded'}`}
                        mode='aspectFill' webp
                      />
-                     {activeTab === 'albums' && mode === 'AUDIOBOOK' && (item as Album).progress > 0 ? (
+                     {activeTab === 'albums' && mode === 'AUDIOBOOK' && ((item as Album).progress ?? 0) > 0 ? (
                        <View className='item-progress'>
                          <View
                            className='item-progress-bar'
@@ -560,7 +591,9 @@ export default function Library() {
              {sortedItems.length > 0 && (
                <View className='library-footer'>
                  <Text className='library-footer-text'>
-                   {`${t('common.loading')} ${sortedItems.length} ${activeTab === 'songs' ? t('nav.tracks') : activeTab === 'artists' ? t('nav.artists') : activeTab === 'albums' ? t('nav.albums') : t('library.collections')}`}
+                   {loadingMore
+                    ? t('common.loading')
+                    : `${sortedItems.length} ${activeTab === 'songs' ? t('nav.tracks') : activeTab === 'artists' ? t('nav.artists') : activeTab === 'albums' ? t('nav.albums') : activeTab === 'mvs' ? 'MV' : t('library.collections')}${!hasMore ? ` · ${t('library.noMore')}` : ''}`}
                  </Text>
                </View>
              )}

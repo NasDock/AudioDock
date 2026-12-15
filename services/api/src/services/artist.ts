@@ -111,6 +111,7 @@ export class ArtistService {
       skip: loadCount * pageSize,
       take: pageSize,
       where,
+      ...(sortBy === 'name' ? { orderBy: [{ name: 'asc' }, { id: 'asc' }] } : {}),
     });
   }
 

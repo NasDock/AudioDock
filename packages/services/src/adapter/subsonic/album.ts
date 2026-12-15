@@ -47,17 +47,21 @@ export class SubsonicAlbumAdapter implements IAlbumAdapter {
     type?: string;
     sortBy?: string;
   }) {
-    const offset = 0; // Assuming loadCount is total items loaded so far? Or offset?
-    const res = await this.client.get<SubsonicAlbumList>("getAlbumList2", { type: "alphabeticalByName", size: 1000000, offset });
-    console.log("res", res);
-    const list = (res.albumList2?.album || []).map(a => mapSubsonicAlbumToAlbum(a, (id) => this.client.getCoverUrl(id)));
+    const offset = params.loadCount;
+    const res = await this.client.get<SubsonicAlbumList>("getAlbumList2", {
+      type: "alphabeticalByName",
+      size: params.pageSize,
+      offset,
+    });
+    const albums = res.albumList2?.album || res.albumList?.album || [];
+    const list = albums.map(a => mapSubsonicAlbumToAlbum(a, (id) => this.client.getCoverUrl(id)));
 
     return this.response({
       pageSize: params.pageSize,
-      loadCount: params.loadCount + list.length,
+      loadCount: offset + list.length,
       list,
-      total: list.length,
-      hasMore: false
+      total: offset + list.length,
+      hasMore: list.length === params.pageSize
     });
   }
 
