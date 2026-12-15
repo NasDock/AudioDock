@@ -2821,6 +2821,10 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
         open={isFullPlayerVisible}
         onClose={() => setIsFullPlayerVisible(false)}
         zIndex={1100}
+        // rc-drawer 嵌套抽屉：内部 SkinSettings Drawer 打开时会把本抽屉标记 pushed，
+        // 默认 push distance 180 会让整个详情页 translateY(-180px) 上移。
+        // 二者是独立全屏覆盖层，显式关闭 push 锁定详情页位置。
+        push={false}
         classNames={{ body: styles.fullPlayerBody }}
         styles={{
           header: { display: "none" },

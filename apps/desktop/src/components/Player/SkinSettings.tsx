@@ -4,9 +4,11 @@ import {
   TrackingFeature as TF,
 } from "@soundx/services";
 import { Drawer } from "antd";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { trackEvent } from "../../services/tracking";
+import { useLocalVipStatus } from "../../hooks/useUiTheme";
+import { useMessage } from "../../context/MessageContext";
 import type { Rgb } from "../../hooks/useCoverDominantColor";
 import { usePlayerStore } from "../../store/player";
 import {
@@ -87,15 +89,25 @@ const SkinSettings: React.FC<SkinSettingsProps> = ({
   lyrics,
 }) => {
   const { t } = useTranslation();
+  const message = useMessage();
   const [open, setOpen] = useState(false);
   const {
     coverStyle,
     lyricsAlign,
     lyricsFontSize,
+    previewCoverStyle,
     setCoverStyle,
     setLyricsAlign,
     setLyricsFontSize,
+    setPreviewCoverStyle,
   } = usePlayerSkinStore();
+
+  // 动感光晕仅会员可用（与 UI 主题插件同一套会员判定）
+  const isVip = useLocalVipStatus();
+  // 会员过期/退出后的本地残留 ambient 按默认方形展示与选中
+  const selectedStyle: CoverStyle =
+    coverStyle === "ambient" && !isVip ? "square" : coverStyle;
+  const canUseStyle = (value: CoverStyle) => value !== "ambient" || isVip;
 
   // 歌词当前行跟随真实播放进度
   const currentTime = usePlayerStore((s) => s.currentTime);
@@ -113,15 +125,36 @@ const SkinSettings: React.FC<SkinSettingsProps> = ({
     return index >= 0 ? lyrics[index].text : "";
   }, [lyrics, currentTime]);
 
-  const close = () => setOpen(false);
+  // 关闭/卸载时清掉悬停预览态，避免真实播放详情页停在预览样式
+  const close = () => {
+    setPreviewCoverStyle(null);
+    setOpen(false);
+  };
+
+  useEffect(
+    () => () => {
+      usePlayerSkinStore.getState().setPreviewCoverStyle(null);
+    },
+    [],
+  );
 
   const applyStyle = (value: CoverStyle) => {
+    if (!canUseStyle(value)) {
+      message.warning(t("settings.playerThemeVipOnly"));
+      return;
+    }
     trackEvent({
       feature: TF.THEME,
       eventName: TE.THEME_SKIN_CHANGE,
       metadata: { setting: "coverStyle", value },
     });
     setCoverStyle(value);
+    setPreviewCoverStyle(null);
+  };
+
+  /** 悬停卡片：临时把该样式同步到背后真实播放详情页 + 卡片自身动画点亮 */
+  const previewStyle = (value: CoverStyle) => {
+    setPreviewCoverStyle(canUseStyle(value) ? value : null);
   };
 
   const handleGridKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -130,10 +163,11 @@ const SkinSettings: React.FC<SkinSettingsProps> = ({
     ];
     if (!dir) return;
     e.preventDefault();
-    const index = STYLE_OPTIONS.findIndex((o) => o.value === coverStyle);
+    const available = STYLE_OPTIONS.filter((o) => canUseStyle(o.value));
+    const current = available.findIndex((o) => o.value === selectedStyle);
     const nextStyle =
-      STYLE_OPTIONS[
-        (index + dir + STYLE_OPTIONS.length) % STYLE_OPTIONS.length
+      available[
+        (current + dir + available.length) % available.length
       ].value;
     applyStyle(nextStyle);
     // 焦点跟随选中项（radiogroup 只有选中项 tabindex=0）。
@@ -147,6 +181,7 @@ const SkinSettings: React.FC<SkinSettingsProps> = ({
   };
 
   const handleReset = () => {
+    setPreviewCoverStyle(null);
     setCoverStyle(PLAYER_SKIN_DEFAULTS.coverStyle);
     setLyricsAlign(PLAYER_SKIN_DEFAULTS.lyricsAlign);
     setLyricsFontSize(PLAYER_SKIN_DEFAULTS.lyricsFontSize);
@@ -170,6 +205,10 @@ const SkinSettings: React.FC<SkinSettingsProps> = ({
         width="min(420px, 100vw)"
         // 全屏播放详情页是 zIndex 1100 的 Drawer，本抽屉必须高于它
         zIndex={1200}
+        // 本组件在全屏详情 Drawer 的 React 树里，rc-drawer 会按嵌套抽屉处理：
+        // 打开时通过 context 通知外层 push（外层 Player Drawer 已设 push={false} 防上移）；
+        // 这里同样关闭，避免本抽屉的 push 距离向下传递。
+        push={false}
         closable={false}
         // 关闭后销毁：避免 6 个封面实例（含光晕 rAF）在后台常驻
         destroyOnHidden
@@ -239,7 +278,8 @@ const SkinSettings: React.FC<SkinSettingsProps> = ({
             borderTop: "1px solid rgba(255, 255, 255, 0.08)",
             background: "transparent",
           },
-          mask: { background: "rgba(0, 0, 0, 0.45)" },
+          // 遮罩略淡：悬停卡片时能看到背后播放详情页实时换样式
+          mask: { background: "rgba(0, 0, 0, 0.32)" },
         }}
       >
         <div className={styles.body}>
@@ -256,39 +296,61 @@ const SkinSettings: React.FC<SkinSettingsProps> = ({
               role="radiogroup"
               aria-label={t("player.playerStyle")}
               onKeyDown={handleGridKeyDown}
+              onMouseLeave={() => setPreviewCoverStyle(null)}
             >
-              {STYLE_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  className={styles.card}
-                  role="radio"
-                  aria-checked={option.value === coverStyle}
-                  tabIndex={option.value === coverStyle ? 0 : -1}
-                  data-style={option.value}
-                  onClick={() => applyStyle(option.value)}
-                >
-                  <span className={styles.thumb}>
-                    <StyledCover
-                      style={option.value}
-                      uri={coverUri}
-                      placeholderUri={placeholderUri}
-                      size={68}
-                      // 卡片缩略图恒静止：避免 6 份光晕 rAF 同时跑
-                      isPlaying={false}
-                      title={title}
-                      artist={artist}
-                      accentColor={accentColor}
-                    />
-                  </span>
-                  <span className={styles.name}>{t(option.labelKey)}</span>
-                  <span className={styles.badge}>
-                    <svg viewBox="0 0 24 24">
-                      <path d="M5 12.5l5 5L19 7.5" />
-                    </svg>
-                  </span>
-                </button>
-              ))}
+              {STYLE_OPTIONS.map((option) => {
+                const vipOnly = option.value === "ambient";
+                const hovering = previewCoverStyle === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`${styles.card} ${hovering ? styles.previewing : ""}`}
+                    role="radio"
+                    aria-checked={option.value === selectedStyle}
+                    tabIndex={option.value === selectedStyle ? 0 : -1}
+                    data-style={option.value}
+                    onClick={() => applyStyle(option.value)}
+                    onMouseEnter={() => previewStyle(option.value)}
+                    onFocus={() => previewStyle(option.value)}
+                    onBlur={() => setPreviewCoverStyle(null)}
+                  >
+                    <span className={styles.thumb}>
+                      <StyledCover
+                        style={option.value}
+                        uri={coverUri}
+                        placeholderUri={placeholderUri}
+                        size={68}
+                        // 仅悬停/聚焦的那张卡片跑动效（同一时刻最多 1 份 rAF），
+                        // 其余卡片恒静止避免 6 份光晕 rAF 同时跑
+                        isPlaying={hovering}
+                        title={title}
+                        artist={artist}
+                        accentColor={accentColor}
+                      />
+                    </span>
+                    <span className={styles.name}>
+                      {t(option.labelKey)}
+                    </span>
+                    {vipOnly && (
+                      <span
+                        className={styles.vipTag}
+                        title={t("settings.playerThemeVipOnly")}
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden>
+                          <path d="M3 8l4.5 3.2L12 5l4.5 6.2L21 8l-1.8 10.5H4.8L3 8z" />
+                        </svg>
+                        {t("settings.playerThemeVipBadge")}
+                      </span>
+                    )}
+                    <span className={styles.badge}>
+                      <svg viewBox="0 0 24 24">
+                        <path d="M5 12.5l5 5L19 7.5" />
+                      </svg>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </section>
 

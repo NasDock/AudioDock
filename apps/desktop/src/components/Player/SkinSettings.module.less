@@ -109,6 +109,14 @@
     transform: translateY(-1px);
   }
 
+  // 悬停/聚焦预览态：主色虚线描边（区别于已应用的实线选中态）
+  &.previewing {
+    border-color: var(--skin-accent, #8c78dc);
+    border-style: dashed;
+    background: rgba(255, 255, 255, 0.08);
+    transform: translateY(-1px);
+  }
+
   &[aria-checked="true"] {
     border-color: var(--skin-accent, #8c78dc);
     box-shadow:
@@ -135,10 +143,38 @@
     font-weight: 600;
   }
 
+  // 会员标识：右上角（已选勾标因此让到左上角）
+  .vipTag {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 16px;
+    padding: 0 5px 0 3px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #ffe9a8 0%, #f6b93b 100%);
+    box-shadow: 0 2px 8px rgba(246, 185, 59, 0.35);
+    color: #4a2d00;
+    font-size: 9.5px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    pointer-events: none;
+    white-space: nowrap;
+
+    svg {
+      width: 9px;
+      height: 9px;
+      fill: currentColor;
+    }
+  }
+
   .badge {
     position: absolute;
     top: 7px;
-    right: 7px;
+    left: 7px;
     width: 18px;
     height: 18px;
     border-radius: 50%;
