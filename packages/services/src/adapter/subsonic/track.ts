@@ -107,15 +107,23 @@ export class SubsonicTrackAdapter implements ITrackAdapter {
     type?: string;
     sortBy?: string;
   }) {
-      const tracks = await this.getAllTracks();
-     // Similar limitation.
-     return this.response({
-         pageSize: params.pageSize,
-         loadCount: params.loadCount,
-         list: tracks.data,
-         total: tracks.data.length,
-         hasMore: false
-     });
+    const res = await this.client.get<{
+      searchResult3: { song: SubsonicChild[] };
+    }>("search3", {
+      query: "",
+      artistCount: 0,
+      albumCount: 0,
+      songCount: params.pageSize,
+      songOffset: params.loadCount,
+    });
+    const tracks = await this.mapTracksWithLyrics(res.searchResult3?.song || []);
+    return this.response({
+      pageSize: params.pageSize,
+      loadCount: params.loadCount + tracks.length,
+      list: tracks,
+      total: params.loadCount + tracks.length,
+      hasMore: tracks.length === params.pageSize,
+    });
   }
 
   async createTrack(data: Omit<Track, "id">): Promise<ISuccessResponse<Track>> {

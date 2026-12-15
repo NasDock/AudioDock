@@ -166,6 +166,7 @@ export class AlbumService {
       skip: loadCount * pageSize,
       take: pageSize,
       where: { type, status: 'ACTIVE' },
+      ...(sortBy === 'name' ? { orderBy: [{ name: 'asc' }, { id: 'asc' }] } : {}),
     });
 
     if (type === 'AUDIOBOOK') {

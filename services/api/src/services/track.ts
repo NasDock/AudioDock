@@ -597,6 +597,7 @@ export class TrackService {
       where,
       skip: loadCount * pageSize,
       take: pageSize,
+      ...(sortBy === 'name' ? { orderBy: [{ name: 'asc' }, { id: 'asc' }] } : {}),
       include: {
         artistEntity: true,
         albumEntity: true,

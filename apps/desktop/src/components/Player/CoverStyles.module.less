@@ -10,6 +10,89 @@
   to { transform: rotate(360deg); }
 }
 
+// ─── 默认方形封面 / 黑胶唱片（补齐六种样式，供皮肤设置弹窗的预览与卡片复用；
+//     播放详情页原有的 square/vinyl 渲染仍在 Player/index.tsx）
+.square {
+  position: relative;
+  line-height: 0;
+}
+
+.vinyl {
+  position: relative;
+  border-radius: 50%;
+  line-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    // 上下反光光泽层：叠在最上，静止不随盘旋转（光源固定在上下方向）
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.18) 0%,
+      rgba(255, 255, 255, 0.05) 18%,
+      transparent 38%,
+      transparent 62%,
+      rgba(255, 255, 255, 0.04) 82%,
+      rgba(255, 255, 255, 0.14) 100%
+    ),
+    radial-gradient(
+      circle at center,
+      #1a1a1a 0%,
+      #0a0a0a 60%,
+      #000 100%
+    );
+}
+
+// 沟纹 / 中央标签 / 标签外圈高光：均随盘旋转（暂停停在当前帧，恢复续转）
+.vinylGrooves {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: csSpin 8s linear infinite;
+  animation-play-state: paused;
+}
+
+.vinylSpin {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: csSpin 8s linear infinite;
+  animation-play-state: paused;
+}
+
+.vinylRing {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: csSpinAfter 8s linear infinite;
+  animation-play-state: paused;
+}
+
+.playing {
+  .vinylGrooves,
+  .vinylSpin {
+    animation-play-state: running;
+  }
+
+  .vinylRing {
+    animation-play-state: running;
+  }
+}
+
+// vinylRing 需叠加 translate 居中，单独一套 keyframes
+@keyframes csSpinAfter {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
 // ─── CD 镭射光盘：封面铺满整盘 + 银色同心环（SVG）+ 中心孔
 .cd {
   position: relative;

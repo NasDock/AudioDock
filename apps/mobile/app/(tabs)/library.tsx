@@ -5,10 +5,10 @@ import { MiDeviceSelector } from "@/src/components/MiDeviceSelector";
 import { XiaoAiIcon } from "@/src/components/XiaoAiIcon";
 import SkeletonBlock from "@/src/components/SkeletonBlock";
 import { Ionicons } from "@expo/vector-icons";
-import { getArtistList, getCollections, loadMoreAlbum, loadMoreTrack, getMvList, playMiDevicePlaylist, TrackingEvent as TE, TrackingFeature as TF } from "@soundx/services";
+import { getArtistList, getCollections, loadMoreAlbum, loadMoreTrack, getMvList, loadLibraryTracks, loadLibraryArtists, loadLibraryAlbums, loadLibraryMvs, playMiDevicePlaylist, IPagedResult, TrackingEvent as TE, TrackingFeature as TF } from "@soundx/services";
 import { Image as ExpoImage } from "expo-image";
 import { useRouter } from "expo-router";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Alert,
@@ -39,14 +39,127 @@ const SCREEN_PADDING = 40; // 20 horizontal padding * 2
 const TARGET_WIDTH = 100; // Slightly smaller target for dense list
 const SONG_SKELETON_COUNT = 9;
 const GRID_SKELETON_COUNT = 12;
+const PAGE_SIZE = 200;
+
+interface LibraryPageCache<T> {
+  list: T[];
+  hasMore: boolean;
+  total?: number;
+}
+
+const EMPTY_PAGE: LibraryPageCache<any> = { list: [], hasMore: true };
+
+const getLibraryCacheKey = (
+  sourceType: string | null | undefined,
+  userId: number | string | null | undefined,
+  mode: string,
+  heartbeatModeActive = false,
+) =>
+  `${sourceType || "unknown"}_${userId ?? "anonymous"}_${mode}_${
+    heartbeatModeActive ? "heartbeat" : "normal"
+  }`;
 
 const libraryTabCache = {
-  tracks: new Map<string, Track[]>(),
-  artists: new Map<string, Artist[]>(),
-  albums: new Map<string, Album[]>(),
+  tracks: new Map<string, LibraryPageCache<Track>>(),
+  artists: new Map<string, LibraryPageCache<Artist>>(),
+  albums: new Map<string, LibraryPageCache<Album>>(),
   collections: new Map<string, any[]>(),
-  mvs: new Map<string, any[]>(),
+  mvs: new Map<string, LibraryPageCache<any>>(),
 };
+
+function usePagedLibrary<T>(
+  cache: Map<string, LibraryPageCache<T>>,
+  cacheKey: string,
+  fetchPage: (pageSize: number, skip: number) => Promise<IPagedResult<T>>,
+) {
+  const initialPage = cache.get(cacheKey) ?? (EMPTY_PAGE as LibraryPageCache<T>);
+  const [page, setPage] = useState<LibraryPageCache<T>>(initialPage);
+  const [initialLoading, setInitialLoading] = useState(!cache.has(cacheKey));
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const pageRef = useRef(page);
+  const fetchPageRef = useRef(fetchPage);
+  const generationRef = useRef(0);
+  const requestInFlightRef = useRef(false);
+  fetchPageRef.current = fetchPage;
+
+  const commitPage = useCallback((nextPage: LibraryPageCache<T>) => {
+    pageRef.current = nextPage;
+    setPage(nextPage);
+  }, []);
+
+  const load = useCallback(
+    async (kind: "initial" | "refresh" | "more") => {
+      if (requestInFlightRef.current) return;
+      if (kind === "more" && !pageRef.current.hasMore) return;
+
+      const generation = ++generationRef.current;
+      const skip = kind === "more" ? pageRef.current.list.length : 0;
+      requestInFlightRef.current = true;
+      if (kind === "initial") setInitialLoading(true);
+      if (kind === "refresh") setRefreshing(true);
+      if (kind === "more") setLoadingMore(true);
+
+      try {
+        const result = await fetchPageRef.current(PAGE_SIZE, skip);
+        if (generation !== generationRef.current) return;
+
+        const nextPage: LibraryPageCache<T> = {
+          list:
+            kind === "more"
+              ? [...pageRef.current.list, ...result.list]
+              : result.list,
+          hasMore: result.hasMore,
+          total: result.total ?? (kind === "more" ? pageRef.current.total : undefined),
+        };
+        cache.set(cacheKey, nextPage);
+        commitPage(nextPage);
+      } catch (error) {
+        if (generation === generationRef.current) {
+          console.error(`Failed to load library page (${kind}):`, error);
+        }
+      } finally {
+        if (generation === generationRef.current) {
+          requestInFlightRef.current = false;
+          setInitialLoading(false);
+          setRefreshing(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [cache, cacheKey, commitPage],
+  );
+
+  useEffect(() => {
+    generationRef.current += 1;
+    requestInFlightRef.current = false;
+    const cached = cache.get(cacheKey);
+    commitPage(cached ?? (EMPTY_PAGE as LibraryPageCache<T>));
+    setInitialLoading(!cached);
+    setRefreshing(false);
+    setLoadingMore(false);
+    if (!cached) void load("initial");
+  }, [cache, cacheKey, commitPage, load]);
+
+  useEffect(
+    () => () => {
+      generationRef.current += 1;
+      requestInFlightRef.current = false;
+    },
+    [],
+  );
+
+  return {
+    items: page.list,
+    total: page.total,
+    hasMore: page.hasMore,
+    initialLoading,
+    refreshing,
+    loadingMore,
+    refresh: () => load("refresh"),
+    loadMore: () => load("more"),
+  };
+}
 
 interface SongListProps {
   isSelectionMode: boolean;
@@ -68,10 +181,32 @@ const SongList = ({
   const { colors } = useTheme();
   const { t } = useTranslation();
   const { mode } = usePlayMode();
+  const { sourceType, user } = useAuth();
   const { playTrackList } = usePlayer();
-  const cacheKey = `${mode}_${heartbeatModeActive ? "heartbeat" : "normal"}`;
-  const [tracks, setTracks] = useState<Track[]>(() => libraryTabCache.tracks.get(cacheKey) || []);
-  const [loading, setLoading] = useState(() => !libraryTabCache.tracks.has(cacheKey));
+  const cacheKey = getLibraryCacheKey(sourceType, user?.id, mode, heartbeatModeActive);
+  const {
+    items: tracks,
+    initialLoading: loading,
+    refreshing,
+    loadingMore,
+    refresh,
+    loadMore,
+  } = usePagedLibrary(
+    libraryTabCache.tracks,
+    cacheKey,
+    async (pageSize, skip) => {
+      const result = await loadLibraryTracks({
+        pageSize,
+        skip,
+        type: mode,
+        sortBy: heartbeatModeActive ? "heartbeat" : "name",
+      });
+      return {
+        ...result,
+        list: result.list.map((item: any) => (item.track ? item.track : item)),
+      };
+    },
+  );
   const [addToPlaylistVisible, setAddToPlaylistVisible] = useState(false);
   const flatListRef = useRef<FlatList<Track>>(null);
   const { currentTrack } = usePlayer();
@@ -93,44 +228,6 @@ const SongList = ({
           animated: true,
         });
       }
-    }
-  };
-
-  useEffect(() => {
-    const cached = libraryTabCache.tracks.get(cacheKey);
-    if (cached) {
-      setTracks(cached);
-      setLoading(false);
-      return;
-    }
-    loadTracks();
-  }, [cacheKey]);
-
-  const loadTracks = async () => {
-    try {
-      setLoading(tracks.length === 0);
-      const res = await loadMoreTrack({
-        pageSize: 2000,
-        loadCount: 0,
-        type: mode,
-        sortBy: heartbeatModeActive ? "heartbeat" : undefined,
-      });
-
-      if (res.code === 200 && res.data) {
-        const { list } = res.data;
-        const mappedTracks = list.map((item: any) =>
-          item.track ? item.track : item,
-        );
-        const nextTracks = heartbeatModeActive
-          ? mappedTracks
-          : mappedTracks.sort((a, b) => a.name.localeCompare(b.name));
-        libraryTabCache.tracks.set(cacheKey, nextTracks);
-        setTracks(nextTracks);
-      }
-    } catch (error) {
-      console.error("Failed to load tracks:", error);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -240,8 +337,10 @@ const SongList = ({
           ref={flatListRef}
           data={tracks}
           style={{ flex: 1 }}
-          onRefresh={loadTracks}
-          refreshing={loading}
+          onRefresh={refresh}
+          refreshing={refreshing}
+          onEndReached={loadMore}
+          onEndReachedThreshold={0.3}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.listContent}
           keyExtractor={(item) => item.id.toString()}
@@ -323,7 +422,9 @@ const SongList = ({
           ListFooterComponent={
             <View style={styles.listFooter}>
               <Text style={[styles.listFooterText, { color: colors.secondary }]}>
-                {t("libraryPage.loadedTracks", { count: tracks.length })}
+                {loadingMore
+                  ? t("common.loading")
+                  : t("libraryPage.loadedTracks", { count: tracks.length })}
               </Text>
             </View>
           }
@@ -364,10 +465,27 @@ const ArtistList = ({
   const { t } = useTranslation();
   const router = useRouter();
   const { mode } = usePlayMode();
+  const { sourceType, user } = useAuth();
   const { width } = useWindowDimensions();
-  const cacheKey = `${mode}_${heartbeatModeActive ? "heartbeat" : "normal"}`;
-  const [artists, setArtists] = useState<Artist[]>(() => libraryTabCache.artists.get(cacheKey) || []);
-  const [loading, setLoading] = useState(() => !libraryTabCache.artists.has(cacheKey));
+  const cacheKey = getLibraryCacheKey(sourceType, user?.id, mode, heartbeatModeActive);
+  const {
+    items: artists,
+    initialLoading: loading,
+    refreshing,
+    loadingMore,
+    refresh,
+    loadMore,
+  } = usePagedLibrary(
+    libraryTabCache.artists,
+    cacheKey,
+    (pageSize, skip) =>
+      loadLibraryArtists({
+        pageSize,
+        skip,
+        type: mode,
+        sortBy: heartbeatModeActive ? "heartbeat" : "name",
+      }),
+  );
   const flatListRef = useRef<FlatList<Artist>>(null);
   const { currentTrack } = usePlayer();
 
@@ -400,41 +518,6 @@ const ArtistList = ({
   );
   const itemWidth = (availableWidth - (numColumns - 1) * GAP) / numColumns;
 
-  useEffect(() => {
-    const cached = libraryTabCache.artists.get(cacheKey);
-    if (cached) {
-      setArtists(cached);
-      setLoading(false);
-      return;
-    }
-    loadArtists();
-  }, [cacheKey]);
-
-  const loadArtists = async () => {
-    try {
-      setLoading(artists.length === 0);
-      const res = await getArtistList(
-        1000,
-        0,
-        mode,
-        heartbeatModeActive ? "heartbeat" : undefined,
-      );
-
-      if (res.code === 200 && res.data) {
-        const { list } = res.data;
-        const nextArtists = heartbeatModeActive
-          ? list
-          : list.sort((a, b) => a.name.localeCompare(b.name));
-        libraryTabCache.artists.set(cacheKey, nextArtists);
-        setArtists(nextArtists);
-      }
-    } catch (error) {
-      console.error("Failed to load artists:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   if (loading) {
     return (
       <GridListSkeleton
@@ -453,8 +536,10 @@ const ArtistList = ({
         ref={flatListRef}
         data={artists}
         numColumns={numColumns}
-        onRefresh={loadArtists}
-        refreshing={loading}
+        onRefresh={refresh}
+        refreshing={refreshing}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.3}
         columnWrapperStyle={{ gap: GAP, marginBottom: 15 }}
         style={{ flex: 1 }}
         key={`artist-list-${numColumns}`}
@@ -514,7 +599,9 @@ const ArtistList = ({
         ListFooterComponent={
           <View style={styles.listFooter}>
             <Text style={[styles.listFooterText, { color: colors.secondary }]}>
-              {t("libraryPage.loadedArtists", { count: artists.length })}
+              {loadingMore
+                ? t("common.loading")
+                : t("libraryPage.loadedArtists", { count: artists.length })}
             </Text>
           </View>
         }
@@ -544,10 +631,27 @@ const AlbumList = ({
   const { t } = useTranslation();
   const router = useRouter();
   const { mode } = usePlayMode();
+  const { sourceType, user } = useAuth();
   const { width } = useWindowDimensions();
-  const cacheKey = `${mode}_${heartbeatModeActive ? "heartbeat" : "normal"}`;
-  const [albums, setAlbums] = useState<Album[]>(() => libraryTabCache.albums.get(cacheKey) || []);
-  const [loading, setLoading] = useState(() => !libraryTabCache.albums.has(cacheKey));
+  const cacheKey = getLibraryCacheKey(sourceType, user?.id, mode, heartbeatModeActive);
+  const {
+    items: albums,
+    initialLoading: loading,
+    refreshing,
+    loadingMore,
+    refresh,
+    loadMore,
+  } = usePagedLibrary(
+    libraryTabCache.albums,
+    cacheKey,
+    (pageSize, skip) =>
+      loadLibraryAlbums({
+        pageSize,
+        skip,
+        type: mode,
+        sortBy: heartbeatModeActive ? "heartbeat" : "name",
+      }),
+  );
   const flatListRef = useRef<FlatList<Album>>(null);
   const { currentTrack } = usePlayer();
 
@@ -584,41 +688,6 @@ const AlbumList = ({
   );
   const itemWidth = (availableWidth - (numColumns - 1) * GAP) / numColumns;
 
-  useEffect(() => {
-    const cached = libraryTabCache.albums.get(cacheKey);
-    if (cached) {
-      setAlbums(cached);
-      setLoading(false);
-      return;
-    }
-    loadAlbums();
-  }, [cacheKey]);
-
-  const loadAlbums = async () => {
-    try {
-      setLoading(albums.length === 0);
-      const res = await loadMoreAlbum({
-        pageSize: 1000,
-        loadCount: 0,
-        type: mode,
-        sortBy: heartbeatModeActive ? "heartbeat" : undefined,
-      });
-
-      if (res.code === 200 && res.data) {
-        const { list } = res.data;
-        const nextAlbums = heartbeatModeActive
-          ? list
-          : list.sort((a, b) => a.name.localeCompare(b.name));
-        libraryTabCache.albums.set(cacheKey, nextAlbums);
-        setAlbums(nextAlbums);
-      }
-    } catch (error) {
-      console.error("Failed to load albums:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   if (loading) {
     return (
       <GridListSkeleton
@@ -636,8 +705,10 @@ const AlbumList = ({
         ref={flatListRef}
         data={albums}
         numColumns={numColumns}
-        onRefresh={loadAlbums}
-        refreshing={loading}
+        onRefresh={refresh}
+        refreshing={refreshing}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.3}
         key={`album-list-${numColumns}`}
         columnWrapperStyle={{ gap: GAP, marginBottom: 15 }}
         style={{ flex: 1 }}
@@ -723,7 +794,9 @@ const AlbumList = ({
         ListFooterComponent={
           <View style={styles.listFooter}>
             <Text style={[styles.listFooterText, { color: colors.secondary }]}>
-              {t("libraryPage.loadedAlbums", { count: albums.length })}
+              {loadingMore
+                ? t("common.loading")
+                : t("libraryPage.loadedAlbums", { count: albums.length })}
             </Text>
           </View>
         }
@@ -747,9 +820,9 @@ const CollectionList = () => {
   const { t } = useTranslation();
   const router = useRouter();
   const { mode } = usePlayMode();
-  const { user } = useAuth();
+  const { sourceType, user } = useAuth();
   const { width } = useWindowDimensions();
-  const cacheKey = user ? `${mode}_${user.id}` : `${mode}_anonymous`;
+  const cacheKey = getLibraryCacheKey(sourceType, user?.id, mode);
   const [collections, setCollections] = useState<any[]>(() => libraryTabCache.collections.get(cacheKey) || []);
   const [loading, setLoading] = useState(() => !libraryTabCache.collections.has(cacheKey));
 
@@ -871,10 +944,21 @@ const MvList = () => {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
+  const { sourceType, user } = useAuth();
   const { width } = useWindowDimensions();
-  const cacheKey = "all";
-  const [mvs, setMvs] = useState<any[]>(() => libraryTabCache.mvs.get(cacheKey) || []);
-  const [loading, setLoading] = useState(() => !libraryTabCache.mvs.has(cacheKey));
+  const cacheKey = getLibraryCacheKey(sourceType, user?.id, "MUSIC");
+  const {
+    items: mvs,
+    initialLoading: loading,
+    refreshing,
+    loadingMore,
+    refresh,
+    loadMore,
+  } = usePagedLibrary(
+    libraryTabCache.mvs,
+    cacheKey,
+    (pageSize, skip) => loadLibraryMvs({ pageSize, skip }),
+  );
 
   // Calculate columns dynamically
   const availableWidth = width - SCREEN_PADDING;
@@ -883,31 +967,6 @@ const MvList = () => {
     Math.floor((availableWidth + GAP) / (TARGET_WIDTH + GAP)),
   );
   const itemWidth = (availableWidth - (numColumns - 1) * GAP) / numColumns;
-
-  useEffect(() => {
-    const cached = libraryTabCache.mvs.get(cacheKey);
-    if (cached) {
-      setMvs(cached);
-      setLoading(false);
-      return;
-    }
-    loadMvs();
-  }, [cacheKey]);
-
-  const loadMvs = async () => {
-    try {
-      setLoading(mvs.length === 0);
-      const res = await getMvList(1000, 0);
-      if (res?.list) {
-        libraryTabCache.mvs.set(cacheKey, res.list);
-        setMvs(res.list);
-      }
-    } catch (error) {
-      console.error("Failed to load mvs:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   if (loading) {
     return <GridListSkeleton itemWidth={itemWidth} numColumns={numColumns} />;
@@ -918,8 +977,10 @@ const MvList = () => {
       <FlatList
         data={mvs}
         numColumns={numColumns}
-        onRefresh={loadMvs}
-        refreshing={loading}
+        onRefresh={refresh}
+        refreshing={refreshing}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.3}
         key={`mv-list-${numColumns}`}
         columnWrapperStyle={{ gap: GAP, marginBottom: 15 }}
         style={{ flex: 1 }}
@@ -977,7 +1038,9 @@ const MvList = () => {
         ListFooterComponent={
           <View style={styles.listFooter}>
             <Text style={[styles.listFooterText, { color: colors.secondary }]}>
-              {t("libraryPage.loadedMvs", { count: mvs.length })}
+              {loadingMore
+                ? t("common.loading")
+                : t("libraryPage.loadedMvs", { count: mvs.length })}
             </Text>
           </View>
         }
@@ -993,6 +1056,7 @@ export default function LibraryScreen() {
   const { mode, setMode } = usePlayMode();
   const { sourceType, user, device } = useAuth();
   const mvSupported = isMvSupported(sourceType);
+  const hasReliableTotals = sourceType !== "Subsonic";
   const { playTrackList } = usePlayer();
   const insets = useSafeAreaInsets();
   const [tabCounts, setTabCounts] = useState<{
@@ -1085,19 +1149,23 @@ export default function LibraryScreen() {
     const loadTabCounts = async () => {
       try {
         const [trackRes, artistRes, albumRes, collectionRes, mvRes] = await Promise.all([
-          mode === "MUSIC"
+          hasReliableTotals && mode === "MUSIC"
             ? loadMoreTrack({
                 pageSize: 1,
                 loadCount: 0,
                 type: mode,
               })
             : Promise.resolve(null),
-          getArtistList(1, 0, mode),
-          loadMoreAlbum({
-            pageSize: 1,
-            loadCount: 0,
-            type: mode,
-          }),
+          hasReliableTotals
+            ? getArtistList(1, 0, mode)
+            : Promise.resolve(null),
+          hasReliableTotals
+            ? loadMoreAlbum({
+                pageSize: 1,
+                loadCount: 0,
+                type: mode,
+              })
+            : Promise.resolve(null),
           mode === "AUDIOBOOK" && user
             ? getCollections(user.id)
             : Promise.resolve(null),
@@ -1110,19 +1178,21 @@ export default function LibraryScreen() {
 
         setTabCounts({
           songs:
-            mode === "MUSIC"
+            hasReliableTotals && mode === "MUSIC"
               ? (trackRes?.code === 200
                   ? trackRes.data?.total ?? trackRes.data?.list?.length ?? 0
                   : 0)
               : null,
-          artists:
-            artistRes?.code === 200
+          artists: hasReliableTotals
+            ? artistRes?.code === 200
               ? artistRes.data?.total ?? artistRes.data?.list?.length ?? 0
-              : 0,
-          albums:
-            albumRes?.code === 200
+              : 0
+            : null,
+          albums: hasReliableTotals
+            ? albumRes?.code === 200
               ? albumRes.data?.total ?? albumRes.data?.list?.length ?? 0
-              : 0,
+              : 0
+            : null,
           collections:
             mode === "AUDIOBOOK"
               ? (collectionRes?.code === 200 ? collectionRes.data?.length ?? 0 : 0)
@@ -1144,7 +1214,7 @@ export default function LibraryScreen() {
     return () => {
       cancelled = true;
     };
-  }, [mode, user, mvSupported]);
+  }, [mode, user, mvSupported, hasReliableTotals]);
 
   const renderTabLabel = (
     label: string,
@@ -1176,33 +1246,24 @@ export default function LibraryScreen() {
     </Text>
   );
 
+  const getLoadedTracks = () =>
+    libraryTabCache.tracks.get(
+      getLibraryCacheKey(sourceType, user?.id, "MUSIC", heartbeatModeActive),
+    )?.list ?? [];
+
   const handleCastTracksToMi = async (deviceId: string, deviceName: string) => {
+    const tracks = getLoadedTracks();
+    if (tracks.length === 0) {
+      Alert.alert(t("playerPage.miCastNoTrack"));
+      return;
+    }
+
     setIsCastingToMi(true);
     try {
       const baseURL = (await import("@/src/https")).getBaseURL().replace(/\/$/, "");
       const quality = "high";
       const qualityQuery = `?quality=${quality}`;
-      const res = await loadMoreTrack({
-        pageSize: 2000,
-        loadCount: 0,
-        type: "MUSIC",
-        sortBy: heartbeatModeActive ? "heartbeat" : undefined,
-      });
-      if (res.code !== 200 || !res.data) {
-        Alert.alert(t("playerPage.miCastNoTrack"));
-        return;
-      }
-      const tracks = res.data.list.map((item: any) => item.track ? item.track : item);
-      const finalTracks = heartbeatModeActive
-        ? tracks
-        : tracks.sort((a: any, b: any) => a.name.localeCompare(b.name));
-      
-      if (finalTracks.length === 0) {
-        Alert.alert(t("playerPage.miCastNoTrack"));
-        return;
-      }
-      
-      const trackPayloads = finalTracks.map((track: any) => ({
+      const trackPayloads = tracks.map((track) => ({
         url: `${baseURL}/track/stream/${track.id}${qualityQuery}`,
         title: `${track.name} - ${track.artist ?? ""}`,
         duration: track.duration || 0,
@@ -1298,23 +1359,13 @@ export default function LibraryScreen() {
                     />
                   </TouchableOpacity>
                   <TouchableOpacity
-                    onPress={async () => {
-                      const res = await loadMoreTrack({
-                        pageSize: 2000,
-                        loadCount: 0,
-                        type: "MUSIC",
-                        sortBy: heartbeatModeActive ? "heartbeat" : undefined,
-                      });
-                      if (res.code === 200 && res.data) {
-                        const list = res.data.list;
-                        const tracks = list.map((item: any) =>
-                          item.track ? item.track : item,
-                        );
-                        const finalTracks = heartbeatModeActive
-                          ? tracks
-                          : tracks.sort((a, b) => a.name.localeCompare(b.name));
-                        playTrackList(finalTracks, 0);
+                    onPress={() => {
+                      const tracks = getLoadedTracks();
+                      if (tracks.length === 0) {
+                        Alert.alert(t("playerPage.miCastNoTrack"));
+                        return;
                       }
+                      playTrackList(tracks, 0);
                     }}
                     style={[
                       styles.iconButton,

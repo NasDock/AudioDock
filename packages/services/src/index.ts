@@ -13,6 +13,7 @@ export * from "./import";
 export * from "./llm";
 export * from "./llmConfig";
 export * from "./loadMore";
+export * from "./libraryPaging";
 export * from "./metadataPlugins";
 export * from "./mi";
 export * from "./models";

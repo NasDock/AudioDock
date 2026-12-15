@@ -1,7 +1,9 @@
 /**
- * 播放页扩展封面样式（1:1 对齐 mobile src/components/CoverStyles.tsx）：
- * CD 镭射光盘 / 复古卡带 / 拍立得 / 沉浸光晕。
+ * 播放页封面样式（1:1 对齐 mobile src/components/CoverStyles.tsx）：
+ * 默认方形 / 黑胶 / CD 镭射光盘 / 复古卡带 / 拍立得 / 沉浸光晕。
  *
+ * - square：圆角方形封面 + 投影（播放详情页仍由 Player/index.tsx 渲染，此处供皮肤设置预览复用）；
+ * - vinyl：黑色盘面 + 沟纹 + 中央专辑标签，播放时整盘 8s/圈 旋转（同上，供预览复用）；
  * - cd：整张封面铺满圆盘 + 银色同心反光环 + 中心孔，播放时整盘 8s/圈 旋转；
  * - cassette：主题色外壳 + 浅色标签（小封面 + SIDE A · 60 MIN + 歌名）+ 黑色带窗内
  *   8 辐条双转轴，播放时 3.2s/圈 旋转；
@@ -14,7 +16,6 @@
  * （同 mobile timeRef）。
  * 颜色：cassette / ambient 全部取封面主题色（accentColor，useCoverDominantColor 提供，
  * 未就绪兜底 FALLBACK_ACCENT）。封面统一走 LazyImage（低档占位秒开）。
- * square/vinyl 两种原有样式不在此文件，仍由 Player/index.tsx 直接渲染。
  */
 import React, { useEffect, useMemo, useRef } from "react";
 import LazyImage from "../LazyImage";
@@ -46,6 +47,83 @@ const useSvgId = () => useRef(`cs${++svgInstanceCounter}`).current;
 /** 取色未就绪时的中性兜底（与 mobile FALLBACK_ACCENT 一致） */
 const FALLBACK_ACCENT: Rgb = { r: 176, g: 128, b: 128 };
 const rgbStr = (c: Rgb) => `rgb(${c.r}, ${c.g}, ${c.b})`;
+
+// ─────────────────────────────────────────────────────────────────
+// 默认方形封面：圆角 + 投影，尺寸随 size 等比缩放
+export const SquareCover: React.FC<ArtProps> = ({
+  uri,
+  placeholderUri,
+  size,
+}) => (
+  <div className={styles.square} style={{ width: size, height: size }}>
+    <LazyImage
+      src={uri}
+      placeholderSrc={placeholderUri}
+      width={size}
+      height={size}
+      alt=""
+      style={{
+        borderRadius: size * 0.0625,
+        boxShadow: `0 ${size * 0.0625}px ${size * 0.156}px rgba(0, 0, 0, 0.5)`,
+      }}
+    />
+  </div>
+);
+
+// ─────────────────────────────────────────────────────────────────
+// 黑胶唱片：黑色盘面 + 沟纹 + 中央专辑标签（播放时整盘 8s/圈 旋转）
+// 比例对齐 Player/index.module.less 的 .fullPlayerCoverVinyl（320 盘 / 130 标签 / 18 内缩）
+export const VinylCover: React.FC<ArtProps> = ({
+  uri,
+  placeholderUri,
+  size,
+  isPlaying,
+}) => {
+  const label = Math.round(size * 0.406);
+  const ring = size * 0.4375;
+  const groove = size / 320; // 沟纹间距按 320 基准等比缩放
+  return (
+    <div
+      className={`${styles.vinyl} ${isPlaying ? styles.playing : ""}`}
+      style={{
+        width: size,
+        height: size,
+        boxShadow: `0 ${size * 0.0625}px ${size * 0.19}px rgba(0, 0, 0, 0.6), inset 0 0 ${size * 0.0625}px rgba(255, 255, 255, 0.04)`,
+      }}
+    >
+      <div
+        className={styles.vinylGrooves}
+        style={{
+          inset: size * 0.056,
+          background: `repeating-radial-gradient(circle at center, transparent 0, transparent ${3 * groove}px, rgba(255, 255, 255, 0.09) ${3 * groove}px, rgba(255, 255, 255, 0.09) ${4 * groove}px)`,
+        }}
+        aria-hidden
+      />
+      <div className={styles.vinylSpin}>
+        <LazyImage
+          src={uri}
+          placeholderSrc={placeholderUri}
+          width={label}
+          height={label}
+          alt=""
+          style={{
+            borderRadius: "50%",
+            boxShadow: `0 ${size * 0.0125}px ${size * 0.05}px rgba(0, 0, 0, 0.5)`,
+          }}
+        />
+      </div>
+      <div
+        className={styles.vinylRing}
+        style={{
+          width: ring,
+          height: ring,
+          boxShadow: `inset 0 0 0 ${Math.max(1, size * 0.00625)}px rgba(255, 255, 255, 0.13)`,
+        }}
+        aria-hidden
+      />
+    </div>
+  );
+};
 
 // ─────────────────────────────────────────────────────────────────
 // CD 镭射光盘：整张封面作圆盘 + 银色同心反光环 + 中心孔（播放时整盘旋转）
@@ -518,13 +596,17 @@ export const AmbientCover: React.FC<ArtProps> = ({
   );
 };
 
-/** 样式分发：square/vinyl 由调用方处理，此处仅分发四种扩展样式 */
+/** 样式分发：六种样式统一入口（square/vinyl 为本文件新增，供皮肤设置弹窗预览复用） */
 export interface StyledCoverProps extends ArtProps {
-  style: Exclude<CoverStyle, "square" | "vinyl">;
+  style: CoverStyle;
 }
 
 export const StyledCover: React.FC<StyledCoverProps> = (props) => {
   switch (props.style) {
+    case "square":
+      return <SquareCover {...props} />;
+    case "vinyl":
+      return <VinylCover {...props} />;
     case "cd":
       return <CdCover {...props} />;
     case "cassette":
