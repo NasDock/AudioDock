@@ -34,7 +34,7 @@ import { mvPlaylistStore } from '../store/MvPlaylistStore';
 import { playerThemeStore } from '../theme/playerThemeStore';
 import type { PlayerThemeTokens } from '../theme/playerThemeSchema';
 import { playerSkinStore } from '../theme/playerSkinStore';
-import type { CoverStyle } from '../theme/playerSkinStore';
+import type { CoverStyle, LyricsAlign } from '../theme/playerSkinStore';
 import { fetchDominantColor, getCachedDominantColor, rgbToHex, alphaHex, shade } from '../utils/dominantColor';
 import { applySystemBar, applyPlayerSystemBar } from '../services/systemBar';
 import type { Rgb } from '../utils/dominantColor';
@@ -52,6 +52,17 @@ class MoreOption {
     this.label = label;
     this.icon = icon;
     this.disabled = disabled;
+  }
+}
+
+/** 播放器样式选项（皮肤设置面板 3×2 网格） */
+class SkinStyleOption {
+  value: CoverStyle = 'square';
+  labelKey: string = '';
+
+  constructor(value: CoverStyle, labelKey: string) {
+    this.value = value;
+    this.labelKey = labelKey;
   }
 }
 
@@ -146,12 +157,13 @@ struct PlayerPage {
   @State private liked: boolean = false;
   @State private showSleepTimer: boolean = false;
   @State private showAddToPlaylist: boolean = false;
-  @State private showLyricsSize: boolean = false;
   @State private showControlPos: boolean = false;
   // 播放器样式选择半模态（内置皮肤层：默认/黑胶）
   @State private showPlayerStyle: boolean = false;
   // 本地皮肤设置（内置插件层，优先级低于 VIP 主题插件，见 theme/playerSkinStore）
   @State private skinCoverStyle: CoverStyle = 'square';
+  @State private skinLyricsAlign: LyricsAlign = 'center';
+  @State private skinLyricsFontSize: number = 16;
   // 封面主题色（本地提取，见 utils/dominantColorLocal.ets）：背景渐变 + 进度条着色，取色失败为 null 回退默认
   @State private coverColor: Rgb | null = null;
   /** 正在解析的封面 key，用于丢弃快速切歌时过期的异步取色结果（对齐 mobile hook 的 cancelled） */
@@ -162,7 +174,6 @@ struct PlayerPage {
   @State private skipSheetType: 'intro' | 'outro' = 'intro';
   /** 弹窗内临时值，确认后才写入 playerStore（对齐 mobile tempSkipTime） */
   @State private tempSkipTime: number = 0;
-  @State private lyricFontSize: number = 16;
   // 修复 1：当前曲目下载状态（对齐 mobile PlayerMoreModal isDownloaded / isDownloading）
   @State private isDownloaded: boolean = false;
   @State private isDownloading: boolean = false;
@@ -209,9 +220,6 @@ struct PlayerPage {
   // 激活主题 + VIP 时生效，全部 token 可选、缺省回退主题默认；festive 按 dark 段处理
   @State private themeTokens: PlayerThemeTokens | null = null;
   private unsubThemeStore: (() => void) | null = null;
-  // 歌词字号是否被用户手动改过（kv lyric_font_size 有值）：未改过时主题的 lyricsFontSize 生效，
-  // 改过后用户值优先（对齐 mobile「主题激活时生效，用户手调覆盖主题」）
-  private lyricSizeCustomized: boolean = false;
   // 沉浸式避让区高度（vp，services/systemBar publishAvoidArea 下发）
   @StorageProp('statusBarHeightVp') statusBarHeightVp: number = 0;
   @StorageProp('navBarHeightVp') navBarHeightVp: number = 0;
@@ -328,7 +336,8 @@ struct PlayerPage {
   }
 
   private ptLyricAlign(): TextAlign {
-    const a = this.themeTokens?.lyricsAlign;
+    // 歌词对齐：VIP 主题插件优先，否则用本地皮肤设置（对齐 desktop 优先级）
+    const a = this.themeTokens?.lyricsAlign ?? this.skinLyricsAlign;
     if (a === 'left') return TextAlign.Start;
     if (a === 'right') return TextAlign.End;
     return TextAlign.Center;
@@ -336,8 +345,8 @@ struct PlayerPage {
 
   private ptLyricBase(): number {
     const t = this.themeTokens?.lyricsFontSize;
-    if (!this.lyricSizeCustomized && t !== undefined && t >= 12 && t <= 40) return t;
-    return this.lyricFontSize;
+    if (t !== undefined && t >= 12 && t <= 40) return t;
+    return this.skinLyricsFontSize;
   }
 
   /** 封面样式：VIP 主题插件显式定义以插件为准（插件优先），否则用本地皮肤设置 */
@@ -347,6 +356,7 @@ struct PlayerPage {
         pluginStyle === 'cassette' || pluginStyle === 'polaroid' || pluginStyle === 'ambient') {
       return pluginStyle as CoverStyle;
     }
+    if (this.skinCoverStyle === 'ambient' && !this.isPlusVip) return 'square';
     return this.skinCoverStyle;
   }
 
@@ -435,18 +445,6 @@ struct PlayerPage {
   aboutToAppear(): void {
     // 播放页恒深色（对齐 mobile player.tsx 强制暗色板），不跟随全局亮色主题
     this.theme = buildTheme('dark');
-    // 恢复歌词字号（对齐 mobile player.tsx useEffect onMount 读 AsyncStorage 'lyric_font_size'）
-    kvStore.get('lyric_font_size')
-      .then((v: string | null): void => {
-        const n: number = v !== null ? Number(v) : NaN;
-        if (!Number.isNaN(n) && n >= 12 && n <= 40) {
-          this.lyricFontSize = n;
-          this.lyricSizeCustomized = true;
-        }
-      })
-      .catch((e: Error): void => {
-        Logger.w('PlayerPage', `read lyric_font_size failed: ${String(e)}`);
-      });
     // 恢复控制组底部偏移（对齐 mobile player.tsx L328 读 AsyncStorage 'player_controls_bottom_offset'）
     kvStore.get('player_controls_bottom_offset')
       .then((v: string | null): void => {
@@ -464,10 +462,14 @@ struct PlayerPage {
     // 本地皮肤设置：水合 + 订阅变更（播放器样式 默认/黑胶）
     this.unsubSkinStore = playerSkinStore.subscribe((): void => {
       this.skinCoverStyle = playerSkinStore.getCoverStyle();
+      this.skinLyricsAlign = playerSkinStore.getLyricsAlign();
+      this.skinLyricsFontSize = playerSkinStore.getLyricsFontSize();
     });
     playerSkinStore.hydrate()
       .then((): void => {
         this.skinCoverStyle = playerSkinStore.getCoverStyle();
+        this.skinLyricsAlign = playerSkinStore.getLyricsAlign();
+        this.skinLyricsFontSize = playerSkinStore.getLyricsFontSize();
       })
       .catch(() => undefined);
     // 封面主题色：进入页面先取一次（后续切歌在 playerStore.subscribe 里刷新）
@@ -1373,14 +1375,6 @@ struct PlayerPage {
           preferType: this.isLandscape ? SheetType.CENTER : SheetType.BOTTOM,
         })
       Column().width(0).height(0)
-        .bindSheet($$this.showLyricsSize, this.lyricsSizeSheet(), {
-          height: 280,
-          dragBar: true,
-          backgroundColor: this.theme.colors.surface,
-          // 宽屏（>=600vp，如平板横屏）下半模态默认 popup 贴边，显式指定：横屏居中、竖屏底部
-          preferType: this.isLandscape ? SheetType.CENTER : SheetType.BOTTOM,
-        })
-      Column().width(0).height(0)
         .bindSheet($$this.showControlPos, this.controlPosSheet(), {
           height: 260,
           dragBar: true,
@@ -1392,7 +1386,7 @@ struct PlayerPage {
       // 标题 ~32vp + 6 行 × ~54vp ≈ 360vp，给足高度避免只有几项却要滚动
       Column().width(0).height(0)
         .bindSheet($$this.showPlayerStyle, this.playerStyleSheet(), {
-          height: 400,
+          height: 600,
           dragBar: true,
           backgroundColor: this.theme.colors.surface,
           preferType: this.isLandscape ? SheetType.CENTER : SheetType.BOTTOM,
@@ -2722,119 +2716,371 @@ struct PlayerPage {
     .padding({ left: 8, right: 8, bottom: 8 });
   }
 
-  /** 播放器样式选择（内置皮肤层，VIP 主题插件优先级更高；对齐 mobile PlayerMoreModal playerStyle） */
-  @Builder playerStyleSheet() {
-    Column() {
-      Text(t('playerMore.playerStyle'))
-        .fontSize(16)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(this.theme.colors.text)
-        .margin({ top: 8, bottom: 8 });
-      // 默认（方形封面）
-      Row({ space: 16 }) {
-        AppIcon({ name: 'square-outline', iconSize: 22, color: this.theme.colors.text })
-        Text(t('playerMore.styleDefault'))
-          .fontSize(16)
-          .fontColor(this.theme.colors.text)
-          .layoutWeight(1)
-        if (this.skinCoverStyle === 'square') {
-          AppIcon({ name: 'checkbox', iconSize: 20, color: this.theme.colors.primary })
+  /** 播放器样式设置面板（对齐 desktop SkinSettings：实时预览卡片网格 + 歌词对齐/字号 + 底部操作） */
+  private skinStyleOptions(): SkinStyleOption[] {
+    return [
+      new SkinStyleOption('square', 'player.styleDefault'),
+      new SkinStyleOption('vinyl', 'player.styleVinyl'),
+      new SkinStyleOption('cd', 'player.styleCd'),
+      new SkinStyleOption('cassette', 'player.styleCassette'),
+      new SkinStyleOption('polaroid', 'player.stylePolaroid'),
+      new SkinStyleOption('ambient', 'player.styleAmbient'),
+    ];
+  }
+
+  /** 面板内当前选中样式：会员过期后的本地残留 ambient 按方形展示（对齐 desktop） */
+  private selectedSkinStyle(): CoverStyle {
+    if (this.skinCoverStyle === 'ambient' && !this.isPlusVip) return 'square';
+    return this.skinCoverStyle;
+  }
+
+  private canUseSkinStyle(v: CoverStyle): boolean {
+    return v !== 'ambient' || this.isPlusVip;
+  }
+
+  private applySkinStyle(v: CoverStyle): void {
+    if (!this.canUseSkinStyle(v)) {
+      promptAction.showToast({ message: t('settings.playerThemeVipOnly') });
+      return;
+    }
+    playerSkinStore.setCoverStyle(v);
+  }
+
+  private skinPreviewUrl(width: number): string {
+    return getImageUrl(this.current()?.coverUrl, width);
+  }
+
+  private skinPreviewAccent(): string {
+    return this.coverColor !== null ? rgbToHex(this.coverColor) : '#B08080';
+  }
+
+  private skinPreviewPlaying(v: CoverStyle): boolean {
+    return v === this.selectedSkinStyle() && this.view.isPlaying;
+  }
+
+  /** 卡片缩略图：用当前封面实时渲染该样式（选中且播放中才带动效，其余静止） */
+  @Builder
+  skinThumb(style: CoverStyle, playing: boolean) {
+    if (style === 'vinyl') {
+      VinylCover({
+        path: this.current()?.coverUrl ?? null,
+        discSize: 56,
+        fallbackText: (this.current()?.title ?? '?').substring(0, 1),
+        isPlaying: playing,
+        tonearm: false,
+      })
+    } else if (style === 'cd') {
+      CdCover({
+        path: this.current()?.coverUrl ?? null,
+        discSize: 56,
+        fallbackText: (this.current()?.title ?? '?').substring(0, 1),
+        isPlaying: playing,
+      })
+    } else if (style === 'cassette') {
+      CassetteCover({
+        path: this.current()?.coverUrl ?? null,
+        discSize: 64,
+        fallbackText: (this.current()?.title ?? '?').substring(0, 1),
+        isPlaying: playing,
+        title: this.current()?.title ?? '',
+        accentHex: this.skinPreviewAccent(),
+      })
+    } else if (style === 'polaroid') {
+      PolaroidCover({
+        path: this.current()?.coverUrl ?? null,
+        discSize: 56,
+        fallbackText: (this.current()?.title ?? '?').substring(0, 1),
+        title: this.current()?.title ?? '',
+        artist: this.current()?.artist ?? '',
+      })
+    } else if (style === 'ambient') {
+      AmbientCover({
+        path: this.current()?.coverUrl ?? null,
+        discSize: 56,
+        fallbackText: (this.current()?.title ?? '?').substring(0, 1),
+        isPlaying: playing,
+        rhythmSeedText: (this.current()?.coverUrl ?? '') + (this.current()?.title ?? ''),
+        accentHex: this.skinPreviewAccent(),
+        trackId: this.current()?.id ?? '',
+        positionMs: this.view.currentMs,
+      })
+    } else {
+      CoverImage({
+        path: this.current()?.coverUrl ?? null,
+        imgWidth: 56,
+        imgHeight: 56,
+        radius: this.ptCoverRadius(15),
+        fallbackText: (this.current()?.title ?? '?').substring(0, 1),
+      })
+    }
+  }
+
+  @Builder
+  skinStyleCard(style: CoverStyle, labelKey: string) {
+    Stack({ alignContent: Alignment.TopStart }) {
+      Column() {
+        Stack() {
+          this.skinThumb(style, this.skinPreviewPlaying(style))
         }
+        .width('100%')
+        .height(64)
+        .alignContent(Alignment.Center)
+        Text(t(labelKey))
+          .fontSize(12)
+          .fontColor(style === this.selectedSkinStyle()
+            ? this.theme.colors.text : this.theme.colors.textSecondary)
+          .fontWeight(style === this.selectedSkinStyle() ? FontWeight.Medium : FontWeight.Regular)
+          .margin({ top: 4 })
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
       .width('100%')
-      .padding({ top: 16, bottom: 16, left: 20, right: 20 })
-      .onClick((): void => {
-        playerSkinStore.setCoverStyle('square');
-        this.showPlayerStyle = false;
-      });
-      // 黑胶（圆盘 + 唱针）
-      Row({ space: 16 }) {
-        AppIcon({ name: 'music-note', iconSize: 22, color: this.theme.colors.text })
-        Text(t('playerMore.styleVinyl'))
-          .fontSize(16)
-          .fontColor(this.theme.colors.text)
-          .layoutWeight(1)
-        if (this.skinCoverStyle === 'vinyl') {
-          AppIcon({ name: 'checkbox', iconSize: 20, color: this.theme.colors.primary })
+      .padding({ top: 14, bottom: 10, left: 4, right: 4 })
+      .alignItems(HorizontalAlign.Center)
+
+      if (style === 'ambient') {
+        Row({ space: 2 }) {
+          AppIcon({ name: 'crown', iconSize: 9, color: '#4A2D00' })
+          Text(t('settings.playerThemeVipBadge'))
+            .fontSize(9)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#FF4A2D00')
         }
+        .height(16)
+        .padding({ left: 5, right: 5 })
+        .borderRadius(8)
+        .linearGradient({ angle: 135, colors: [['#FFFFE9A8', 0.0], ['#FFF6B93B', 1.0]] })
+        .position({ x: 4, y: 6 })
       }
-      .width('100%')
-      .padding({ top: 16, bottom: 16, left: 20, right: 20 })
-      .onClick((): void => {
-        playerSkinStore.setCoverStyle('vinyl');
-        this.showPlayerStyle = false;
-      });
-      // CD 光盘
-      Row({ space: 16 }) {
-        AppIcon({ name: 'music-note', iconSize: 22, color: this.theme.colors.text })
-        Text(t('playerMore.styleCd'))
-          .fontSize(16)
-          .fontColor(this.theme.colors.text)
-          .layoutWeight(1)
-        if (this.skinCoverStyle === 'cd') {
-          AppIcon({ name: 'checkbox', iconSize: 20, color: this.theme.colors.primary })
+
+      if (style === this.selectedSkinStyle()) {
+        Stack() {
+          AppIcon({ name: 'checkbox', iconSize: 11, color: '#FFFFFFFF' })
         }
+        .width(18)
+        .height(18)
+        .borderRadius(9)
+        .backgroundColor(this.theme.colors.primary)
+        .position({ x: 4, y: 4 })
       }
-      .width('100%')
-      .padding({ top: 16, bottom: 16, left: 20, right: 20 })
-      .onClick((): void => {
-        playerSkinStore.setCoverStyle('cd');
-        this.showPlayerStyle = false;
-      });
-      // 卡带
-      Row({ space: 16 }) {
-        AppIcon({ name: 'radio', iconSize: 22, color: this.theme.colors.text })
-        Text(t('playerMore.styleCassette'))
-          .fontSize(16)
-          .fontColor(this.theme.colors.text)
-          .layoutWeight(1)
-        if (this.skinCoverStyle === 'cassette') {
-          AppIcon({ name: 'checkbox', iconSize: 20, color: this.theme.colors.primary })
-        }
-      }
-      .width('100%')
-      .padding({ top: 16, bottom: 16, left: 20, right: 20 })
-      .onClick((): void => {
-        playerSkinStore.setCoverStyle('cassette');
-        this.showPlayerStyle = false;
-      });
-      // 拍立得
-      Row({ space: 16 }) {
-        AppIcon({ name: 'grid-outline', iconSize: 22, color: this.theme.colors.text })
-        Text(t('playerMore.stylePolaroid'))
-          .fontSize(16)
-          .fontColor(this.theme.colors.text)
-          .layoutWeight(1)
-        if (this.skinCoverStyle === 'polaroid') {
-          AppIcon({ name: 'checkbox', iconSize: 20, color: this.theme.colors.primary })
-        }
-      }
-      .width('100%')
-      .padding({ top: 16, bottom: 16, left: 20, right: 20 })
-      .onClick((): void => {
-        playerSkinStore.setCoverStyle('polaroid');
-        this.showPlayerStyle = false;
-      });
-      // 沉浸光晕
-      Row({ space: 16 }) {
-        AppIcon({ name: 'headphones', iconSize: 22, color: this.theme.colors.text })
-        Text(t('playerMore.styleAmbient'))
-          .fontSize(16)
-          .fontColor(this.theme.colors.text)
-          .layoutWeight(1)
-        if (this.skinCoverStyle === 'ambient') {
-          AppIcon({ name: 'checkbox', iconSize: 20, color: this.theme.colors.primary })
-        }
-      }
-      .width('100%')
-      .padding({ top: 16, bottom: 16, left: 20, right: 20 })
-      .onClick((): void => {
-        playerSkinStore.setCoverStyle('ambient');
-        this.showPlayerStyle = false;
-      });
     }
     .width('100%')
-    .padding({ left: 4, right: 4 });
+    .borderRadius(14)
+    .border({
+      width: 1.5,
+      color: style === this.selectedSkinStyle() ? this.theme.colors.primary : this.theme.colors.border,
+    })
+    .backgroundColor(style === this.selectedSkinStyle()
+      ? this.theme.colors.surface : this.theme.colors.background)
+    .onClick((): void => this.applySkinStyle(style))
+  }
+
+  private skinPreviewLine(): string {
+    if (this.view.lyrics.length === 0) return t('player.skinNoLyrics');
+    if (this.view.currentLyric.length > 0) return this.view.currentLyric;
+    return '…';
+  }
+
+  private skinPreviewFontSize(): number {
+    return Math.round(this.skinLyricsFontSize * 0.72 * 10) / 10;
+  }
+
+  private skinPreviewTextAlign(): TextAlign {
+    if (this.skinLyricsAlign === 'left') return TextAlign.Start;
+    if (this.skinLyricsAlign === 'right') return TextAlign.End;
+    return TextAlign.Center;
+  }
+
+  @Builder
+  skinAlignBtn(value: LyricsAlign, labelKey: string) {
+    Text(t(labelKey))
+      .fontSize(12)
+      .fontWeight(FontWeight.Medium)
+      .fontColor(this.skinLyricsAlign === value ? '#FFFFFFFF' : this.theme.colors.textSecondary)
+      .textAlign(TextAlign.Center)
+      .height(30)
+      .width(56)
+      .borderRadius(8)
+      .backgroundColor(this.skinLyricsAlign === value ? this.theme.colors.primary : Color.Transparent)
+      .onClick((): void => playerSkinStore.setLyricsAlign(value))
+  }
+
+  @Builder playerStyleSheet() {
+    Column() {
+      // 头部：标题 + 提示 + 关闭
+      Row() {
+        Column() {
+          Text(t('player.playerStyle'))
+            .fontSize(17)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(this.theme.colors.text)
+          Text(t('player.skinApplyHint'))
+            .fontSize(12)
+            .fontColor(this.theme.colors.textSecondary)
+            .margin({ top: 3 })
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        AppIcon({ name: 'close', iconSize: 18, color: this.theme.colors.textSecondary })
+          .onClick((): void => { this.showPlayerStyle = false; })
+      }
+      .width('100%')
+      .padding({ top: 8, bottom: 8 })
+
+      Scroll() {
+        Column() {
+          // 样式区
+          Row() {
+            Text(t('player.playerStyle'))
+              .fontSize(12).fontWeight(FontWeight.Medium)
+              .fontColor(this.theme.colors.textSecondary)
+              .layoutWeight(1)
+            Text(t('player.skinCoverHint', [['count', this.skinStyleOptions().length]]))
+              .fontSize(11)
+              .fontColor(this.theme.colors.textSecondary)
+          }
+          .width('100%')
+          .margin({ top: 6, bottom: 8 })
+
+          Grid() {
+            ForEach(this.skinStyleOptions(), (opt: SkinStyleOption) => {
+              GridItem() {
+                this.skinStyleCard(opt.value, opt.labelKey)
+              }
+            }, (opt: SkinStyleOption) => opt.value)
+          }
+          .columnsTemplate('1fr 1fr 1fr')
+          .columnsGap(10)
+          .rowsGap(10)
+          .height(244)
+          .width('100%')
+
+          // 歌词区
+          Row() {
+            Text(t('player.skinLyrics'))
+              .fontSize(12).fontWeight(FontWeight.Medium)
+              .fontColor(this.theme.colors.textSecondary)
+              .layoutWeight(1)
+            Text(t('player.skinLyricsPreview'))
+              .fontSize(11)
+              .fontColor(this.theme.colors.textSecondary)
+          }
+          .width('100%')
+          .margin({ top: 18, bottom: 8 })
+
+          Column() {
+            Text(this.skinPreviewLine())
+              .fontSize(this.skinPreviewFontSize())
+              .fontColor(this.view.lyrics.length === 0 || this.view.currentLyric.length === 0
+                ? this.theme.colors.textSecondary : this.theme.colors.text)
+              .fontWeight(this.view.currentLyric.length > 0 ? FontWeight.Medium : FontWeight.Regular)
+              .textAlign(this.skinPreviewTextAlign())
+              .maxLines(2)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .width('100%')
+          }
+          .width('100%')
+          .constraintSize({ minHeight: 46 })
+          .padding({ top: 12, bottom: 12, left: 14, right: 14 })
+          .borderRadius(12)
+          .backgroundColor(this.theme.colors.surface)
+
+          // 对齐
+          Row({ space: 12 }) {
+            Text(t('player.skinAlign'))
+              .fontSize(13)
+              .fontColor(this.theme.colors.textSecondary)
+              .width(36)
+            Row({ space: 2 }) {
+              this.skinAlignBtn('left', 'player.alignLeft')
+              this.skinAlignBtn('center', 'player.alignCenter')
+              this.skinAlignBtn('right', 'player.alignRight')
+            }
+            .padding(3)
+            .borderRadius(11)
+            .backgroundColor(this.theme.colors.surface)
+          }
+          .width('100%')
+          .margin({ top: 14 })
+          .alignItems(VerticalAlign.Center)
+
+          // 字号
+          Row({ space: 12 }) {
+            Text(t('player.skinFontSize'))
+              .fontSize(13)
+              .fontColor(this.theme.colors.textSecondary)
+              .width(36)
+            Slider({
+              value: this.skinLyricsFontSize,
+              min: 12,
+              max: 28,
+              step: 1,
+              style: SliderStyle.OutSet,
+            })
+              .layoutWeight(1)
+              .trackColor(this.theme.colors.border)
+              .selectedColor(this.theme.colors.primary)
+              .blockColor(this.theme.colors.primary)
+              .onChange((v: number, mode: SliderChangeMode) => {
+                if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+                  playerSkinStore.setLyricsFontSize(v);
+                }
+              })
+            Text(`${playerSkinStore.getLyricsFontSize()}px`)
+              .fontSize(12)
+              .fontColor(this.theme.colors.textSecondary)
+              .width(38)
+              .textAlign(TextAlign.End)
+          }
+          .width('100%')
+          .margin({ top: 8 })
+          .alignItems(VerticalAlign.Center)
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+      }
+      .scrollBar(BarState.Off)
+      .layoutWeight(1)
+      .width('100%')
+
+      // 底部操作
+      Row() {
+        Text(t('player.skinSavedHint'))
+          .fontSize(11)
+          .fontColor(this.theme.colors.textSecondary)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
+        Row({ space: 8 }) {
+          Text(t('player.skinReset'))
+            .fontSize(13)
+            .fontColor(this.theme.colors.text)
+            .height(34)
+            .padding({ left: 16, right: 16 })
+            .borderRadius(10)
+            .border({ width: 1, color: this.theme.colors.border })
+            .textAlign(TextAlign.Center)
+            .onClick((): void => playerSkinStore.resetDefaults())
+          Text(t('player.skinDone'))
+            .fontSize(13)
+            .fontWeight(FontWeight.Medium)
+            .fontColor('#FFFFFFFF')
+            .height(34)
+            .padding({ left: 16, right: 16 })
+            .borderRadius(10)
+            .backgroundColor(this.theme.colors.primary)
+            .textAlign(TextAlign.Center)
+            .onClick((): void => { this.showPlayerStyle = false; })
+        }
+      }
+      .width('100%')
+      .padding({ top: 12, bottom: 8 })
+      .border({ width: { top: 1 }, color: this.theme.colors.border })
+      .alignItems(VerticalAlign.Center)
+    }
+    .width('100%')
+    .height('100%')
+    .padding({ left: 20, right: 20, bottom: 8 })
   }
 
   /**
@@ -2916,7 +3162,6 @@ struct PlayerPage {
       new MoreOption('download', dlLabel,
         this.isDownloaded ? 'cloud-download' : 'cloud-download-outline',
         this.isDownloaded || this.isDownloading),
-      new MoreOption('lyricsSize', t('playerMore.adjustLyricsSize'), 'text-outline'),
       new MoreOption('controlPosition', t('playerMore.controlPosition'), 'swap-vertical-outline'),
       new MoreOption('playerStyle', t('playerMore.playerStyle'), 'settings-outline'),
     ];
@@ -2951,8 +3196,6 @@ struct PlayerPage {
       if (!cur) return;
       this.loadPlaylists();
       setTimeout(() => { this.showAddToPlaylist = true; }, 150);
-    } else if (key === 'lyricsSize') {
-      setTimeout(() => { this.showLyricsSize = true; }, 150);
     } else if (key === 'controlPosition') {
       setTimeout(() => { this.showControlPos = true; }, 150);
     } else if (key === 'playerStyle') {
@@ -3250,35 +3493,6 @@ struct PlayerPage {
     .width('100%').height('100%').padding({ left: 4, right: 4 })
   }
 
-  @Builder lyricsSizeSheet() {
-    Column() {
-      Text(t('playerMore.adjustLyricsSize'))
-        .fontSize(16).fontWeight(FontWeight.Bold)
-        .fontColor(this.theme.colors.text)
-        .margin({ top: 8, bottom: 16 });
-      Text(t('lyricsSize.currentSize') + `: ${this.lyricFontSize}`)
-        .fontSize(13).fontColor(this.theme.colors.textSecondary)
-        .margin({ bottom: 12 });
-      Row({ space: 20 }) {
-        Button('-').width(50).height(50).borderRadius(25)
-          .backgroundColor(this.theme.colors.surface)
-          .fontColor(this.theme.colors.text).fontSize(24)
-          .onClick(() => { if (this.lyricFontSize > 12) this.lyricFontSize -= 2; this.saveLyricSize(); })
-        Text(`${this.lyricFontSize}`)
-          .fontSize(20).fontWeight(FontWeight.Bold).fontColor(this.theme.colors.text)
-        Button('+').width(50).height(50).borderRadius(25)
-          .backgroundColor(this.theme.colors.surface)
-          .fontColor(this.theme.colors.text).fontSize(24)
-          .onClick(() => { if (this.lyricFontSize < 40) this.lyricFontSize += 2; this.saveLyricSize(); })
-      }
-      .margin({ bottom: 16 });
-      Button(t('common.reset'))
-        .backgroundColor(this.theme.colors.primary).fontColor('#FFFFFF').borderRadius(18)
-        .onClick(() => { this.lyricFontSize = 16; this.saveLyricSize(); })
-    }
-    .width('100%').padding(20).alignItems(HorizontalAlign.Center)
-  }
-
   @Builder controlPosSheet() {
     Column() {
       Text(t('playerMore.controlPosition'))
@@ -3463,11 +3677,6 @@ struct PlayerPage {
       visible: this.showSyncInvite,
       onClose: (): void => { this.showSyncInvite = false; },
     });
-  }
-
-  private saveLyricSize(): void {
-    this.lyricSizeCustomized = true;
-    kvStore.set('lyric_font_size', String(this.lyricFontSize)).catch(() => undefined);
   }
 
   private saveControlOffset(v: number): void {

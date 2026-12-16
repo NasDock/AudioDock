@@ -9,7 +9,7 @@ import PlaylistModal from '../../components/PlaylistModal';
 import XiaoAiIcon from '../../components/XiaoAiIcon';
 import { useAuth } from '../../context/AuthContext';
 import { PlayMode, usePlayer } from '../../context/PlayerContext';
-import { usePlayerSkin, type CoverStyle } from '../../store/playerSkin';
+import { usePlayerSkin, playerSkinStore, type CoverStyle, type LyricsAlign } from '../../store/playerSkin';
 import { usePlayMode } from '../../utils/playMode';
 import { barEnergy, beatEnvelope, energyWithBeatFloor, rhythmSeed } from '../../utils/audioRhythm';
 import { resolvePlayerCoverSrc } from '../../utils/coverPrefetch';
@@ -149,11 +149,20 @@ export default function Player() {
   const [hasMv, setHasMv] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [showPlayerStyle, setShowPlayerStyle] = useState(false);
-  const { coverStyle, setCoverStyle } = usePlayerSkin();
+  const {
+    coverStyle,
+    lyricsAlign,
+    lyricsFontSize: lyricFontSize,
+    setCoverStyle,
+    setLyricsAlign,
+    setLyricsFontSize,
+  } = usePlayerSkin();
+  // 动感光晕仅会员可用（对齐 desktop：非会员展示皇冠标签，点击应用拦截提示）
+  const [isVip, setIsVip] = useState(false);
+  // 会员过期后的本地残留 ambient 回退默认方形（对齐 desktop）
+  const effectiveCoverStyle: CoverStyle = coverStyle === 'ambient' && !isVip ? 'square' : coverStyle;
   const [showAddToPlaylist, setShowAddToPlaylist] = useState(false);
   const [showSleepTimerModal, setShowSleepTimerModal] = useState(false);
-  const [lyricFontSize, setLyricFontSize] = useState(32);
-  const [showLyricsFontModal, setShowLyricsFontModal] = useState(false);
   const [showSkipConfigModal, setShowSkipConfigModal] = useState(false);
   const [skipConfigType, setSkipConfigType] = useState<'intro' | 'outro'>('intro');
   const [tempSkipTime, setTempSkipTime] = useState(30);
@@ -170,7 +179,7 @@ export default function Player() {
   );
 
   useEffect(() => {
-    if (!isPlaying || coverStyle !== 'ambient') {
+    if (!isPlaying || effectiveCoverStyle !== 'ambient') {
       setBarEnergies(Array.from({ length: AMBIENT_BARS }, () => 0.12));
       setRayEnergies(Array.from({ length: AMBIENT_RAYS }, () => 0.12));
       return;
@@ -192,7 +201,7 @@ export default function Player() {
       );
     }, 100);
     return () => clearInterval(timer);
-  }, [isPlaying, coverStyle, currentTrack?.id]);
+  }, [isPlaying, effectiveCoverStyle, currentTrack?.id]);
 
   // 封面主题色：首帧同步读缓存，未命中再异步取（对齐 mobile/hm 的封面色着色逻辑）
   const [coverRgb, setCoverRgb] = useState<Rgb | null>(() =>
@@ -211,6 +220,25 @@ export default function Player() {
     });
     return () => { cancelled = true; };
   }, [currentTrack?.cover]);
+
+  // VIP 状态：动感光晕仅会员可用（读取本地缓存，与 settings/personal 同口径）
+  useEffect(() => {
+    const refreshVip = () => {
+      try {
+        const status = Taro.getStorageSync('plus_vip_status');
+        setIsVip(status === 'true');
+      } catch {
+        setIsVip(false);
+      }
+    };
+    refreshVip();
+    // 从会员页返回/购买成功后刷新
+    const handler = () => refreshVip();
+    Taro.eventCenter?.on?.('vip:updated', handler);
+    return () => {
+      Taro.eventCenter?.off?.('vip:updated', handler);
+    };
+  }, []);
 
   // 播放/暂停键背景 = 封面主题色（回退主题灰 #333），图标按亮度自适应避免浅底白图标看不清
   const playButtonColor = coverRgb ? rgbToHex(coverRgb) : '#333';
@@ -461,21 +489,6 @@ export default function Player() {
     if (lyricAnchorTimerRef.current) clearTimeout(lyricAnchorTimerRef.current);
     if (lyricGuardTimerRef.current) clearTimeout(lyricGuardTimerRef.current);
   }, [clearLyricIdleTimer]);
-
-  // Load controlsBottomOffset from storage
-  useEffect(() => {
-    Taro.getStorage({ key: 'lyric_font_size' }).then((res) => {
-      const val = parseFloat(res.data);
-      if (!Number.isNaN(val) && val > 0) {
-        setLyricFontSize(val);
-      }
-    }).catch(() => {});
-  }, []);
-
-  // Save controlsBottomOffset to storage when changed
-  useEffect(() => {
-    Taro.setStorage({ key: 'lyric_font_size', data: String(lyricFontSize) }).catch(() => {});
-  }, [lyricFontSize]);
 
   // Check if current track is liked
   useEffect(() => {
@@ -738,12 +751,12 @@ const handleOpenMore = () => {
                     <View className='player-artwork-column'>
                         <View onClick={() => setShowLyrics(true)}>
                             <View className='player-artwork-container'>
-                                {coverStyle === 'cd' ? (
+                                {effectiveCoverStyle === 'cd' ? (
                                     <View className='cover-cd'>
                                         <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='cover-cd-label' mode='aspectFill' webp />
                                         <View className='cover-cd-hole' />
                                     </View>
-                                ) : coverStyle === 'cassette' ? (
+                                ) : effectiveCoverStyle === 'cassette' ? (
                                     <View className='cover-cassette'>
                                         <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='cover-cassette-label' mode='aspectFill' webp />
                                         <View className='cover-cassette-window'>
@@ -751,11 +764,11 @@ const handleOpenMore = () => {
                                             <View className='cover-cassette-reel' />
                                         </View>
                                     </View>
-                                ) : coverStyle === 'polaroid' ? (
+                                ) : effectiveCoverStyle === 'polaroid' ? (
                                     <View className='cover-polaroid'>
                                         <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='cover-polaroid-img' mode='aspectFill' webp />
                                     </View>
-                                ) : coverStyle === 'ambient' ? (
+                                ) : effectiveCoverStyle === 'ambient' ? (
                                     <View className='cover-ambient'>
                                         {/* 放射光线：24 束随音律伸缩/明暗（半步错位，左右镜像，对齐 mobile/desktop/hm） */}
                                         {rayEnergies.map((e, i) => {
@@ -801,7 +814,7 @@ const handleOpenMore = () => {
                                 ) : (
                                     <Image
                                         src={resolvePlayerCoverSrc(currentTrack.cover)}
-                                        className={`player-artwork${coverStyle === 'vinyl' ? ' player-artwork-vinyl' : ''}`}
+                                        className={`player-artwork${effectiveCoverStyle === 'vinyl' ? ' player-artwork-vinyl' : ''}`}
                                         mode='aspectFill' webp
                                     />
                                 )}
@@ -857,10 +870,10 @@ const handleOpenMore = () => {
                                     onScroll={onLyricScroll}
                                 >
                                     {lyrics.map((line, index) => (
-                                        <View key={index} id={`line-${index}`} className={`player-lyric-line ${index === currentLyricIndex ? 'active' : ''}`}>
+                                        <View key={index} id={`line-${index}`} className={`player-lyric-line ${index === currentLyricIndex ? 'active' : ''}`} style={{ textAlign: lyricsAlign }}>
                                             <Text
                                               className='player-lyric-text'
-                                              style={{ fontSize: `${index === currentLyricIndex ? lyricFontSize + 4 : lyricFontSize}rpx` }}
+                                              style={{ fontSize: `${index === currentLyricIndex ? lyricFontSize + 4 : lyricFontSize}rpx`, textAlign: lyricsAlign }}
                                             >
                                               {line.text}
                                             </Text>
@@ -1040,9 +1053,6 @@ const handleOpenMore = () => {
               <View className='player-menu-item' onClick={handleShowTrackProperty}>
                 <Text className='player-menu-item-text'>{t('common.property')}</Text>
               </View>
-              <View className='player-menu-item' onClick={() => { setShowMoreMenu(false); setShowLyricsFontModal(true); }}>
-                <Text className='player-menu-item-text'>{t("player.adjustLyricSize")}</Text>
-              </View>
               <View className='player-menu-item' onClick={() => { setShowMoreMenu(false); setShowPlayerStyle(true); }}>
                 <Text className='player-menu-item-text'>{t("player.playerStyle")}</Text>
               </View>
@@ -1065,64 +1075,162 @@ const handleOpenMore = () => {
 
         {showPlayerStyle && (
           <View className='player-more-menu-mask' onClick={() => setShowPlayerStyle(false)}>
-            <View className='player-more-menu-content' onClick={(e) => e.stopPropagation()}>
-              <View className='player-modal-title-row'>
-                <Text className='player-modal-title'>{t('player.playerStyle')}</Text>
+            <View className='player-skin-sheet' onClick={(e) => e.stopPropagation()}>
+              <View className='player-skin-head'>
+                <View className='player-skin-head-text'>
+                  <Text className='player-skin-title'>{t('player.playerStyle')}</Text>
+                  <Text className='player-skin-sub'>{t('player.skinApplyHint')}</Text>
+                </View>
+                <View className='player-skin-close' onClick={() => setShowPlayerStyle(false)}>
+                  <Text className='player-skin-close-text'>×</Text>
+                </View>
               </View>
-              {([
-                { value: 'square', label: t('player.styleDefault') },
-                { value: 'vinyl', label: t('player.styleVinyl') },
-                { value: 'cd', label: t('player.styleCd') },
-                { value: 'cassette', label: t('player.styleCassette') },
-                { value: 'polaroid', label: t('player.stylePolaroid') },
-                { value: 'ambient', label: t('player.styleAmbient') },
-              ] as Array<{ value: CoverStyle; label: string }>).map(opt => (
-                <View
-                  key={opt.value}
-                  className='player-menu-item'
-                  onClick={() => { setCoverStyle(opt.value); setShowPlayerStyle(false); }}
-                >
-                  <Text className='player-menu-item-text'>{opt.label}</Text>
-                  {coverStyle === opt.value && <Text className='player-style-check'>✓</Text>}
-                </View>
-              ))}
-            </View>
-          </View>
-        )}
 
-        {showLyricsFontModal && (
-          <View className='player-more-menu-mask' onClick={() => setShowLyricsFontModal(false)}>
-            <View className='player-more-menu-content' onClick={(e) => e.stopPropagation()}>
-              <View className='player-controls-offset-modal'>
-                <View className='player-modal-title-row'>
-                  <Text className='player-modal-title'>{t("player.adjustLyricSize")}</Text>
+              <ScrollView scrollY className='player-skin-scroll'>
+                <View className='player-skin-sechead'>
+                  <Text className='player-skin-sectitle'>{t('player.playerStyle')}</Text>
+                  <Text className='player-skin-sechint'>{t('player.skinCoverHint', { count: 6 })}</Text>
                 </View>
-                <View className='player-modal-description-row'>
-                  <Text className='player-modal-description'>{t('player.adjustLyricFontSize')}</Text>
+                <View className='player-skin-grid'>
+                  {([
+                    { value: 'square', label: t('player.styleDefault') },
+                    { value: 'vinyl', label: t('player.styleVinyl') },
+                    { value: 'cd', label: t('player.styleCd') },
+                    { value: 'cassette', label: t('player.styleCassette') },
+                    { value: 'polaroid', label: t('player.stylePolaroid') },
+                    { value: 'ambient', label: t('player.styleAmbient') },
+                  ] as Array<{ value: CoverStyle; label: string }>).map(opt => {
+                    const selected = (coverStyle === 'ambient' && !isVip ? 'square' : coverStyle) === opt.value;
+                    const vipOnly = opt.value === 'ambient';
+                    return (
+                      <View
+                        key={opt.value}
+                        className={`player-skin-card ${selected ? 'selected' : ''}`}
+                        onClick={() => {
+                          if (vipOnly && !isVip) {
+                            Taro.showToast({ title: t('settings.playerThemeVipOnly'), icon: 'none' });
+                            return;
+                          }
+                          setCoverStyle(opt.value);
+                        }}
+                      >
+                        <View className='player-skin-thumb'>
+                          {currentTrack && opt.value === 'square' && (
+                            <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='player-skin-thumb-img player-skin-thumb-square' mode='aspectFill' webp />
+                          )}
+                          {currentTrack && opt.value === 'vinyl' && (
+                            <View className='player-skin-thumb-vinyl'>
+                              <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='player-skin-thumb-vinyl-label' mode='aspectFill' webp />
+                            </View>
+                          )}
+                          {currentTrack && opt.value === 'cd' && (
+                            <View className='player-skin-thumb-cd'>
+                              <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='player-skin-thumb-cd-label' mode='aspectFill' webp />
+                              <View className='player-skin-thumb-cd-hole' />
+                            </View>
+                          )}
+                          {currentTrack && opt.value === 'cassette' && (
+                            <View className='player-skin-thumb-cassette'>
+                              <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='player-skin-thumb-cassette-label' mode='aspectFill' webp />
+                              <View className='player-skin-thumb-cassette-window'>
+                                <View className='player-skin-thumb-cassette-reel' />
+                                <View className='player-skin-thumb-cassette-reel' />
+                              </View>
+                            </View>
+                          )}
+                          {currentTrack && opt.value === 'polaroid' && (
+                            <View className='player-skin-thumb-polaroid'>
+                              <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='player-skin-thumb-polaroid-img' mode='aspectFill' webp />
+                            </View>
+                          )}
+                          {currentTrack && opt.value === 'ambient' && (
+                            <View className='player-skin-thumb-ambient'>
+                              <Image src={resolvePlayerCoverSrc(currentTrack.cover)} className='player-skin-thumb-ambient-img' mode='aspectFill' webp />
+                            </View>
+                          )}
+                        </View>
+                        <Text className='player-skin-card-name'>{opt.label}</Text>
+                        {vipOnly && (
+                          <View className='player-skin-vip'>
+                            <Text className='player-skin-vip-crown'>♛</Text>
+                            <Text className='player-skin-vip-text'>{t('settings.playerThemeVipBadge')}</Text>
+                          </View>
+                        )}
+                        {selected && (
+                          <View className='player-skin-badge'>
+                            <Text className='player-skin-badge-text'>✓</Text>
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })}
                 </View>
-                <View className='player-slider-panel'>
-                  <View className='player-slider-header'>
-                    <Text className='player-slider-label'>{t('common.fontSize')}</Text>
-                    <Text className='player-slider-number'>{Math.round(lyricFontSize)}</Text>
+
+                <View className='player-skin-sechead'>
+                  <Text className='player-skin-sectitle'>{t('player.skinLyrics')}</Text>
+                  <Text className='player-skin-sechint'>{t('player.skinLyricsPreview')}</Text>
+                </View>
+                <View className='player-skin-lyric-pv'>
+                  <Text
+                    className={`player-skin-lyric-text ${lyrics.length > 0 && currentLyricIndex >= 0 ? 'on' : 'empty'}`}
+                    style={{
+                      fontSize: `${Math.round(lyricFontSize * 0.72)}rpx`,
+                      textAlign: lyricsAlign,
+                    }}
+                    numberOfLines={2}
+                  >
+                    {lyrics.length > 0 && currentLyricIndex >= 0
+                      ? lyrics[currentLyricIndex]?.text || '…'
+                      : t('player.skinNoLyrics')}
+                  </Text>
+                </View>
+
+                <View className='player-skin-row'>
+                  <Text className='player-skin-row-label'>{t('player.skinAlign')}</Text>
+                  <View className='player-skin-seg'>
+                    {([
+                      { value: 'left', label: t('player.alignLeft') },
+                      { value: 'center', label: t('player.alignCenter') },
+                      { value: 'right', label: t('player.alignRight') },
+                    ] as Array<{ value: LyricsAlign; label: string }>).map(opt => (
+                      <View
+                        key={opt.value}
+                        className={`player-skin-seg-btn ${lyricsAlign === opt.value ? 'active' : ''}`}
+                        onClick={() => setLyricsAlign(opt.value)}
+                      >
+                        <Text className='player-skin-seg-text'>{opt.label}</Text>
+                      </View>
+                    ))}
                   </View>
-                  <Slider
-                    className='player-offset-slider'
-                    min={24}
-                    max={44}
-                    step={1}
-                    value={lyricFontSize}
-                    onChange={(e) => setLyricFontSize(e.detail.value)}
-                    activeColor='#000'
-                    backgroundColor='#eee'
-                    blockSize={16}
-                  />
                 </View>
-                <View className='player-modal-actions'>
-                  <View className='player-modal-btn player-modal-cancel-btn' onClick={() => { setLyricFontSize(32); setShowLyricsFontModal(false); }}>
-                    <Text className='player-modal-cancel-text'>{t("player.reset")}</Text>
+
+                <View className='player-skin-row'>
+                  <Text className='player-skin-row-label'>{t('player.skinFontSize')}</Text>
+                  <View className='player-skin-slider-wrap'>
+                    <Slider
+                      className='player-skin-slider'
+                      min={24}
+                      max={44}
+                      step={1}
+                      value={lyricFontSize}
+                      onChange={(e) => setLyricsFontSize(e.detail.value)}
+                      activeColor='#000'
+                      backgroundColor='#e6e6e6'
+                      blockSize={14}
+                    />
+                    <Text className='player-skin-slider-value'>{Math.round(lyricFontSize)}</Text>
                   </View>
-                  <View className='player-modal-btn player-modal-confirm-btn' onClick={() => setShowLyricsFontModal(false)}>
-                    <Text className='player-modal-confirm-text'>{t('common.done')}</Text>
+                </View>
+              </ScrollView>
+
+              <View className='player-skin-foot'>
+                <Text className='player-skin-foot-note'>{t('player.skinSavedHint')}</Text>
+                <View className='player-skin-foot-btns'>
+                  <View className='player-skin-btn' onClick={() => playerSkinStore.resetDefaults()}>
+                    <Text className='player-skin-btn-text'>{t('player.skinReset')}</Text>
+                  </View>
+                  <View className='player-skin-btn player-skin-btn-primary' onClick={() => setShowPlayerStyle(false)}>
+                    <Text className='player-skin-btn-text primary'>{t('player.skinDone')}</Text>
                   </View>
                 </View>
               </View>

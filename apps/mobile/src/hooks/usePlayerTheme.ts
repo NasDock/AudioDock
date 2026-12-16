@@ -16,7 +16,7 @@ import { usePlayerThemeState } from "../store/playerTheme";
  * 读取本地 VIP 状态（与 player.tsx 的 loadVipStatus 同一口径）：
  * plus_vip_status === "true"，否则回退解析 plus_vip_data.vipTier。
  */
-const useLocalVipStatus = (): boolean => {
+export const useLocalVipStatus = (): boolean => {
   const [vip, setVip] = useState(false);
   useEffect(() => {
     let cancelled = false;

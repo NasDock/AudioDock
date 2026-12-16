@@ -232,7 +232,11 @@ export function PlayerDetailView({
   // 播放器主题插件（VIP 专属）：null = 无主题/非会员，全部回退默认样式
   const playerTheme = usePlayerTheme();
   // 本地皮肤设置（内置插件层）：优先级低于 VIP 主题插件，见 store/playerSkin
-  const { coverStyle: skinCoverStyle } = usePlayerSkin();
+  const {
+    coverStyle: skinCoverStyle,
+    lyricsAlign: skinLyricsAlign,
+    lyricsFontSize: skinLyricsFontSize,
+  } = usePlayerSkin();
   const themeBackground = playerTheme?.background ?? colors.background;
   const headerIconColor = playerTheme?.headerIconColor ?? colors.text;
   const titleColor = playerTheme?.titleColor ?? colors.text;
@@ -242,9 +246,12 @@ export function PlayerDetailView({
   const controlColor = playerTheme?.controlColor ?? colors.text;
   const lyricsColor = playerTheme?.lyricsColor;
   const lyricsActiveColor = playerTheme?.lyricsActiveColor;
-  const lyricsAlign = playerTheme?.lyricsAlign;
-  const themeLyricFontSize =
-    typeof playerTheme?.lyricsFontSize === "number" ? playerTheme.lyricsFontSize : undefined;
+  // 歌词对齐/字号：VIP 主题插件优先，否则用本地皮肤设置（对齐 desktop 优先级）
+  const lyricsAlign = playerTheme?.lyricsAlign ?? skinLyricsAlign;
+  const lyricFontSize =
+    typeof playerTheme?.lyricsFontSize === "number"
+      ? playerTheme.lyricsFontSize
+      : skinLyricsFontSize;
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { carModeEnabled } = useSettings();
@@ -313,7 +320,7 @@ export function PlayerDetailView({
   } = useCoverVisual(currentTrack?.cover);
   // 封面样式（对齐 desktop detail.coverStyle）：VIP 主题插件 > 本地皮肤设置；插件定义了任意合法值即以插件为准
   const pluginCoverStyle = playerTheme?.coverStyle;
-  const coverStyle: CoverStyle =
+  const baseCoverStyle: CoverStyle =
     pluginCoverStyle === "square" ||
     pluginCoverStyle === "vinyl" ||
     pluginCoverStyle === "cd" ||
@@ -322,17 +329,11 @@ export function PlayerDetailView({
     pluginCoverStyle === "ambient"
       ? pluginCoverStyle
       : skinCoverStyle;
-  // 是否扩展样式（非 square/vinyl），用于封面渲染分支
-  const isExtendedCover =
-    coverStyle === "cd" ||
-    coverStyle === "cassette" ||
-    coverStyle === "polaroid" ||
-    coverStyle === "ambient";
   // 唱针：插件显式定义以插件为准；否则黑胶自带唱针（对齐 desktop 内置皮肤 vinyl→tonearm=basic）
   const tonearm =
     playerTheme?.tonearm !== undefined
       ? playerTheme.tonearm === "basic"
-      : coverStyle === "vinyl";
+      : baseCoverStyle === "vinyl";
   const progressColor =
     playerTheme?.progressColor ??
     (coverColor ? rgba(coverColor, 1) : undefined) ??
@@ -455,7 +456,15 @@ export function PlayerDetailView({
   const mvSupported = isMvSupported(sourceType);
   const { t } = useTranslation();
   const [isVip, setIsVip] = useState(false);
-  const [lyricFontSize, setLyricFontSize] = useState(16);
+  // 会员过期后的本地残留 ambient 回退默认方形（对齐 desktop useUiTheme）
+  const coverStyle: CoverStyle =
+    baseCoverStyle === "ambient" && !isVip ? "square" : baseCoverStyle;
+  // 是否扩展样式（非 square/vinyl），用于封面渲染分支；按生效样式判定
+  const isExtendedCover =
+    coverStyle === "cd" ||
+    coverStyle === "cassette" ||
+    coverStyle === "polaroid" ||
+    coverStyle === "ambient";
   const [controlsBottomOffset, setControlsBottomOffset] = useState(0);
   // 有声书快捷操作（封面下方置顶按钮组）：跳过片头/片尾弹窗状态
   const [skipModalVisible, setSkipModalVisible] = useState(false);
@@ -601,9 +610,6 @@ export function PlayerDetailView({
   };
 
   useEffect(() => {
-    AsyncStorage.getItem("lyric_font_size").then((val) => {
-      if (val) setLyricFontSize(parseFloat(val));
-    });
     AsyncStorage.getItem("player_controls_bottom_offset").then((val) => {
       if (val != null) {
         const parsed = parseFloat(val);
@@ -613,14 +619,6 @@ export function PlayerDetailView({
       }
     });
   }, []);
-
-  // 主题插件的歌词字号：主题激活/切换时应用主题值；
-  // 用户随后在「更多」里手动调整会覆盖（跟随最后一次操作）
-  useEffect(() => {
-    if (themeLyricFontSize !== undefined) {
-      setLyricFontSize(themeLyricFontSize);
-    }
-  }, [themeLyricFontSize]);
 
   useEffect(() => {
     AsyncStorage.setItem(
@@ -1955,8 +1953,6 @@ export function PlayerDetailView({
           onClose={() => setMoreModalVisible(false)}
           currentTrack={currentTrack}
           router={router}
-          lyricFontSize={lyricFontSize}
-          setLyricFontSize={setLyricFontSize}
           controlsBottomOffset={controlsBottomOffset}
           setControlsBottomOffset={setControlsBottomOffset}
         />
