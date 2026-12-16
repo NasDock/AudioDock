@@ -9,6 +9,7 @@ import {
   prefetchPlayerCover,
   shouldPrefetchPlayerCover,
 } from '../../utils/coverPrefetch';
+import { usePlayerSkin, type CoverStyle } from '../../store/playerSkin';
 import PlaylistModal from '../PlaylistModal';
 import './index.scss';
 
@@ -26,6 +27,23 @@ const MiniPlayer: React.FC = () => {
   } = usePlayer();
   const router = useRouter();
   const cover = currentTrack?.cover;
+
+  // mini 条封面跟随当前生效皮肤：本地 playerSkin（mini 无 VIP 主题插件系统），ambient 非 VIP 回退方形
+  const { coverStyle: skinCoverStyle } = usePlayerSkin();
+  const [isVip, setIsVip] = useState(false);
+  useEffect(() => {
+    const refreshVip = () => {
+      try {
+        setIsVip(Taro.getStorageSync('plus_vip_status') === 'true');
+      } catch {
+        setIsVip(false);
+      }
+    };
+    refreshVip();
+    Taro.eventCenter?.on?.('vip:updated', refreshVip);
+    return () => Taro.eventCenter?.off?.('vip:updated', refreshVip);
+  }, []);
+  const effectiveCoverStyle: CoverStyle = skinCoverStyle === 'ambient' && !isVip ? 'square' : skinCoverStyle;
 
   /**
    * mini 态闲时预热播放页 600 档大封面。
@@ -85,11 +103,38 @@ const MiniPlayer: React.FC = () => {
       >
         <View className='mini-content'>
           <View className='mini-info-container'>
-            <Image
-              src={getImageUrl(currentTrack.cover, 128)}
-              className='mini-cover'
-              mode='aspectFill' webp
-            />
+            {effectiveCoverStyle === 'vinyl' ? (
+              <View className='mini-cover mini-cover-vinyl'>
+                <Image src={getImageUrl(currentTrack.cover, 128)} className='mini-cover-disc-label' mode='aspectFill' webp />
+              </View>
+            ) : effectiveCoverStyle === 'cd' ? (
+              <View className='mini-cover mini-cover-cd'>
+                <Image src={getImageUrl(currentTrack.cover, 128)} className='mini-cover-disc-label' mode='aspectFill' webp />
+                <View className='mini-cover-disc-hole' />
+              </View>
+            ) : effectiveCoverStyle === 'cassette' ? (
+              <View className='mini-cover mini-cover-cassette'>
+                <Image src={getImageUrl(currentTrack.cover, 128)} className='mini-cover-cassette-label' mode='aspectFill' webp />
+                <View className='mini-cover-cassette-window'>
+                  <View className='mini-cover-cassette-reel' />
+                  <View className='mini-cover-cassette-reel' />
+                </View>
+              </View>
+            ) : effectiveCoverStyle === 'polaroid' ? (
+              <View className='mini-cover mini-cover-polaroid'>
+                <Image src={getImageUrl(currentTrack.cover, 128)} className='mini-cover-polaroid-img' mode='aspectFill' webp />
+              </View>
+            ) : effectiveCoverStyle === 'ambient' ? (
+              <View className='mini-cover mini-cover-ambient'>
+                <Image src={getImageUrl(currentTrack.cover, 128)} className='mini-cover-ambient-main' mode='aspectFill' webp />
+              </View>
+            ) : (
+              <Image
+                src={getImageUrl(currentTrack.cover, 128)}
+                className='mini-cover'
+                mode='aspectFill' webp
+              />
+            )}
             <View className='mini-info'>
               <Text className='mini-title' numberOfLines={1}>{currentTrack.name}</Text>
               <View className='mini-artist-row'>

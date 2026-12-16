@@ -53,6 +53,16 @@
     box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
   }
 
+  // 非方形封面样式容器：固定 48px 盒子居中，不裁切（黑胶/卡带/拍立得/光晕按自身几何绘制）
+  .coverStyled {
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
   .infoText {
     flex: 1;
     display: flex;

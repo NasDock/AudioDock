@@ -7,7 +7,7 @@ import {
   type UiThemePlugin,
 } from "../config/uiPluginSchema";
 import { useUiThemeStore } from "../store/uiTheme";
-import { usePlayerSkinStore } from "../store/playerSkin";
+import { usePlayerSkinStore, type CoverStyle } from "../store/playerSkin";
 import { useTheme } from "../context/ThemeContext";
 
 /**
@@ -204,32 +204,51 @@ export function useActiveUiPlugin(): UiThemePlugin | null {
   );
 }
 
+/** 同一次渲染里同时拿到生效插件与会员状态，避免重复订阅 plusGetMe */
+function useVipPluginState(): { plugin: UiThemePlugin | null; isVip: boolean } {
+  const themes = useUiThemeStore((s) => s.themes);
+  const activeId = useUiThemeStore((s) => s.activeId);
+  const isVip = useLocalVipStatus();
+  const plugin = useMemo(
+    () => (isVip ? activePluginFor(themes, activeId) : null),
+    [themes, activeId, isVip],
+  );
+  return { plugin, isVip };
+}
+
 /**
  * 主题应用层。返回当前模式下的合并后 antd ThemeConfig + 副作用（注入 CSS 变量）。
  * 调用方只需把它给的 themeConfig 传给 antd ConfigProvider。
  */
 export function useUiTheme() {
   const { mode } = useTheme();
+  const { plugin, isVip } = useVipPluginState();
   const skinCoverStyle = usePlayerSkinStore((s) => s.coverStyle);
+  const previewCoverStyle = usePlayerSkinStore((s) => s.previewCoverStyle);
   const skinLyricsAlign = usePlayerSkinStore((s) => s.lyricsAlign);
   const skinLyricsFontSize = usePlayerSkinStore((s) => s.lyricsFontSize);
 
-  const plugin = useActiveUiPlugin();
+  // 悬停预览优先于已保存样式，且预览不受会员限制（非会员也能预览动感光晕）；
+  // 动感光晕仅会员可用，会员过期/退出后的本地残留在这里回退默认方形（不只是拦点击）
+  const effectiveCoverStyle = useMemo<CoverStyle>(() => {
+    if (previewCoverStyle) return previewCoverStyle;
+    return skinCoverStyle === "ambient" && !isVip ? "square" : skinCoverStyle;
+  }, [previewCoverStyle, skinCoverStyle, isVip]);
 
   // 本地皮肤设置 → 与用户插件同构的 tokens（内置插件层，优先级低于用户插件）
   const skinTokens = useMemo<ThemeTokens>(
     () => ({
       components: {
         detail: {
-          coverStyle: skinCoverStyle,
+          coverStyle: effectiveCoverStyle,
           // 黑胶样式带唱针装饰，方形无
-          tonearm: skinCoverStyle === "vinyl" ? "basic" : "none",
+          tonearm: effectiveCoverStyle === "vinyl" ? "basic" : "none",
           lyricsAlign: skinLyricsAlign,
           lyricsFontSize: skinLyricsFontSize,
         },
       },
     }),
-    [skinCoverStyle, skinLyricsAlign, skinLyricsFontSize],
+    [effectiveCoverStyle, skinLyricsAlign, skinLyricsFontSize],
   );
 
   // CSS 变量注入：mode / 主题 / VIP 状态 / 本地皮肤任一变化都重新写

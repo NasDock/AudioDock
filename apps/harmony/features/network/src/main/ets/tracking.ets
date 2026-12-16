@@ -123,6 +123,7 @@ export class TE {
 
   static readonly THEME_PLAYER_OPEN: string = 'theme.player_open';
   static readonly THEME_PLAYER_SELECT: string = 'theme.player_select';
+  static readonly THEME_SKIN_CHANGE: string = 'theme.skin_change';
   static readonly QUALITY_PAGE_OPEN: string = 'quality.page_open';
   static readonly QUALITY_CHANGE: string = 'quality.change';
 

@@ -20,9 +20,15 @@ interface PlayerSkinState {
   coverStyle: CoverStyle;
   lyricsAlign: LyricsAlign;
   lyricsFontSize: number;
+  /**
+   * 鼠标悬停样式卡片时的临时预览样式（不落盘）。
+   * useUiTheme 优先用它渲染真实播放详情页，离开卡片即清空。
+   */
+  previewCoverStyle: CoverStyle | null;
   setCoverStyle: (v: CoverStyle) => void;
   setLyricsAlign: (v: LyricsAlign) => void;
   setLyricsFontSize: (v: number) => void;
+  setPreviewCoverStyle: (v: CoverStyle | null) => void;
 }
 
 export const PLAYER_SKIN_DEFAULTS = {
@@ -35,10 +41,20 @@ export const usePlayerSkinStore = create<PlayerSkinState>()(
   persist(
     (set) => ({
       ...PLAYER_SKIN_DEFAULTS,
+      previewCoverStyle: null,
       setCoverStyle: (coverStyle) => set({ coverStyle }),
       setLyricsAlign: (lyricsAlign) => set({ lyricsAlign }),
       setLyricsFontSize: (lyricsFontSize) => set({ lyricsFontSize }),
+      setPreviewCoverStyle: (previewCoverStyle) => set({ previewCoverStyle }),
     }),
-    { name: "audiodock-player-skin" },
+    {
+      name: "audiodock-player-skin",
+      // 临时预览态不写入 localStorage
+      partialize: (s) => ({
+        coverStyle: s.coverStyle,
+        lyricsAlign: s.lyricsAlign,
+        lyricsFontSize: s.lyricsFontSize,
+      }),
+    },
   ),
 );

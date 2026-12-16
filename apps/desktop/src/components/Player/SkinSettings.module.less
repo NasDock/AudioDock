@@ -1,213 +1,20 @@
 /**
- * 播放器样式设置弹窗（内置插件层）。
- * 左：当前封面实时预览舞台；右：样式卡片（每张卡片用当前封面渲染该样式）+ 歌词设置。
- * 弹窗恒为暗色玻璃态 —— 播放详情页本身恒暗（detailTheme），与 antd 明暗主题无关。
- * 弹窗外壳（圆角/背景/内边距）走 antd Modal 的内联 styles 覆盖，不在这里写。
+ * 播放器样式设置抽屉（内置插件层）。
+ * 右侧抽屉：样式卡片（每张卡片用当前封面实时渲染该样式）+ 歌词当前行预览与对齐/字号。
+ * 抽屉头部 / 底部操作区固定，中间内容超出时在抽屉 body 内滚动。
+ * 抽屉恒为暗色玻璃态 —— 播放详情页本身恒暗（detailTheme），与 antd 明暗主题无关。
+ * 抽屉外壳（背景/内边距/边框）走 antd Drawer 的内联 styles 覆盖，不在这里写。
  */
 
-.wrap {
-  display: grid;
-  grid-template-columns: 500px minmax(0, 1fr);
-  height: min(584px, 88vh);
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
   color: #edeff3;
 }
 
-/* ───────── 左：实时预览舞台 ───────── */
-.pv {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  padding: 22px 26px 20px;
-  color: #fff;
-}
-
-.pvBg {
-  position: absolute;
-  inset: -12%;
-  background-size: cover;
-  background-position: center;
-  filter: blur(46px) saturate(1.35) brightness(0.78);
-  transform: scale(1.1);
-  pointer-events: none;
-}
-
-.pvTint {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.pvTop {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 26px;
-  padding: 0 11px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  letter-spacing: 0.02em;
-  background: rgba(0, 0, 0, 0.32);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-}
-
-.chipDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
-
-.chipGhost {
-  font-size: 11.5px;
-  color: rgba(255, 255, 255, 0.6);
-}
-
-.pvMain {
-  position: relative;
-  z-index: 1;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  gap: 30px;
-}
-
-.pvCover {
-  flex: none;
-  width: 210px;
-  height: 210px;
-  display: grid;
-  place-items: center;
-}
-
-.pvInfo {
-  flex: 1;
+.head {
   min-width: 0;
-}
-
-.pvTitle {
-  font-size: 19px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.pvArtist {
-  margin-top: 4px;
-  font-size: 12.5px;
-  color: rgba(255, 255, 255, 0.62);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.pvLyrics {
-  margin-top: 20px;
-  color: rgba(255, 255, 255, 0.42);
-  line-height: 1.95;
-  transition: font-size 0.16s;
-
-  p {
-    margin: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .on {
-    color: #fff;
-    font-weight: 600;
-  }
-}
-
-.pvFoot {
-  position: relative;
-  z-index: 1;
-}
-
-.pvBar {
-  height: 3px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.2);
-  overflow: hidden;
-
-  i {
-    display: block;
-    height: 100%;
-    border-radius: 3px;
-    background: #fff;
-  }
-}
-
-.pvCtl {
-  margin-top: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.pvTime {
-  min-width: 64px;
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.6);
-  font-variant-numeric: tabular-nums;
-}
-
-.pvBtns {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-
-  button {
-    background: none;
-    border: 0;
-    padding: 0;
-    cursor: pointer;
-    opacity: 0.78;
-    display: grid;
-    place-items: center;
-    color: inherit;
-
-    &:hover {
-      opacity: 1;
-    }
-  }
-
-  svg {
-    width: 18px;
-    height: 18px;
-    fill: #fff;
-  }
-
-  .play svg {
-    width: 30px;
-    height: 30px;
-  }
-}
-
-/* ───────── 右：设置面板 ───────── */
-.panel {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  border-left: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.panelHead {
-  padding: 22px 24px 10px;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
 
   h2 {
     margin: 0;
@@ -225,7 +32,6 @@
 }
 
 .iconBtn {
-  margin-left: auto;
   flex: none;
   width: 30px;
   height: 30px;
@@ -252,20 +58,11 @@
   }
 }
 
-.panelBody {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 6px 24px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
 .secHead {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  gap: 10px;
 }
 
 .secTitle {
@@ -278,6 +75,8 @@
 .secHint {
   font-size: 11.5px;
   color: rgba(237, 239, 243, 0.38);
+  text-align: right;
+  min-width: 0;
 }
 
 .grid {
@@ -310,6 +109,14 @@
     transform: translateY(-1px);
   }
 
+  // 悬停/聚焦预览态：主色虚线描边（区别于已应用的实线选中态）
+  &.previewing {
+    border-color: var(--skin-accent, #8c78dc);
+    border-style: dashed;
+    background: rgba(255, 255, 255, 0.08);
+    transform: translateY(-1px);
+  }
+
   &[aria-checked="true"] {
     border-color: var(--skin-accent, #8c78dc);
     box-shadow:
@@ -336,10 +143,38 @@
     font-weight: 600;
   }
 
+  // 会员标识：右上角（已选勾标因此让到左上角）
+  .vipTag {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 16px;
+    padding: 0 5px 0 3px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #ffe9a8 0%, #f6b93b 100%);
+    box-shadow: 0 2px 8px rgba(246, 185, 59, 0.35);
+    color: #4a2d00;
+    font-size: 9.5px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    pointer-events: none;
+    white-space: nowrap;
+
+    svg {
+      width: 9px;
+      height: 9px;
+      fill: currentColor;
+    }
+  }
+
   .badge {
     position: absolute;
     top: 7px;
-    right: 7px;
+    left: 7px;
     width: 18px;
     height: 18px;
     border-radius: 50%;
@@ -366,6 +201,41 @@
   &[aria-checked="true"] .badge {
     opacity: 1;
     transform: none;
+  }
+}
+
+/* 歌词当前行预览 */
+.lyricPv {
+  margin-top: 10px;
+  min-height: 46px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  transition: font-size 0.16s;
+
+  p {
+    margin: 0;
+    width: 100%;
+    line-height: 1.45;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .on {
+    color: #fff;
+    font-weight: 600;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+  }
+
+  .empty {
+    color: rgba(237, 239, 243, 0.38);
+    font-weight: 400;
+    font-size: 12.5px;
   }
 }
 
@@ -434,6 +304,7 @@
 
   input[type="range"] {
     flex: 1;
+    min-width: 0;
     height: 4px;
     accent-color: var(--skin-accent, #8c78dc);
     cursor: pointer;
@@ -448,9 +319,7 @@
   }
 }
 
-.panelFoot {
-  padding: 13px 24px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+.foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -458,11 +327,16 @@
 }
 
 .footNote {
+  min-width: 0;
   font-size: 11.5px;
   color: rgba(237, 239, 243, 0.38);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .footBtns {
+  flex: none;
   display: flex;
   gap: 8px;
 }
@@ -476,6 +350,7 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: transparent;
   color: #edeff3;
+  white-space: nowrap;
 
   &:hover {
     background: rgba(255, 255, 255, 0.09);
@@ -491,28 +366,5 @@
   &:hover {
     background: var(--skin-accent, #8c78dc);
     filter: brightness(1.08);
-  }
-}
-
-/* 窄窗口：预览在上、设置在下 */
-@media (max-width: 860px) {
-  .wrap {
-    grid-template-columns: 1fr;
-    grid-template-rows: 260px 1fr;
-    height: min(760px, 92vh);
-  }
-
-  .panel {
-    border-left: 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
-  }
-
-  .pvMain {
-    gap: 20px;
-  }
-
-  .pvCover {
-    width: 160px;
-    height: 160px;
   }
 }

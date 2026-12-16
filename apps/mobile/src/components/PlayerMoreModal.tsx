@@ -23,11 +23,10 @@ import { Modal } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isCached } from "../services/cache";
 import { downloadTrack } from "../services/downloadManager";
-import { usePlayerSkin, type CoverStyle } from "../store/playerSkin";
 import { AddToPlaylistModal } from "./AddToPlaylistModal";
 import { EqualizerModal } from "./EqualizerModal";
 import { FilePathModal } from "./FilePathModal";
-import { LyricsFontSizeModal } from "./LyricsFontSizeModal";
+import { PlayerSkinModal } from "./PlayerSkinModal";
 import SleepTimerModal from "./SleepTimerModal";
 
 interface PlayerMoreModalProps {
@@ -36,8 +35,6 @@ interface PlayerMoreModalProps {
   onClose: () => void;
   currentTrack: Track | null;
   router: Router;
-  lyricFontSize: number;
-  setLyricFontSize: (size: number) => void;
   controlsBottomOffset: number;
   setControlsBottomOffset: (offset: number) => void;
 }
@@ -48,15 +45,12 @@ export const PlayerMoreModal: React.FC<PlayerMoreModalProps> = ({
   onClose,
   currentTrack,
   router,
-  lyricFontSize,
-  setLyricFontSize,
   controlsBottomOffset,
   setControlsBottomOffset,
 }) => {
   type PendingModal =
     | { type: "sleepTimer" }
     | { type: "addToPlaylist" }
-    | { type: "lyricsSize" }
     | { type: "controlsPosition" }
     | { type: "playerStyle" }
     | { type: "equalizer" }
@@ -87,12 +81,9 @@ export const PlayerMoreModal: React.FC<PlayerMoreModalProps> = ({
   const [sleepTimerVisible, setSleepTimerVisible] = useState(false);
   const [addToPlaylistVisible, setAddToPlaylistVisible] = useState(false);
   const [playerStyleVisible, setPlayerStyleVisible] = useState(false);
-  // 本地皮肤设置（内置插件层）：播放器样式 默认/黑胶
-  const { coverStyle, setCoverStyle } = usePlayerSkin();
   const [remainingTime, setRemainingTime] = useState<string>("");
   const [isDownloaded, setIsDownloaded] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
-  const [lyricsSizeVisible, setLyricsSizeVisible] = useState(false);
   const [controlsPositionVisible, setControlsPositionVisible] = useState(false);
   const [eqVisible, setEqVisible] = useState(false);
   const [trackPathVisible, setTrackPathVisible] = useState(false);
@@ -251,9 +242,6 @@ export const PlayerMoreModal: React.FC<PlayerMoreModalProps> = ({
       case "addToPlaylist":
         setAddToPlaylistVisible(true);
         break;
-      case "lyricsSize":
-        setLyricsSizeVisible(true);
-        break;
       case "controlsPosition":
         setControlsPositionVisible(true);
         break;
@@ -360,15 +348,6 @@ export const PlayerMoreModal: React.FC<PlayerMoreModalProps> = ({
       label: isDownloading ? t('playerMore.downloading') : isDownloaded ? t('playerMore.downloaded') : t('playerMore.download'),
       onPress: handleDownload,
       disabled: isDownloaded || isDownloading,
-    },
-    {
-      icon: "text-outline" as const,
-      label: t('playerMore.adjustLyricsSize'),
-      onPress: () => {
-        setPendingModal({ type: "lyricsSize" });
-        setVisible(false);
-      },
-      disabled: false,
     },
     {
       icon: "swap-vertical-outline" as const,
@@ -795,71 +774,12 @@ export const PlayerMoreModal: React.FC<PlayerMoreModalProps> = ({
         </Pressable>
       </Modal>
 
-      {/* 播放器样式选择（内置皮肤层，VIP 主题插件优先级更高） */}
-      <Modal
+      {/* 播放器样式设置（对齐 desktop SkinSettings：实时预览卡片 + 歌词对齐/字号） */}
+      <PlayerSkinModal
         visible={playerStyleVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPlayerStyleVisible(false)}
-        supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}
-      >
-        <Pressable
-          style={styles.centeredBackdrop}
-          onPress={() => setPlayerStyleVisible(false)}
-        >
-          <View style={styles.centeredModalWrapper}>
-            <View
-              style={[
-                styles.centeredModalContent,
-                {
-                  backgroundColor: colors.card,
-                  paddingHorizontal: 20,
-                  paddingBottom: 20,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.title,
-                  { color: colors.text, textAlign: "center" },
-                ]}
-              >
-                {t('playerMore.playerStyle')}
-              </Text>
-              {(
-                [
-                  { value: "square" as CoverStyle, label: t('playerMore.styleDefault'), icon: "square-outline" as const },
-                  { value: "vinyl" as CoverStyle, label: t('playerMore.styleVinyl'), icon: "disc-outline" as const },
-                  { value: "cd" as CoverStyle, label: t('playerMore.styleCd'), icon: "albums-outline" as const },
-                  { value: "cassette" as CoverStyle, label: t('playerMore.styleCassette'), icon: "radio" as const },
-                  { value: "polaroid" as CoverStyle, label: t('playerMore.stylePolaroid'), icon: "image-outline" as const },
-                  { value: "ambient" as CoverStyle, label: t('playerMore.styleAmbient'), icon: "sparkles-outline" as const },
-                ]
-              ).map((opt) => (
-                <TouchableOpacity
-                  key={opt.value}
-                  style={[
-                    styles.option,
-                    { borderBottomColor: colors.border },
-                  ]}
-                  onPress={() => {
-                    setCoverStyle(opt.value);
-                    setPlayerStyleVisible(false);
-                  }}
-                >
-                  <Ionicons name={opt.icon} size={24} color={colors.text} />
-                  <Text style={[styles.optionText, { color: colors.text }]}>
-                    {opt.label}
-                  </Text>
-                  {coverStyle === opt.value && (
-                    <Ionicons name="checkmark" size={22} color={colors.primary} />
-                  )}
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-        </Pressable>
-      </Modal>
+        onClose={() => setPlayerStyleVisible(false)}
+        currentTrack={currentTrack}
+      />
 
       <SleepTimerModal
         visible={sleepTimerVisible}
@@ -870,14 +790,6 @@ export const PlayerMoreModal: React.FC<PlayerMoreModalProps> = ({
         visible={addToPlaylistVisible}
         trackId={currentTrack?.id ?? null}
         onClose={() => setAddToPlaylistVisible(false)}
-      />
-
-      <LyricsFontSizeModal
-        visible={lyricsSizeVisible}
-        onClose={() => setLyricsSizeVisible(false)}
-        lyricFontSize={lyricFontSize}
-        setLyricFontSize={setLyricFontSize}
-        previewLyrics={currentTrack?.lyrics || ""}
       />
 
       <Modal

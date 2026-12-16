@@ -104,8 +104,8 @@ import {
 import { ensureRhythmUploaded } from "../../services/rhythmEnvelope";
 import { useAuthStore } from "../../store/auth";
 import { usePlayerStore } from "../../store/player";
-import type { CoverStyle } from "../../store/playerSkin";
 import { useSettingsStore } from "../../store/settings";
+import { useDetailCoverStyle } from "../../hooks/useDetailCoverStyle";
 import LazyImage from "../LazyImage";
 import { useSyncStore } from "../../store/sync";
 import { formatDuration } from "../../utils/formatDuration";
@@ -328,32 +328,11 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
   // 缓存进度（秒）：进度条三段式的中间层，来自 audio.buffered
   const [bufferedTime, setBufferedTime] = useState(0);
 
-  // 监听插件写入的 --ad-detail-cover-style，决定封面渲染样式（六种：square/vinyl/cd/cassette/polaroid/ambient）
-  const [coverStyle, setCoverStyle] = useState<CoverStyle>("square");
-
+  // 监听插件写入的 --ad-detail-cover-style / --ad-detail-tonearm，
+  // 决定封面渲染样式（六种：square/vinyl/cd/cassette/polaroid/ambient）与唱针装饰。
   // cd/cassette/polaroid/ambient 四种扩展样式由 ./CoverStyles 的 StyledCover 渲染
   // （1:1 对齐 mobile CoverStyles.tsx；光晕的 rAF 音律驱动也内聚在该组件内）。
-
-  // 监听 --ad-detail-tonearm（"none" | "basic"），决定唱针装饰
-  const [tonearm, setTonearm] = useState<"none" | "basic">("none");
-  useEffect(() => {
-    const sync = () => {
-      const root = getComputedStyle(document.documentElement);
-      const coverV = root.getPropertyValue("--ad-detail-cover-style").trim();
-      const armV = root.getPropertyValue("--ad-detail-tonearm").trim();
-      const validStyles: CoverStyle[] = ["square", "vinyl", "cd", "cassette", "polaroid", "ambient"];
-      setCoverStyle(validStyles.includes(coverV as CoverStyle) ? (coverV as CoverStyle) : "square");
-      setTonearm(armV === "basic" ? "basic" : "none");
-    };
-    sync();
-    // 主题切换由 useUiTheme 触发 effect 重写 :root CSS var；这里用 MutationObserver 兜底
-    const observer = new MutationObserver(sync);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["style"],
-    });
-    return () => observer.disconnect();
-  }, []);
+  const { coverStyle, tonearm } = useDetailCoverStyle();
 
   const navigator = useNavigate();
 
@@ -1257,14 +1236,16 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
     if (!state.isPlaying) state.play();
   };
 
-  // 顶部边框式进度条：自绘实现，pointer 事件拖动 seek
-  const progressBarRef = useRef<HTMLDivElement>(null);
+  // 顶部边框式进度条：自绘实现，pointer 事件拖动 seek。
+  // 底栏与详情页底栏两处都会渲染 renderMiniPlayer，不能用单个 ref 取元素
+  // （详情页 Drawer 关闭后底栏仍保持挂载，主底栏卸载会把 ref 置空，再次打开
+  // 详情页时 ref 不会重新绑定 → 进度条拖不动）；统一从事件 currentTarget 取。
   const [isSeeking, setIsSeeking] = useState(false);
 
-  const seekFromClientX = (clientX: number) => {
-    const el = progressBarRef.current;
-    if (!el || !duration) return;
+  const seekFromClientX = (el: HTMLDivElement, clientX: number) => {
+    if (!duration) return;
     const rect = el.getBoundingClientRect();
+    if (!rect.width) return;
     const ratio = Math.min(Math.max((clientX - rect.left) / rect.width, 0), 1);
     handleSeek(ratio * duration);
   };
@@ -1276,13 +1257,13 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
     setIsSeeking(true);
-    seekFromClientX(e.clientX);
+    seekFromClientX(e.currentTarget, e.clientX);
   };
 
   const handleProgressPointerMove = (
     e: React.PointerEvent<HTMLDivElement>,
   ) => {
-    if (isSeeking) seekFromClientX(e.clientX);
+    if (isSeeking) seekFromClientX(e.currentTarget, e.clientX);
   };
 
   const handleProgressPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1596,7 +1577,6 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
       {/* 顶部边框式进度条（参考 mini 播放器）：常驻细条贴播放器上边缘，
           悬停/拖动时加粗，并在当前播放位置浮出 当前时间/总时间 */}
       <div
-        ref={progressBarRef}
         className={`${styles.topProgress} ${
           isSeeking ? styles.topProgressActive : ""
         }`}
@@ -1673,11 +1653,9 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
         onClick={() => expandable && setIsFullPlayerVisible(true)}
       >
         <div
-          className={
-            !expandable
-              ? `${styles.coverWrapper} ${styles.coverWrapperClickable}`
-              : styles.coverWrapper
-          }
+          className={`${styles.coverWrapper} ${
+            coverStyle === "square" ? styles.coverWrapperSquare : ""
+          } ${!expandable ? styles.coverWrapperClickable : ""}`}
           onClick={(e) => {
             // 播放详情页底部的封面：点一下关闭详情页（详情页本就是点底部条封面展开的，
             // 再点一次封面即收起，进出一个入口）。主窗口底部条（expandable=true）不拦截，
@@ -1687,16 +1665,29 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
             setIsFullPlayerVisible(false);
           }}
         >
-          {currentTrack && (
-            <LazyImage
-              src={resolveArtworkUri(currentTrack, { width: 240, format: "webp" })}
-              placeholderSrc={coverPlaceholderUri}
-              alt="cover"
-              width={"100%"}
-              height={"100%"}
-              className={styles.coverImage}
-            />
-          )}
+          {currentTrack &&
+            (coverStyle === "square" ? (
+              <LazyImage
+                src={resolveArtworkUri(currentTrack, { width: 240, format: "webp" })}
+                placeholderSrc={coverPlaceholderUri}
+                alt="cover"
+                width={"100%"}
+                height={"100%"}
+                className={styles.coverImage}
+              />
+            ) : (
+              // 底栏 / 详情页底栏封面同步当前生效的播放器样式（六种，与详情页主封面一致）
+              <StyledCover
+                style={coverStyle}
+                uri={resolveArtworkUri(currentTrack, { width: 240, format: "webp" })}
+                placeholderUri={coverPlaceholderUri}
+                size={50}
+                isPlaying={isPlaying}
+                title={currentTrack.name}
+                artist={currentTrack.artist}
+                accentColor={coverColor}
+              />
+            ))}
         </div>
         <div className={styles.songDetails}>
           <Text strong ellipsis style={{ maxWidth: 250 }}>
@@ -2821,6 +2812,10 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
         open={isFullPlayerVisible}
         onClose={() => setIsFullPlayerVisible(false)}
         zIndex={1100}
+        // rc-drawer 嵌套抽屉：内部 SkinSettings Drawer 打开时会把本抽屉标记 pushed，
+        // 默认 push distance 180 会让整个详情页 translateY(-180px) 上移。
+        // 二者是独立全屏覆盖层，显式关闭 push 锁定详情页位置。
+        push={false}
         classNames={{ body: styles.fullPlayerBody }}
         styles={{
           header: { display: "none" },
@@ -2878,7 +2873,6 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
               accentColor={coverColor}
               title={currentTrack?.name}
               artist={currentTrack?.artist}
-              album={currentTrack?.album}
               lyrics={parsedLyrics}
             />
             <DownOutlined

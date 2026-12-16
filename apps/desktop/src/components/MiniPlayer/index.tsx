@@ -16,6 +16,9 @@ import {
 import { Button, Drawer, Empty, Slider, Tooltip, Typography, theme } from "antd";
 import React, { useEffect, useState } from "react";
 import LazyImage from "../LazyImage";
+import { StyledCover } from "../Player/CoverStyles";
+import { useDetailCoverStyle } from "../../hooks/useDetailCoverStyle";
+import { useCoverDominantColor } from "../../hooks/useCoverDominantColor";
 import { useTranslation } from "react-i18next";
 import type { Track } from "../../models";
 import { resolveArtworkUri } from "../../services/trackResolver";
@@ -203,6 +206,14 @@ const MiniPlayer: React.FC<MiniPlayerProps> = ({ onRestore }) => {  const { toke
     return resolveArtworkUri(item, { width }) || "https://picsum.photos/200/200";
   };
 
+  // 封面样式跟随主窗口最后选择（useUiTheme 写入 :root 的生效 CSS 变量，
+  // 主窗口皮肤选择会持久化到共享 localStorage，mini 窗口新建时读取即同步）
+  const { coverStyle } = useDetailCoverStyle();
+  // 主封面取色（卡带外壳 / 光晕着色用；跨源取色失败回退中性色）
+  const coverColor = useCoverDominantColor(
+    currentTrack ? getCoverUrl(currentTrack, 128) : undefined,
+  );
+
   const formatTime = (time: number) => {
     const m = Math.floor(time / 60);
     const s = Math.floor(time % 60);
@@ -317,16 +328,32 @@ const MiniPlayer: React.FC<MiniPlayerProps> = ({ onRestore }) => {  const { toke
 
       {/* Info Section */}
       <div className={styles.infoSection}>
-        <LazyImage
-          src={getCoverUrl(currentTrack, 128)}
-          // 低档占位（width 60 → w=96，与播放列表行同参数）：点击列表后该图已缓存，
-          // 首帧直接复用，避免 128 档下载期间黑屏；高清到达后无缝替换。
-          placeholderSrc={currentTrack ? getCoverUrl(currentTrack, 60) : undefined}
-          alt={currentTrack?.name}
-          width={48}
-          height={48}
-          className={styles.cover}
-        />
+        {coverStyle === "square" || !currentTrack ? (
+          <LazyImage
+            src={getCoverUrl(currentTrack, 128)}
+            // 低档占位（width 60 → w=96，与播放列表行同参数）：点击列表后该图已缓存，
+            // 首帧直接复用，避免 128 档下载期间黑屏；高清到达后无缝替换。
+            placeholderSrc={currentTrack ? getCoverUrl(currentTrack, 60) : undefined}
+            alt={currentTrack?.name}
+            width={48}
+            height={48}
+            className={styles.cover}
+          />
+        ) : (
+          // 与主窗口 / 播放详情页一致的封面样式（六种中除 square 外由 StyledCover 渲染）
+          <div className={styles.coverStyled}>
+            <StyledCover
+              style={coverStyle}
+              uri={getCoverUrl(currentTrack, 128)}
+              placeholderUri={getCoverUrl(currentTrack, 60)}
+              size={48}
+              isPlaying={isPlaying}
+              title={currentTrack.name}
+              artist={currentTrack.artist}
+              accentColor={coverColor}
+            />
+          </div>
+        )}
         <div className={styles.infoText}>
           <div className={styles.titleRow}>
             <Text ellipsis className={styles.title}>

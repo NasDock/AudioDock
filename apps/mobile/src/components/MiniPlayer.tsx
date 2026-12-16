@@ -4,9 +4,15 @@ import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { usePlayer } from "../context/PlayerContext";
 import { useTheme } from "../context/ThemeContext";
+import { useLocalVipStatus, usePlayerTheme } from "../hooks/usePlayerTheme";
+import { useCoverVisual } from "../hooks/useCoverDominantColor";
 import { TrackType } from "../models";
-import { getImageSource } from "../utils/image";
+import { usePlayerSkin, type CoverStyle } from "../store/playerSkin";
+import { getImageSource, getImageUrl } from "../utils/image";
+import { getMediaHeaders } from "../utils/mediaAuth";
+import { StyledCover } from "./CoverStyles";
 import ProgressiveImage from "./ProgressiveImage";
+import VinylCover from "./VinylCover";
 
 export const MINI_PLAYER_HEIGHT = 60;
 
@@ -27,7 +33,34 @@ export const MiniPlayer = () => {
   } =
     usePlayer();
 
+  // mini 条封面跟随当前生效的播放器皮肤（与播放详情页同口径）：VIP 主题插件 > 本地皮肤，ambient 非 VIP 回退方形
+  const { coverStyle: skinCoverStyle } = usePlayerSkin();
+  const playerTheme = usePlayerTheme();
+  const isVip = useLocalVipStatus();
+  const { color: coverColor } = useCoverVisual(currentTrack?.cover);
+  const mediaHeaders = getMediaHeaders();
+  const pluginCoverStyle = playerTheme?.coverStyle;
+  const baseCoverStyle: CoverStyle =
+    pluginCoverStyle === "square" ||
+    pluginCoverStyle === "vinyl" ||
+    pluginCoverStyle === "cd" ||
+    pluginCoverStyle === "cassette" ||
+    pluginCoverStyle === "polaroid" ||
+    pluginCoverStyle === "ambient"
+      ? pluginCoverStyle
+      : skinCoverStyle;
+  const coverStyle: CoverStyle =
+    baseCoverStyle === "ambient" && !isVip ? "square" : baseCoverStyle;
+  const isExtendedCover =
+    coverStyle === "cd" ||
+    coverStyle === "cassette" ||
+    coverStyle === "polaroid" ||
+    coverStyle === "ambient";
+
   if (!currentTrack) return null;
+
+  const coverUri = getImageUrl(currentTrack.cover, "https://picsum.photos/100", 128);
+  const coverPlaceholderUri = getImageUrl(currentTrack.cover, "https://picsum.photos/100", 96);
 
   const togglePlayback = () => {
     if (isPlaying) {
@@ -50,12 +83,34 @@ export const MiniPlayer = () => {
       ]}
     >
       <View style={styles.infoContaer}>
-        <ProgressiveImage
-          source={getImageSource(currentTrack.cover, "https://picsum.photos/100", 128)}
-          // 占位用 96 档（与播放列表同参数）：切歌先显示已缓存小图，128 档后台升级
-          placeholderSource={getImageSource(currentTrack.cover, "https://picsum.photos/100", 96)}
-          style={styles.artwork}
-        />
+        {coverStyle === "vinyl" ? (
+          <VinylCover
+            uri={coverUri}
+            placeholderUri={coverPlaceholderUri}
+            headers={mediaHeaders}
+            size={40}
+            isPlaying={isPlaying}
+          />
+        ) : isExtendedCover ? (
+          <StyledCover
+            style={coverStyle as Exclude<CoverStyle, "square" | "vinyl">}
+            uri={coverUri}
+            placeholderUri={coverPlaceholderUri}
+            headers={mediaHeaders}
+            size={40}
+            isPlaying={isPlaying}
+            title={currentTrack.name}
+            artist={currentTrack.artist}
+            accentColor={coverColor}
+          />
+        ) : (
+          <ProgressiveImage
+            source={getImageSource(currentTrack.cover, "https://picsum.photos/100", 128)}
+            // 占位用 96 档（与播放列表同参数）：切歌先显示已缓存小图，128 档后台升级
+            placeholderSource={getImageSource(currentTrack.cover, "https://picsum.photos/100", 96)}
+            style={styles.artwork}
+          />
+        )}
         <View style={styles.info}>
           <Text
             style={[styles.title, { color: colors.text }]}

@@ -228,6 +228,434 @@
     margin-left: auto;
   }
 
+  // ─── 播放器皮肤设置弹层（对齐 desktop SkinSettings：实时预览卡片 + 歌词区 + 底部操作）
+  .player-skin-sheet {
+    position: relative;
+    width: 100%;
+    max-height: 86vh;
+    background-color: #fff;
+    border-top-left-radius: 28rpx;
+    border-top-right-radius: 28rpx;
+    padding: 28rpx 28rpx 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .player-skin-head {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 8rpx;
+  }
+
+  .player-skin-head-text {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .player-skin-title {
+    font-size: 34rpx;
+    font-weight: 600;
+    color: #1a1a1a;
+  }
+
+  .player-skin-sub {
+    margin-top: 6rpx;
+    font-size: 24rpx;
+    color: #888;
+  }
+
+  .player-skin-close {
+    width: 56rpx;
+    height: 56rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .player-skin-close-text {
+    font-size: 40rpx;
+    line-height: 1;
+    color: #888;
+  }
+
+  .player-skin-scroll {
+    flex: 1;
+    max-height: 66vh;
+    width: 100%;
+  }
+
+  .player-skin-sechead {
+    display: flex;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-top: 20rpx;
+    margin-bottom: 14rpx;
+  }
+
+  .player-skin-sectitle {
+    font-size: 24rpx;
+    font-weight: 600;
+    color: #888;
+    letter-spacing: 1rpx;
+  }
+
+  .player-skin-sechint {
+    font-size: 22rpx;
+    color: #aaa;
+  }
+
+  .player-skin-grid {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .player-skin-card {
+    position: relative;
+    width: 30.5%;
+    margin-bottom: 16rpx;
+    padding: 16rpx 4rpx 12rpx;
+    border-radius: 22rpx;
+    border: 2rpx solid #eee;
+    background-color: #fafafa;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+
+    &.selected {
+      border-color: #111;
+      background-color: #f0f0f0;
+    }
+  }
+
+  .player-skin-thumb {
+    width: 100%;
+    height: 120rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  // 六种样式缩略图（与播放页封面样式一致，小尺寸适配）
+  .player-skin-thumb-square {
+    width: 108rpx;
+    height: 108rpx;
+    border-radius: 12rpx;
+  }
+
+  // 黑胶：黑胶盘 + 中心圆形封面贴纸
+  .player-skin-thumb-vinyl {
+    width: 112rpx;
+    height: 112rpx;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 50%, #3a3a3a 0%, #1a1a1a 55%, #050505 100%);
+    box-shadow: 0 8rpx 20rpx rgba(0, 0, 0, 0.25);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .player-skin-thumb-vinyl-label {
+    width: 52rpx;
+    height: 52rpx;
+    border-radius: 50%;
+  }
+
+  // CD：银色镭射盘 + 封面 + 中心孔
+  .player-skin-thumb-cd {
+    position: relative;
+    width: 112rpx;
+    height: 112rpx;
+    border-radius: 50%;
+    overflow: hidden;
+    background: conic-gradient(#e8e8e8, #ffffff, #d6d6d6, #f5f5f5, #e0e0e0, #ffffff, #e8e8e8);
+    box-shadow: 0 8rpx 20rpx rgba(0, 0, 0, 0.25);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .player-skin-thumb-cd-label {
+    width: 92rpx;
+    height: 92rpx;
+    border-radius: 50%;
+    opacity: 0.86;
+  }
+
+  .player-skin-thumb-cd-hole {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 18rpx;
+    height: 18rpx;
+    margin: -9rpx 0 0 -9rpx;
+    border-radius: 50%;
+    background-color: #fff;
+    border: 4rpx solid #c9c9c9;
+    box-sizing: border-box;
+  }
+
+  // 卡带：黑色带体 + 封面标签 + 带窗与双转轴
+  .player-skin-thumb-cassette {
+    position: relative;
+    width: 112rpx;
+    height: 76rpx;
+    border-radius: 10rpx;
+    background: linear-gradient(180deg, #2b2b2b 0%, #171717 100%);
+    box-shadow: 0 6rpx 16rpx rgba(0, 0, 0, 0.25);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 8rpx;
+    box-sizing: border-box;
+  }
+
+  .player-skin-thumb-cassette-label {
+    width: 88rpx;
+    height: 40rpx;
+    border-radius: 4rpx;
+  }
+
+  .player-skin-thumb-cassette-window {
+    width: 72rpx;
+    height: 22rpx;
+    margin-top: 4rpx;
+    border-radius: 6rpx;
+    background-color: rgba(0, 0, 0, 0.55);
+    border: 1rpx solid rgba(255, 255, 255, 0.18);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-around;
+  }
+
+  .player-skin-thumb-cassette-reel {
+    width: 12rpx;
+    height: 12rpx;
+    border-radius: 50%;
+    background-color: #e6e6e6;
+  }
+
+  // 拍立得：白边相纸 + 微微倾斜
+  .player-skin-thumb-polaroid {
+    width: 104rpx;
+    height: 112rpx;
+    padding: 8rpx 8rpx 22rpx;
+    box-sizing: border-box;
+    background-color: #fff;
+    box-shadow: 0 8rpx 18rpx rgba(0, 0, 0, 0.25);
+    transform: rotate(-3deg);
+  }
+
+  .player-skin-thumb-polaroid-img {
+    width: 88rpx;
+    height: 82rpx;
+  }
+
+  // 沉浸光晕：圆形封面 + 柔光阴影
+  .player-skin-thumb-ambient {
+    width: 104rpx;
+    height: 104rpx;
+    border-radius: 50%;
+    box-shadow: 0 0 24rpx rgba(140, 120, 220, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .player-skin-thumb-ambient-img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+  }
+
+  .player-skin-card-name {
+    margin-top: 8rpx;
+    font-size: 22rpx;
+    color: #555;
+  }
+
+  .player-skin-card.selected .player-skin-card-name {
+    color: #111;
+    font-weight: 600;
+  }
+
+  .player-skin-vip {
+    position: absolute;
+    top: 8rpx;
+    right: 8rpx;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    height: 30rpx;
+    padding: 0 10rpx;
+    border-radius: 999rpx;
+    background: linear-gradient(135deg, #ffe9a8 0%, #f6b93b 100%);
+  }
+
+  .player-skin-vip-crown {
+    font-size: 18rpx;
+    line-height: 1;
+    color: #4a2d00;
+  }
+
+  .player-skin-vip-text {
+    margin-left: 4rpx;
+    font-size: 18rpx;
+    font-weight: 700;
+    color: #4a2d00;
+  }
+
+  .player-skin-badge {
+    position: absolute;
+    top: 8rpx;
+    left: 8rpx;
+    width: 32rpx;
+    height: 32rpx;
+    border-radius: 50%;
+    background-color: #111;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .player-skin-badge-text {
+    font-size: 20rpx;
+    color: #fff;
+    font-weight: 700;
+  }
+
+  .player-skin-lyric-pv {
+    width: 100%;
+    min-height: 92rpx;
+    padding: 20rpx 24rpx;
+    border-radius: 20rpx;
+    background-color: #f5f5f5;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+  }
+
+  .player-skin-lyric-text {
+    width: 100%;
+    line-height: 1.45;
+    &.on { color: #111; font-weight: 600; }
+    &.empty { color: #999; }
+  }
+
+  .player-skin-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    margin-top: 20rpx;
+  }
+
+  .player-skin-row-label {
+    width: 80rpx;
+    font-size: 26rpx;
+    color: #888;
+    flex-shrink: 0;
+  }
+
+  .player-skin-seg {
+    display: flex;
+    flex-direction: row;
+    padding: 4rpx;
+    border-radius: 18rpx;
+    background-color: #f5f5f5;
+  }
+
+  .player-skin-seg-btn {
+    height: 56rpx;
+    padding: 0 22rpx;
+    border-radius: 14rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &.active { background-color: #111; }
+  }
+
+  .player-skin-seg-btn.active .player-skin-seg-text { color: #fff; }
+
+  .player-skin-seg-text {
+    font-size: 24rpx;
+    font-weight: 600;
+    color: #666;
+  }
+
+  .player-skin-slider-wrap {
+    flex: 1;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .player-skin-slider {
+    flex: 1;
+    margin: 0;
+  }
+
+  .player-skin-slider-value {
+    width: 72rpx;
+    text-align: right;
+    font-size: 24rpx;
+    color: #666;
+  }
+
+  .player-skin-foot {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20rpx 0 calc(20rpx + env(safe-area-inset-bottom));
+    border-top: 1rpx solid #eee;
+    margin-top: 12rpx;
+  }
+
+  .player-skin-foot-note {
+    flex: 1;
+    font-size: 22rpx;
+    color: #aaa;
+    margin-right: 16rpx;
+  }
+
+  .player-skin-foot-btns {
+    display: flex;
+    flex-direction: row;
+    gap: 16rpx;
+  }
+
+  .player-skin-btn {
+    height: 68rpx;
+    padding: 0 32rpx;
+    border-radius: 18rpx;
+    border: 1rpx solid #ddd;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &.player-skin-btn-primary {
+      background-color: #111;
+      border-color: transparent;
+    }
+  }
+
+  .player-skin-btn-text {
+    font-size: 26rpx;
+    color: #333;
+
+    &.primary { color: #fff; font-weight: 600; }
+  }
+
   .player-lyrics-container {
     width: 100%;
     height: calc(100vh - 600rpx);

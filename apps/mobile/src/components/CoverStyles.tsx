@@ -199,7 +199,7 @@ export const CassetteCover: React.FC<ArtProps> = ({
   const spoke = rgbStr(shadeRgb(accent, 0.26));
   const w = size;
   const h = size * 0.65;
-  const reelR = size * 0.115;
+  const reelR = size * 0.095;
   const reelY = h * 0.71;
 
   const reel = (cx: number) => (
