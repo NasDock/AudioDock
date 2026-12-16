@@ -247,6 +247,10 @@ export default function Personal() {
   const handleOpenTtsTasks = async () => {
     setShowMenu(false);
 
+    // [放开] 有声书/TTS 全端免会员；原 VIP 校验保留备查，恢复时删除下面两行即可。
+    Taro.navigateTo({ url: '/pages/tts/tasks/index' });
+    return;
+
     if (isVip) {
       Taro.navigateTo({ url: '/pages/tts/tasks/index' });
       return;

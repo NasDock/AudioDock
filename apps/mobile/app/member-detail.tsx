@@ -122,7 +122,7 @@ export default function MemberDetailScreen() {
     { feature: t("member.basicFeatures"), free: true, member: true },
     { feature: t("member.deviceRelay"), free: true, member: true },
     { feature: t("member.syncControl"), free: false, member: true },
-    { feature: t("member.ttsAudiobook"), free: false, member: true },
+    { feature: t("member.ttsAudiobook"), free: true, member: true },
     { feature: t("memberBenefits.desktopWidget"), free: false, member: true },
     { feature: t("memberBenefits.tvVersionComingSoon"), free: false, member: true },
     { feature: t("memberBenefits.carMode"), free: false, member: true },

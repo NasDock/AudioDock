@@ -396,6 +396,10 @@ export struct PersonalTab {
 
   // 对齐 mobile handleOpenTtsTasks：校验会员登录与 VIP 状态后进入 TTS 任务列表。
   async openTtsTasks(): Promise<void> {
+    // [放开] 有声书/TTS 全端免会员；原登录/VIP 校验保留备查，恢复时删除下面两行即可。
+    router.pushUrl({ url: 'pages/TtsTaskListPage' });
+    return;
+
     const plusToken = await kvStore.get('plus_token');
     if (!plusToken) {
       promptAction.showDialog({
@@ -1059,7 +1063,8 @@ export struct PersonalTab {
         this.MenuDivider()
         this.MenuItemBuilder('repeat', t('personal.fullUpdate'), 'full')
         // [软下线] 非会员隐藏 TTS 有声书入口：菜单项增加 isPlusVip 判断。恢复时去掉 && this.isPlusVip 即可。
-        if (this.sourceType !== 'Emby' && this.mode !== 'MUSIC' && this.isPlusVip) {
+        // [放开] TTS 有声书入口不再限定会员；恢复时把 && this.isPlusVip 加回来即可。
+        if (this.sourceType !== 'Emby' && this.mode !== 'MUSIC') {
           this.MenuDivider()
           this.MenuItemBuilder('headphones', t('personal.ttsConversion'), 'tts')
         }

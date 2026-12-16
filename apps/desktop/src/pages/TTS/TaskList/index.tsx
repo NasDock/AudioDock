@@ -40,6 +40,8 @@ const TaskList: React.FC = () => {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const ensureVipAccess = async () => {
+    // [放开] 有声书/TTS 全端免会员；原会员校验保留备查，恢复时删除本行即可。
+    return true;
     const plusToken = localStorage.getItem("plus_token");
     const plusUserId = localStorage.getItem("plus_user_id");
     if (!plusToken || !plusUserId) {
@@ -48,7 +50,7 @@ const TaskList: React.FC = () => {
       return false;
     }
     let id:any = plusUserId;
-    try { id = JSON.parse(plusUserId); } catch {}
+    try { id = JSON.parse(plusUserId ?? ""); } catch {}
     const res = await plusGetMe(id);
     const tier = res?.data?.data?.vipTier;
     if (!tier || tier === "NONE") {

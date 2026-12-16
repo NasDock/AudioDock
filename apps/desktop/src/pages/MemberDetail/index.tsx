@@ -95,7 +95,7 @@ const MemberDetail: React.FC = () => {
       { key: "1", feature: "基础功能", nonMember: true, member: true },
       { key: "2", feature: "设备接力", nonMember: true, member: true },
       { key: "3", feature: "同步控制", nonMember: false, member: true },
-      { key: "4", feature: "TTS生成有声书", nonMember: false, member: true },
+      { key: "4", feature: "TTS生成有声书", nonMember: true, member: true },
       { key: "5", feature: "桌面小部件", nonMember: false, member: true },
       { key: "6", feature: "TV版 (待上线)", nonMember: false, member: true },
       { key: "7", feature: "车机模式", nonMember: false, member: true },

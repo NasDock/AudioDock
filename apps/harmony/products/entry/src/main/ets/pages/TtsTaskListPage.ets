@@ -82,6 +82,8 @@ struct TtsTaskListPage {
   }
 
   async ensureVipAccess(): Promise<boolean> {
+    // [放开] 有声书/TTS 全端免会员；原会员校验保留备查，恢复时删除本行即可。
+    return true;
     const plusToken = await kvStore.get('plus_token');
     const plusUserId = await kvStore.get('plus_user_id');
     if (!plusToken || !plusUserId) {
@@ -100,7 +102,7 @@ struct TtsTaskListPage {
       return false;
     }
     try {
-      const profile = await plusApi.getMe(plusUserId);
+      const profile = await plusApi.getMe(plusUserId ?? '');
       const tier = profile?.vipTier ?? '';
       if (!tier || tier === 'NONE') {
         // [软下线] 去开通入口已隐藏，仅保留会员功能提示。恢复时还原 goActivate 按钮与跳 MemberBenefitsPage 的 then 分支。
