@@ -4,7 +4,7 @@ import {
   TrackingFeature as TF,
 } from "@soundx/services";
 import { Drawer } from "antd";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { trackEvent } from "../../services/tracking";
 import { useLocalVipStatus } from "../../hooks/useUiTheme";
@@ -111,6 +111,18 @@ const SkinSettings: React.FC<SkinSettingsProps> = ({
 
   // 歌词当前行跟随真实播放进度
   const currentTime = usePlayerStore((s) => s.currentTime);
+
+  // 字号滑块埋点去重：原生 range 无「拖动结束」事件，onPointerUp/onKeyUp 只埋最终值一次
+  const fontSizeTrackedRef = useRef(lyricsFontSize);
+  const commitFontSizeTrack = (value: number) => {
+    if (value === fontSizeTrackedRef.current) return;
+    fontSizeTrackedRef.current = value;
+    trackEvent({
+      feature: TF.THEME,
+      eventName: TE.THEME_SKIN_CHANGE,
+      metadata: { setting: "lyricsFontSize", value },
+    });
+  };
 
   const accentCss = accentColor
     ? `rgb(${accentColor.r}, ${accentColor.g}, ${accentColor.b})`
@@ -394,7 +406,14 @@ const SkinSettings: React.FC<SkinSettingsProps> = ({
                     role="radio"
                     aria-checked={option.value === lyricsAlign}
                     tabIndex={option.value === lyricsAlign ? 0 : -1}
-                    onClick={() => setLyricsAlign(option.value)}
+                    onClick={() => {
+                      trackEvent({
+                        feature: TF.THEME,
+                        eventName: TE.THEME_SKIN_CHANGE,
+                        metadata: { setting: "lyricsAlign", value: option.value },
+                      });
+                      setLyricsAlign(option.value);
+                    }}
                   >
                     <svg viewBox="0 0 24 24">
                       <path d={option.icon} />
@@ -417,6 +436,8 @@ const SkinSettings: React.FC<SkinSettingsProps> = ({
                   value={lyricsFontSize}
                   aria-label={t("player.lyricsFontSize")}
                   onChange={(e) => setLyricsFontSize(+e.target.value)}
+                  onPointerUp={(e) => commitFontSizeTrack(+e.currentTarget.value)}
+                  onKeyUp={(e) => commitFontSizeTrack(+e.currentTarget.value)}
                 />
                 <output>{lyricsFontSize}px</output>
               </div>

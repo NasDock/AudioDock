@@ -2745,6 +2745,10 @@ struct PlayerPage {
       promptAction.showToast({ message: t('settings.playerThemeVipOnly') });
       return;
     }
+    const skinMeta: Record<string, Object> = {};
+    skinMeta['setting'] = 'coverStyle';
+    skinMeta['value'] = v;
+    trackEvent(TE.THEME_SKIN_CHANGE, skinMeta).catch((): void => undefined);
     playerSkinStore.setCoverStyle(v);
   }
 
@@ -2904,7 +2908,13 @@ struct PlayerPage {
       .width(56)
       .borderRadius(8)
       .backgroundColor(this.skinLyricsAlign === value ? this.theme.colors.primary : Color.Transparent)
-      .onClick((): void => playerSkinStore.setLyricsAlign(value))
+      .onClick((): void => {
+        const skinMeta: Record<string, Object> = {};
+        skinMeta['setting'] = 'lyricsAlign';
+        skinMeta['value'] = value;
+        trackEvent(TE.THEME_SKIN_CHANGE, skinMeta).catch((): void => undefined);
+        playerSkinStore.setLyricsAlign(value);
+      })
   }
 
   @Builder playerStyleSheet() {
@@ -3025,6 +3035,10 @@ struct PlayerPage {
               .blockColor(this.theme.colors.primary)
               .onChange((v: number, mode: SliderChangeMode) => {
                 if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+                  const skinMeta: Record<string, Object> = {};
+                  skinMeta['setting'] = 'lyricsFontSize';
+                  skinMeta['value'] = v;
+                  trackEvent(TE.THEME_SKIN_CHANGE, skinMeta).catch((): void => undefined);
                   playerSkinStore.setLyricsFontSize(v);
                 }
               })

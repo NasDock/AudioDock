@@ -297,7 +297,14 @@ export const PlayerSkinModal: React.FC<PlayerSkinModalProps> = ({
                   styles.segBtn,
                   active && { backgroundColor: colors.primary },
                 ]}
-                onPress={() => setLyricsAlign(option.value)}
+                onPress={() => {
+                  trackEvent({
+                    feature: TF.THEME,
+                    eventName: TE.THEME_SKIN_CHANGE,
+                    metadata: { setting: "lyricsAlign", value: option.value },
+                  });
+                  setLyricsAlign(option.value);
+                }}
               >
                 <Text
                   style={{
@@ -326,6 +333,13 @@ export const PlayerSkinModal: React.FC<PlayerSkinModalProps> = ({
             step={1}
             value={lyricsFontSize}
             onValueChange={(v) => setLyricsFontSize(Math.round(Array.isArray(v) ? v[0] : v))}
+            onSlidingComplete={(v) => {
+              trackEvent({
+                feature: TF.THEME,
+                eventName: TE.THEME_SKIN_CHANGE,
+                metadata: { setting: "lyricsFontSize", value: Math.round(Array.isArray(v) ? v[0] : v) },
+              });
+            }}
             minimumTrackTintColor={colors.primary}
             maximumTrackTintColor={colors.border}
             thumbTintColor={colors.primary}

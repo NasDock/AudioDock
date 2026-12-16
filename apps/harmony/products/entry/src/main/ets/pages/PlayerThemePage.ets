@@ -262,7 +262,12 @@ struct PlayerThemePage {
             }
             .width('100%')
             .padding({ top: 12, bottom: 12 })
-            .onClick((): void => playerThemeStore.setActive(null))
+            .onClick((): void => {
+              const selectMeta: Record<string, Object> = {};
+              selectMeta['id'] = 'default';
+              trackEvent(TE.THEME_PLAYER_SELECT, selectMeta).catch((): void => undefined);
+              playerThemeStore.setActive(null);
+            })
 
             ForEach(this.themeOrder, (id: string) => {
               Row() {
@@ -304,7 +309,12 @@ struct PlayerThemePage {
               .padding({ top: 12, bottom: 12 })
               .borderWidth({ top: 0.5 })
               .borderColor(this.theme.colors.border)
-              .onClick((): void => playerThemeStore.setActive(id))
+              .onClick((): void => {
+                const selectMeta: Record<string, Object> = {};
+                selectMeta['id'] = id;
+                trackEvent(TE.THEME_PLAYER_SELECT, selectMeta).catch((): void => undefined);
+                playerThemeStore.setActive(id);
+              })
             }, (id: string) => id)
 
             if (this.themeOrder.length === 0) {

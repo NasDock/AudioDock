@@ -1111,6 +1111,11 @@ const handleOpenMore = () => {
                             Taro.showToast({ title: t('settings.playerThemeVipOnly'), icon: 'none' });
                             return;
                           }
+                          void trackEvent({
+                            feature: TF.THEME,
+                            eventName: TE.THEME_SKIN_CHANGE,
+                            metadata: { setting: 'coverStyle', value: opt.value },
+                          });
                           setCoverStyle(opt.value);
                         }}
                       >
@@ -1196,7 +1201,14 @@ const handleOpenMore = () => {
                       <View
                         key={opt.value}
                         className={`player-skin-seg-btn ${lyricsAlign === opt.value ? 'active' : ''}`}
-                        onClick={() => setLyricsAlign(opt.value)}
+                        onClick={() => {
+                          void trackEvent({
+                            feature: TF.THEME,
+                            eventName: TE.THEME_SKIN_CHANGE,
+                            metadata: { setting: 'lyricsAlign', value: opt.value },
+                          });
+                          setLyricsAlign(opt.value);
+                        }}
                       >
                         <Text className='player-skin-seg-text'>{opt.label}</Text>
                       </View>
@@ -1213,7 +1225,14 @@ const handleOpenMore = () => {
                       max={44}
                       step={1}
                       value={lyricFontSize}
-                      onChange={(e) => setLyricsFontSize(e.detail.value)}
+                      onChange={(e) => {
+                        void trackEvent({
+                          feature: TF.THEME,
+                          eventName: TE.THEME_SKIN_CHANGE,
+                          metadata: { setting: 'lyricsFontSize', value: e.detail.value },
+                        });
+                        setLyricsFontSize(e.detail.value);
+                      }}
                       activeColor='#000'
                       backgroundColor='#e6e6e6'
                       blockSize={14}
