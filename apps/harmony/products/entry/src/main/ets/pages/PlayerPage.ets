@@ -2248,7 +2248,7 @@ struct PlayerPage {
 
         // 功能按钮：靠右并与艺术家同一水平线；颜色统一 ptArtist()，激活态保留主题色反馈
         // 顺序对齐 mobile：同步 → MV → 喜欢 → 设备列表 → 更多
-        Row({ space: 2 }) {
+        Row({ space: 8 }) {
           // 1. 同步播放（对齐 mobile Ionicons people / people-outline）
           // 非会员点击时 handleSyncPress 内部弹"请开通 Plus"对话框
           Row() {
@@ -2299,14 +2299,16 @@ struct PlayerPage {
           .justifyContent(FlexAlign.Center)
           .onClick(() => { this.handleOpenMiCast(); });
 
-          // 5. 更多选项入口
+          // 5. 更多选项入口（放大：三个点比其他功能键更醒目）
           Row() {
             Text('⋮')
-              .fontSize(22)
+              .fontSize(28)
               .fontColor(this.ptArtist())
-              .textAlign(TextAlign.Center);
+              .textAlign(TextAlign.Center)
+              // ⋮ 字形基线偏下，上移抵消使其视觉中心与其他图标对齐
+              .offset({ y: -6 });
           }
-          .width(24).height(24)
+          .width(28).height(28)
           .justifyContent(FlexAlign.Center)
           .onClick(() => { this.showMore = true; });
         }
