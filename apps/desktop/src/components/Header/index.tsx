@@ -1079,6 +1079,16 @@ const Header: React.FC<HeaderProps> = ({
               className={styles.actionIcon}
               style={actionIconStyle}
               onClick={() => {
+                // [放开] 有声书/TTS 全端免会员；原登录/VIP 校验保留在下方备查，恢复时删除本段即可。
+                trackEvent({
+                  feature: "tts",
+                  eventName: "tts_task_list_open",
+                  userId: user?.id ? String(user!.id) : undefined,
+                  deviceId: device?.id ? String(device.id) : undefined,
+                });
+                navigate("/tts/tasks");
+                return;
+
                 const plusToken = localStorage.getItem("plus_token");
                 if (!plusToken) {
                   message.info(t("common.loginFirst"));
@@ -1095,7 +1105,7 @@ const Header: React.FC<HeaderProps> = ({
                 trackEvent({
                   feature: "tts",
                   eventName: "tts_task_list_open",
-                  userId: user?.id ? String(user.id) : undefined,
+                  userId: user?.id ? String(user!.id) : undefined,
                   deviceId: device?.id ? String(device.id) : undefined,
                 });
                 navigate("/tts/tasks");
@@ -1150,7 +1160,7 @@ const Header: React.FC<HeaderProps> = ({
                 trackEvent({
                   feature: "library",
                   eventName: "folder_mode_entry",
-                  userId: user?.id ? String(user.id) : undefined,
+                  userId: user ? String(user.id) : undefined,
                   deviceId: device?.id ? String(device.id) : undefined,
                 });
                 navigate(`/folders`);

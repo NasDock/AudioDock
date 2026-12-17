@@ -208,7 +208,7 @@ struct MemberBenefitsPage {
       new ComparisonRow(t('member.basicFeatures'), true),
       new ComparisonRow(t('member.deviceRelay'), true),
       new ComparisonRow(t('member.syncControl'), false),
-      new ComparisonRow(t('memberBenefits.ttsGeneration'), false),
+      new ComparisonRow(t('memberBenefits.ttsGeneration'), true),
       new ComparisonRow(t('memberBenefits.desktopWidget'), false),
       new ComparisonRow(t('memberBenefits.tvVersionComingSoon'), false),
       new ComparisonRow(t('memberBenefits.carMode'), false),

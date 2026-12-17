@@ -525,28 +525,17 @@ export default function PersonalScreen() {
       deviceId: device?.id ? String(device.id) : undefined,
     });
 
-    const plusToken = await AsyncStorage.getItem("plus_token");
-    if (!plusToken) {
-      Alert.alert(t("common.memberFeature"), t("common.loginFirst"), [
-        { text: t("common.cancel"), style: "cancel" },
-        {
-          text: t("personalPage.memberLogin"),
-          onPress: () => router.push("/member-login" as any),
-        },
-      ]);
-      return;
-    }
+    // [放开] 有声书/TTS 全端免会员；原登录/VIP 校验保留备查，恢复时删除下面三行即可。
+    trackEvent({
+      feature: "tts",
+      eventName: "tts_task_list_open",
+      userId: user?.id ? String(user.id) : undefined,
+      deviceId: device?.id ? String(device.id) : undefined,
+    });
+    router.push("/tts/tasks" as any);
+    return;
 
-    if (isPlusVip) {
-      trackEvent({
-        feature: "tts",
-        eventName: "tts_task_list_open",
-        userId: user?.id ? String(user.id) : undefined,
-        deviceId: device?.id ? String(device.id) : undefined,
-      });
-      router.push("/tts/tasks" as any);
-      return;
-    }
+    const plusToken = await AsyncStorage.getItem("plus_token");
 
     Alert.alert(t("common.memberFeature"), t("personalPage.ttsVipRequired"), [
       { text: t("common.cancel"), style: "cancel" },

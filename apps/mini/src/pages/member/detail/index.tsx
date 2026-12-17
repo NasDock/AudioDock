@@ -16,7 +16,7 @@ const comparisonData = [
   { feature: 'memberFeature.basicFeatures', free: true, member: true },
   { feature: 'memberFeature.deviceRelay', free: true, member: true },
   { feature: 'memberFeature.syncControlFeature', free: false, member: true },
-  { feature: 'memberFeature.ttsAudiobookFeature', free: false, member: true },
+  { feature: 'memberFeature.ttsAudiobookFeature', free: true, member: true },
   { feature: 'memberFeature.tvVersionFeature', free: false, member: true },
   { feature: 'memberFeature.carVersionFeature', free: false, member: true },
 ];

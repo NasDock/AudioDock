@@ -65,7 +65,7 @@ import { updateWidget, updateWidgetCollections } from "../native/WidgetBridge";
 import { cacheCover, getCachedCover, getCachedTrackPathSync, removeCachedTrack, resolveLocalPath } from "../services/cache";
 import { resolveArtworkUri } from "../services/trackResolver";
 import { getBaseURL, getCurrentSourceType } from "../https";
-import { isFnosSource } from "../constants/sources";
+import { getMappedSourceType, isFnosSource } from "../constants/sources";
 import { toggleTrackLike, toggleTrackUnLike } from "@soundx/services";
 import {
   AudioQuality,
@@ -373,7 +373,15 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const setCurrentTrackState = useCallback((track: Track | null) => {
     if (track) {
-      knownTrackByIdRef.current.set(String(track.id), track);
+      const id = String(track.id);
+      const cached = knownTrackByIdRef.current.get(id);
+      // 队列快照为了控制 AsyncStorage 体积剥掉了 lyrics；若内存里已有完整曲目，
+      // 切到这首时把歌词带回来，避免播放页歌词面板误报“暂无歌词”。
+      const merged = !track.lyrics && cached?.lyrics ? { ...track, lyrics: cached.lyrics } : track;
+      knownTrackByIdRef.current.set(id, merged);
+      currentTrackRef.current = merged;
+      setCurrentTrack(merged);
+      return;
     }
     currentTrackRef.current = track;
     setCurrentTrack(track);
@@ -391,12 +399,14 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [currentTrack?.cover]);
 
   /**
-   * 飞牛歌词懒加载。
+   * 歌词懒加载。
    *
    * 飞牛的曲目列表接口**不返回 lyrics**，歌词只有单曲接口
-   * `GET /lyric/list?trackGUID=<guid>` 能取到（见 docs/fnos-music-api.md）。
-   * 所以切歌时按需拉一次，拉到后并回当前曲目 —— 播放页歌词面板、
-   * 车机歌词（CarWith / Android Auto / CarPlay）、歌词字号预览共用同一份。
+   * `GET /lyric/list?trackGUID=<guid>` 能取到（见 docs/fnos-music-api.md）；
+   * AudioDock 原生源虽然列表带歌词，但持久化队列会剥掉非当前曲目的歌词，
+   * 切歌后同样需要按 `GET /track/:id/lyrics` 补一次。
+   * 拉到后并回当前曲目 —— 播放页歌词面板、车机歌词（CarWith /
+   * Android Auto / CarPlay）、歌词字号预览共用同一份。
    *
    * 其它数据源的 Track 里已内建 lyrics，命中后直接跳过。
    */
@@ -418,8 +428,19 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     const trackId = String(track.id);
     // 数据源自带歌词 → 不用再拉
     if (track.lyrics) return;
-    // 只有飞牛需要单独拉（其它源的歌词随列表一起下发）
-    if (!isFnosSource(getCurrentSourceType())) return;
+
+    // 播放队列持久化时会剥掉非当前曲目的 lyrics，切到下一首后
+    // currentTrack 可能拿到的是瘦快照；先查内存里的完整曲目缓存。
+    const knownTrack = knownTrackByIdRef.current.get(trackId);
+    if (knownTrack?.lyrics) {
+      applyLyricsToCurrentTrack(trackId, knownTrack.lyrics);
+      return;
+    }
+
+    // 飞牛列表不返回歌词；AudioDock 原生源切歌后队列快照也可能缺歌词，
+    // 这两类源都按需拉单曲歌词（其它源歌词随列表一起下发）。
+    const mappedSource = getMappedSourceType(getCurrentSourceType());
+    if (!isFnosSource(getCurrentSourceType()) && mappedSource !== "audiodock") return;
 
     const cached = lyricsCacheRef.current.get(trackId);
     if (cached) {
@@ -438,7 +459,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
         applyLyricsToCurrentTrack(trackId, text);
       })
       .catch((error) => {
-        console.warn("[Player] 加载飞牛歌词失败", error);
+        console.warn("[Player] 加载歌词失败", error);
       });
 
     return () => {

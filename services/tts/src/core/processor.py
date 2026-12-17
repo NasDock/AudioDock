@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import asyncio
 from typing import Dict, Any
@@ -152,8 +153,9 @@ class TaskProcessor:
 
                     if ct.index < len(chapters_content):
                         content = chapters_content[ct.index]["content"]
-                        clean_title = "".join([c for c in ct.title if c.isalnum() or c in " ()-_. "]).strip()
-                        file_name = f"{clean_title}.mp3"
+                        # 文件名带自然序前缀：媒体库按拼音/字形排序时也能保持章节原顺序
+                        clean_title = re.sub(r'[\\/:*?"<>|\r\n\t]+', "_", ct.title).strip(" .") or f"chapter_{ct.index + 1}"
+                        file_name = f"{ct.index + 1:03d}_{clean_title}.mp3"
 
                         # 先在临时目录生成
                         temp_path = os.path.join(temp_base, file_name)
