@@ -1,8 +1,19 @@
 from typing import Optional, Dict, List
 from sqlmodel import SQLModel, Field, JSON, Column, create_engine, Session
-from datetime import datetime
+from datetime import datetime, timezone
 import uuid
 import os
+
+
+def _utcnow() -> datetime:
+    """带时区的 UTC 时间。
+
+    SQLModel 0.0.51 + SQLAlchemy 2.1 起要求 datetime 字段必须带时区信息
+    （naive datetime 写入会抛 ValueError: Datetime values must have timezone
+    information），否则所有任务 INSERT 都会失败。SQLite 里仍按 UTC 存成
+    无偏移字符串，与 Prisma 的 DateTime 存储保持一致、兼容老数据。
+    """
+    return datetime.now(timezone.utc)
 
 # ---------------------------------------------------------
 # 数据库连接配置 (指向 Prisma 的 SQLite 文件)
@@ -50,7 +61,7 @@ class UserConfig(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     engine_name: str = Field(index=True)  # edge, volc, ali, openai, mimo, minimax
     config_json: str  # 实际应用中应为加密后的配置
-    updated_at: datetime = Field(default_factory=datetime.now)
+    updated_at: datetime = Field(default_factory=_utcnow)
 
 
 class Task(SQLModel, table=True):
@@ -75,7 +86,7 @@ class Task(SQLModel, table=True):
     total_chapters: int
     completed_chapters: int = 0
     status: str = Field(default="pending")  # pending, processing, completed, failed
-    created_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=_utcnow)
     # 额外选项，如语速、音色ID，Prisma 中存为 String
     options: Optional[str] = None
 
