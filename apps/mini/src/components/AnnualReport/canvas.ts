@@ -232,7 +232,14 @@ export const drawReportPage = (
 
     if (page.footnote && !(page.devices && page.key === "composition")) {
       setFont(ctx, 10, palette.faint);
-      drawWrapped(ctx, page.footnote, PADDING, CANVAS_HEIGHT - 34, 10, CONTENT_WIDTH, 16);
+      const footnoteY = page.copyrightNotice ? y + 12 : CANVAS_HEIGHT - 34;
+      y = drawWrapped(ctx, page.footnote, PADDING, footnoteY, 10, CONTENT_WIDTH, 16);
+    }
+
+    if (page.copyrightNotice) {
+      y += 16;
+      setFont(ctx, 9, palette.faint);
+      drawWrapped(ctx, page.copyrightNotice, PADDING, y, 9, CONTENT_WIDTH, 14);
     }
   }
 };

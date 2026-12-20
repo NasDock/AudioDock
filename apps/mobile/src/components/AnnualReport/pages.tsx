@@ -34,6 +34,11 @@ const TYPE_LABELS: Record<string, string> = {
   AUDIOBOOK: "有声书",
 };
 
+const ANNUAL_REPORT_COPYRIGHT_NOTICE =
+  "版权与使用提示\n" +
+  "本报告的数据分析均在您的 NAS 设备本地完成，音频文件不会上传至服务器进行分析。报告中涉及的音乐作品、歌词、专辑封面、艺人资料及其他相关内容的著作权与相关合法权益，均归原权利人所有。\n" +
+  "本报告仅供个人回顾与非商业使用，未经授权，请勿将本报告或其中的相关内容发布至公共平台。用户自行分享或发布的行为属于个人行为，若因此发生侵权或其他法律纠纷，由行为人自行承担相应责任。";
+
 const colorOf = (theme: PagePalette, key: keyof PagePalette): string =>
   String(theme[key] ?? "");
 
@@ -93,6 +98,15 @@ const NoteList: React.FC<{ notes: string[] }> = ({ notes }) => {
         </Text>
       )}
     </View>
+  );
+};
+
+const CopyrightNotice: React.FC = () => {
+  const theme = useReportTheme();
+  return (
+    <Text style={[styles.copyrightNotice, { color: colorOf(theme, "faint") }]}>
+      {ANNUAL_REPORT_COPYRIGHT_NOTICE}
+    </Text>
   );
 };
 
@@ -384,6 +398,7 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
           {formatDateTime(report.coverage.listen.to, tz) || "—"}
           {"\n"}仅统计 AudioDock 原生曲库
         </PageFootnote>
+        <CopyrightNotice />
       </ReportPageShell>
     ),
   });
@@ -441,5 +456,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 22,
     flex: 1,
+  },
+  copyrightNotice: {
+    fontSize: 10,
+    lineHeight: 16,
+    marginTop: 16,
   },
 });

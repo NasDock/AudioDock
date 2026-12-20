@@ -411,6 +411,12 @@ const AnnualReportPage: React.FC = () => {
                       {page.footnote}
                     </p>
                   )}
+
+                  {page.copyrightNotice && (
+                    <p className={styles.copyrightNotice} style={{ color: current.faint }}>
+                      {page.copyrightNotice}
+                    </p>
+                  )}
                 </div>
               </section>
             );

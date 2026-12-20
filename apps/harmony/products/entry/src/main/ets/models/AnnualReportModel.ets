@@ -66,6 +66,11 @@ export const AR_PALETTES: ArPalette[] = [
 
 export const AR_WEEKDAYS: string[] = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
+export const AR_COPYRIGHT_NOTICE: string =
+  '版权与使用提示\n' +
+  '本报告的数据分析均在您的 NAS 设备本地完成，音频文件不会上传至服务器进行分析。报告中涉及的音乐作品、歌词、专辑封面、艺人资料及其他相关内容的著作权与相关合法权益，均归原权利人所有。\n' +
+  '本报告仅供个人回顾与非商业使用，未经授权，请勿将本报告或其中的相关内容发布至公共平台。用户自行分享或发布的行为属于个人行为，若因此发生侵权或其他法律纠纷，由行为人自行承担相应责任。';
+
 export interface ArStat {
   value: string;
   label: string;
@@ -114,6 +119,7 @@ export interface ArPage {
   devices: ArHBar[];
   highlights: ArHighlight[];
   notes: string[];
+  copyrightNotice: string;
   showDeviceTitle: boolean;
 }
 
@@ -134,6 +140,7 @@ function emptyPage(key: string, kicker: string, title: string): ArPage {
     devices: [],
     highlights: [],
     notes: [],
+    copyrightNotice: '',
     showDeviceTitle: false,
   };
   return page;
@@ -386,6 +393,7 @@ export function buildArPages(report: AnnualReportDto): ArPage[] {
   const from: string = arFormatDateTime(report.coverage.listen.from === null ? '' : report.coverage.listen.from, tz);
   const to: string = arFormatDateTime(report.coverage.listen.to === null ? '' : report.coverage.listen.to, tz);
   notes.footnote = `统计区间：${from === '' ? '—' : from} 至 ${to === '' ? '—' : to}\n仅统计 AudioDock 原生曲库`;
+  notes.copyrightNotice = AR_COPYRIGHT_NOTICE;
   pages.push(notes);
 
   return pages;
