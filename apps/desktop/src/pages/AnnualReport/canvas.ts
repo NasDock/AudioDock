@@ -301,7 +301,15 @@ export const drawReportPage = (
   if (page.footnote && (!page.devices || !page.key.startsWith("composition"))) {
     ctx.fillStyle = palette.faint;
     ctx.font = "20px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-    drawWrapped(ctx, page.footnote, HORIZONTAL_PADDING, PAGE_HEIGHT - 72, CONTENT_WIDTH, 30);
+    const footnoteY = page.copyrightNotice ? y + 24 : PAGE_HEIGHT - 72;
+    y = drawWrapped(ctx, page.footnote, HORIZONTAL_PADDING, footnoteY, CONTENT_WIDTH, 30);
+  }
+
+  if (page.copyrightNotice) {
+    y += 24;
+    ctx.fillStyle = palette.faint;
+    ctx.font = "16px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    drawWrapped(ctx, page.copyrightNotice, HORIZONTAL_PADDING, y, CONTENT_WIDTH, 25);
   }
 
   ctx.restore();

@@ -129,7 +129,18 @@ export const createTtsBatchTasks = (files: Array<{
   provider?: string;
   file_id?: string;
   temp_path?: string;
-}>): Promise<{ success: boolean; count: number }> => {
+}>): Promise<{
+  success: boolean;
+  count: number;
+  task_ids?: string[];
+  skipped?: Array<{
+    full_path: string;
+    reason: "missing_param" | "file_not_found" | "already_exists" | "error";
+    task_id?: string;
+    status?: string;
+    error?: string;
+  }>;
+}> => {
   return request.post(`${TTS_BASE_URL}/api/tasks/batch-create`, { files });
 };
 

@@ -392,6 +392,14 @@ struct AnnualReportPage {
           .lineHeight(18)
           .margin({ top: 18 })
       }
+
+      if (page.copyrightNotice.length > 0) {
+        Text(page.copyrightNotice)
+          .fontSize(10)
+          .fontColor(palette.faint)
+          .lineHeight(16)
+          .margin({ top: 16 })
+      }
     }
     .width('100%')
     .padding({ left: 28, right: 28, top: 72, bottom: 56 })

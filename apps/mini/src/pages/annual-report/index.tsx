@@ -310,6 +310,12 @@ export default function AnnualReport() {
                         {page.footnote}
                       </Text>
                     )}
+
+                    {page.copyrightNotice && (
+                      <Text className='ar-copyright-notice' style={{ color: current.faint }}>
+                        {page.copyrightNotice}
+                      </Text>
+                    )}
                   </View>
                 </View>
               </SwiperItem>

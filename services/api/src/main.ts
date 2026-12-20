@@ -3,7 +3,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
-import { createProxyMiddleware } from 'http-proxy-middleware';
+import { createProxyMiddleware, fixRequestBody } from 'http-proxy-middleware';
 import { Logger } from 'nestjs-pino';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -87,6 +87,9 @@ async function bootstrap() {
   // TTS Service Proxy
   const ttsServiceUrl = process.env.TTS_SERVICE_URL || 'http://localhost:8000';
   console.log(`Proxying /tts requests to: ${ttsServiceUrl}`);
+  // 注意：上方 app.useBodyParser('json') 已把 JSON body 读成 req.body 并耗尽
+  // 请求流。不加 fixRequestBody 时代理 pipe 的是已消费的流，POST 会一直挂起，
+  // 上游等不到完整 body，nginx 读到 60s 后报 upstream timed out。三个代理统一处理。
   app.use(
     ['/tts', '/api/tts'],
     createProxyMiddleware({
@@ -96,6 +99,7 @@ async function bootstrap() {
         '^/api/tts': '', // Remove /api/tts prefix
         '^/tts': '',     // Remove /tts prefix
       },
+      on: { proxyReq: fixRequestBody },
     }),
   );
 
@@ -111,6 +115,7 @@ async function bootstrap() {
         '^/api/asr': '', // Remove /api/asr prefix
         '^/asr': '',     // Remove /asr prefix
       },
+      on: { proxyReq: fixRequestBody },
     }),
   );
 
@@ -126,6 +131,7 @@ async function bootstrap() {
         '^/api/mi': '', // Remove /api/mi prefix
         '^/mi': '',     // Remove /mi prefix
       },
+      on: { proxyReq: fixRequestBody },
     }),
   );
 

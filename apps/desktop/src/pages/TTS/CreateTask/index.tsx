@@ -267,7 +267,23 @@ const CreateTask: React.FC = () => {
       );
 
       if (res.success) {
-        message.success(`成功开启 ${res.count} 个任务`);
+        if (res.count > 0) {
+          message.success(`成功开启 ${res.count} 个任务`);
+        } else {
+          const skipped = res.skipped ?? [];
+          const existsCount = skipped.filter((s) => s.reason === "already_exists").length;
+          const notFoundCount = skipped.filter((s) => s.reason === "file_not_found").length;
+          const errorItem = skipped.find((s) => s.reason === "error");
+          if (existsCount > 0) {
+            message.warning(`已存在相同任务，已跳过 ${existsCount} 个`);
+          } else if (errorItem) {
+            message.error(`任务创建失败：${errorItem.error ?? "未知错误"}`);
+          } else if (notFoundCount > 0) {
+            message.error("文件不存在，无法创建任务");
+          } else {
+            message.warning("未创建任何任务");
+          }
+        }
         notifyTasksChanged();
         navigate("/tts/tasks");
       }

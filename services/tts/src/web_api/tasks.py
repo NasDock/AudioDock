@@ -156,18 +156,31 @@ async def batch_create_tasks(
         raise HTTPException(status_code=400, detail="Missing files or voice selection")
 
     created_ids = []
+    # 每个未创建成功的文件都带上原因返回，避免静默跳过导致前端只看到 count=0
+    skipped = []
     for f_info in files:
         actual_path = f_info.get("full_path")
         voice = f_info.get("voice") or default_voice
         provider = f_info.get("provider") or default_provider
 
-        if not actual_path or not voice or not os.path.exists(actual_path):
+        if not actual_path or not voice:
+            skipped.append({"full_path": actual_path, "reason": "missing_param"})
+            continue
+
+        if not os.path.exists(actual_path):
+            skipped.append({"full_path": actual_path, "reason": "file_not_found"})
             continue
 
         # 检查是否已存在（避免重复创建）
         stmt = select(Task).where(Task.file_path == actual_path)
         existing = db.exec(stmt).first()
         if existing:
+            skipped.append({
+                "full_path": actual_path,
+                "reason": "already_exists",
+                "task_id": existing.id,
+                "status": existing.status,
+            })
             continue
 
         file_id = f_info.get("file_id") or str(uuid.uuid4())
@@ -205,10 +218,22 @@ async def batch_create_tasks(
             background_tasks.add_task(processor.process_task, file_id)
             created_ids.append(file_id)
         except Exception as e:
+            import traceback
             print(f"Error creating batch task for {actual_path}: {e}")
+            traceback.print_exc()
             db.rollback()
+            skipped.append({
+                "full_path": actual_path,
+                "reason": "error",
+                "error": f"{type(e).__name__}: {e}",
+            })
 
-    return {"success": True, "count": len(created_ids), "task_ids": created_ids}
+    return {
+        "success": True,
+        "count": len(created_ids),
+        "task_ids": created_ids,
+        "skipped": skipped,
+    }
 
 
 @router.post("/identify-batch")

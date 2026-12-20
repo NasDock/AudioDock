@@ -1,6 +1,9 @@
 fastapi
 uvicorn
-sqlmodel
+# sqlmodel/sqlalchemy 加版本上限：sqlalchemy 2.1 起 datetime 字段要求带时区，
+# 升级大版本前需回归检查 models.py 与任务创建流程
+sqlmodel<0.1
+sqlalchemy<2.2
 aiofiles
 aiohttp
 websockets
