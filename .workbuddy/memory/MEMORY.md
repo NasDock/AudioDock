@@ -49,6 +49,10 @@
 - 目标离线服务端暂存流转 10min 补投；端侧兜底 REST `POST /user/devices/transfer`；ack 三态不重发。生效顺序：ws build → api 重启 → vite 重启 → 各端重连。
 
 ## harmony（ArkTS）
+- **debug 全局化（2026-12-23）**：全局开关 `APP_DEBUG` / `APP_RELEASE` 唯一入口在 `common/audiodock_common/src/main/ets/common/AppBuild.ets`（`import { DEBUG } from 'BuildProfile'` 派生，值随 `-p buildMode=debug|release` 自动变）；其它模块一律 import 它，禁止直接 `import 'BuildProfile'`。模块目录下的 `BuildProfile.ets` 是 hvigor 构建产物，已 gitignore + 移出索引，不用再手工维护/还原。
+- 打包入口统一为 `bash scripts/harmony-build.sh release|debug`：自动对齐 `AppScope/app.json5` 的 `app.debug`、`build-profile.json5` 的 `products[].signingConfig`（release→release 签名 / debug→default 签名）与 `buildMode`，release 出 hap + 签名 .app（module 模式 assembleHap + project 模式 assembleApp 分开跑）。配置改写走 `scripts/harmony/build-config.mjs`（app-debug / signing / restore-sdk），只动目标字段，不会像旧的 `git checkout --` 那样把刚换好的签名冲掉。
+- `scripts/harmony-cleanup.sh` 改为定点还原 hvigor 降级的 compatibleSdkVersion/targetSdkVersion（不再 git checkout 整份，也不再管 BuildProfile.ets）。
+- EntryAbility 的 `dumpSelfBundleInfo()`（接口落点探测）改用 `if (APP_DEBUG)` 守卫，正式包自动跳过，不用再"提交前手动注释"。
 - 构建：`DEVECO_SDK_HOME=<DevEco>/Contents/sdk`，`env -u NODE_OPTIONS`，`cd apps/harmony && hvigorw --mode module -p product=default -p module=entry@default assembleHap --no-daemon`；构建后跑 `scripts/harmony-cleanup.sh`。
 - 禁对象 spread/`as const`/indexed access；FontWeight 六种；@Builder 无 const/if；8 位 hex=`#AARRGGBB`；悬浮用 Stack 兄弟层 + hitTestBehavior(None)。
 - LRCParser.time 是**毫秒**（mobile 是秒）。小部件 preferences `audiodock_kv` 用 getFresh/getJSONFresh；卡片只认 data: URI，>80KB 封面压缩；播控必须 call 事件。

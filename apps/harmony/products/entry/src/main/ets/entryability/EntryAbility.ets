@@ -5,7 +5,7 @@ import Want from '@ohos.app.ability.Want';
 import { window } from '@kit.ArkUI';
 import router from '@ohos.router';
 import { bundleManager, ConfigurationConstant, Configuration } from '@kit.AbilityKit';
-import { Logger, getSelfBundleInfo, getSelfAppVersion } from 'audiodock_common';
+import { Logger, getSelfBundleInfo, getSelfAppVersion, APP_DEBUG } from 'audiodock_common';
 import { kvStore, fileCache, rdbStore } from 'features_storage';
 import { httpClient, setPlusAuthToken, trackingService } from 'features_network';
 import { getOrCreateDeviceId } from '../utils/device';
@@ -91,10 +91,14 @@ export default class EntryAbility extends UIAbility {
       Logger.w(TAG, `widgetBridge.refreshAll: ${e.message}`);
     });
 
-    // ===== 接口落点探测（debug only）=====
+    // ===== 接口落点探测（仅 debug 包执行）=====
     // 通过 bundleManager.getBundleInfoForSelf 验证 common/audiodock_common 工具函数链路通到 entry。
     // fire-and-forget，不阻塞冷启动；失败仅打日志，不影响业务流程。
-    this.dumpSelfBundleInfo();
+    // APP_DEBUG 由构建模式决定（buildMode=release → false），正式包自动跳过，
+    // 不需要再靠“提交前手动注释”来关掉。
+    if (APP_DEBUG) {
+      this.dumpSelfBundleInfo();
+    }
 
     // 处理桌面小部件拉起的深链（audiodock://widget/...）
     this.handleWidgetDeepLink(want);
@@ -324,7 +328,7 @@ export default class EntryAbility extends UIAbility {
 
   /**
    * 接口落点探测：从 audiodock_common 调用 bundleManager.getBundleInfoForSelf 并打印摘要。
-   * 仅 debug 阶段使用，提交前可注释或加 release 开关。
+   * 仅 debug 包执行（调用方用 APP_DEBUG 守卫），release 包不会触发。
    */
   private dumpSelfBundleInfo(): void {
     getSelfAppVersion()

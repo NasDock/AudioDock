@@ -10,6 +10,6 @@
     "minAPIVersion": 12,
     "targetAPIVersion": 19,
     "apiReleaseType": "Release1",
-    "debug": true
+    "debug": false
   }
 }

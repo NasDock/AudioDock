@@ -1,5 +1,10 @@
 # HarmonyOS build outputs
 build/
+
+# hvigor 生成的模块级 BuildProfile.ets：每次构建都会被改写（debug/release 切换），
+# 属于构建产物，不入库。全局 debug 开关见
+# apps/harmony/common/audiodock_common/src/main/ets/common/AppBuild.ets
+BuildProfile.ets
 *.har
 .hvigor/
 .idea/
