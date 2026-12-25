@@ -13,6 +13,7 @@ import {
   StatRow,
   StatTile,
   VerticalBars,
+  type ReportEntrance,
 } from "./cards";
 import {
   formatDateTime,
@@ -25,8 +26,15 @@ import {
 
 export interface ReportPageDescriptor {
   key: string;
-  /** paletteIndex 由渲染方传入实际页序，保证每页一个柔彩底色 */
-  render: (opts: { showCover: boolean; paletteIndex: number }) => React.ReactNode;
+  /**
+   * paletteIndex 由渲染方传入实际页序，保证每页一个柔彩底色。
+   * entrance 控制入场递进动画：pending 未进入（停在起点）/ play 已进入（播一次）/ off 导出不播。
+   */
+  render: (opts: {
+    showCover: boolean;
+    paletteIndex: number;
+    entrance?: ReportEntrance;
+  }) => React.ReactNode;
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -126,8 +134,8 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
 
   pages.push({
     key: "cover",
-    render: ({ paletteIndex }) => (
-      <ReportPageShell paletteIndex={paletteIndex}>
+    render: ({ paletteIndex, entrance }) => (
+      <ReportPageShell paletteIndex={paletteIndex} entrance={entrance}>
         <PageKicker>AUDIODOCK · 年度收听报告</PageKicker>
         <CoverYear year={report.year} />
         <CoverSubtitle>
@@ -145,8 +153,8 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
     const totalDays = Math.floor(report.totals.listenMs / 86400000);
     pages.push({
       key: "totals",
-      render: ({ paletteIndex }) => (
-        <ReportPageShell paletteIndex={paletteIndex}>
+      render: ({ paletteIndex, entrance }) => (
+        <ReportPageShell paletteIndex={paletteIndex} entrance={entrance}>
           <PageKicker>这一年</PageKicker>
           <PageTitle>
             你一共听了{"\n"}
@@ -171,8 +179,8 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
     if (monthlyValues.some((value) => value > 0)) {
       pages.push({
         key: "monthly",
-        render: ({ paletteIndex }) => (
-          <ReportPageShell paletteIndex={paletteIndex}>
+        render: ({ paletteIndex, entrance }) => (
+          <ReportPageShell paletteIndex={paletteIndex} entrance={entrance}>
             <PageKicker>月度趋势</PageKicker>
             <PageTitle>听歌最多的月份</PageTitle>
             <PageNarrative>
@@ -197,8 +205,8 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
     if (hourlyValues.some((value) => value > 0)) {
       pages.push({
         key: "hourly",
-        render: ({ paletteIndex }) => (
-          <ReportPageShell paletteIndex={paletteIndex}>
+        render: ({ paletteIndex, entrance }) => (
+          <ReportPageShell paletteIndex={paletteIndex} entrance={entrance}>
             <PageKicker>收听时段</PageKicker>
             <PageTitle>一天里，你什么时候在听</PageTitle>
             <PageNarrative>
@@ -225,8 +233,8 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
       const peakWeekday = weekdayItems.reduce((a, b) => (b.value > a.value ? b : a));
       pages.push({
         key: "weekday",
-        render: ({ paletteIndex }) => (
-          <ReportPageShell paletteIndex={paletteIndex}>
+        render: ({ paletteIndex, entrance }) => (
+          <ReportPageShell paletteIndex={paletteIndex} entrance={entrance}>
             <PageKicker>星期分布</PageKicker>
             <PageTitle>{peakWeekday.label}听得最多</PageTitle>
             <HorizontalBars items={weekdayItems} />
@@ -239,8 +247,8 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
   if (report.topAlbums.length > 0) {
     pages.push({
       key: "topAlbums",
-      render: ({ showCover, paletteIndex }) => (
-        <ReportPageShell paletteIndex={paletteIndex}>
+      render: ({ showCover, paletteIndex, entrance }) => (
+        <ReportPageShell paletteIndex={paletteIndex} entrance={entrance}>
           <PageKicker>专辑</PageKicker>
           <PageTitle>最常听的专辑</PageTitle>
           <View style={styles.list}>
@@ -264,8 +272,8 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
   if (report.topArtists.length > 0) {
     pages.push({
       key: "topArtists",
-      render: ({ paletteIndex }) => (
-        <ReportPageShell paletteIndex={paletteIndex}>
+      render: ({ paletteIndex, entrance }) => (
+        <ReportPageShell paletteIndex={paletteIndex} entrance={entrance}>
           <PageKicker>艺人</PageKicker>
           <PageTitle>{isLegacy ? "常听的艺人" : "最常听的艺人"}</PageTitle>
           <View style={styles.list}>
@@ -294,8 +302,8 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
   if (report.topTracks.length > 0) {
     pages.push({
       key: "topTracks",
-      render: ({ showCover, paletteIndex }) => (
-        <ReportPageShell paletteIndex={paletteIndex}>
+      render: ({ showCover, paletteIndex, entrance }) => (
+        <ReportPageShell paletteIndex={paletteIndex} entrance={entrance}>
           <PageKicker>单曲</PageKicker>
           <PageTitle>{report.tracksUnordered ? "常听的单曲" : "最常听的单曲"}</PageTitle>
           <View style={styles.list}>
@@ -323,8 +331,8 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
   if (report.byType.length > 0) {
     pages.push({
       key: "composition",
-      render: ({ paletteIndex }) => (
-        <ReportPageShell paletteIndex={paletteIndex}>
+      render: ({ paletteIndex, entrance }) => (
+        <ReportPageShell paletteIndex={paletteIndex} entrance={entrance}>
           <PageKicker>构成</PageKicker>
           <PageTitle>你都在听什么</PageTitle>
           <HorizontalBars
@@ -344,8 +352,8 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
   if (firstAlbum || latestNightTrack || earliestMorningTrack) {
     pages.push({
       key: "extremes",
-      render: ({ paletteIndex }) => (
-        <ReportPageShell paletteIndex={paletteIndex}>
+      render: ({ paletteIndex, entrance }) => (
+        <ReportPageShell paletteIndex={paletteIndex} entrance={entrance}>
           <PageKicker>年度之最</PageKicker>
           <PageTitle>属于你的几个瞬间</PageTitle>
           {!!firstAlbum && (
@@ -388,8 +396,8 @@ export const buildReportPages = (report: AnnualReport): ReportPageDescriptor[] =
 
   pages.push({
     key: "notes",
-    render: ({ paletteIndex }) => (
-      <ReportPageShell paletteIndex={paletteIndex}>
+    render: ({ paletteIndex, entrance }) => (
+      <ReportPageShell paletteIndex={paletteIndex} entrance={entrance}>
         <PageKicker>关于这份报告</PageKicker>
         <PageTitle>数据说明</PageTitle>
         <NoteList notes={report.notes} />

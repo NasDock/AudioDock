@@ -42,6 +42,8 @@ export default function AnnualReportScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
+  /** 已进入过的页（粘性）：入场递进动画只播一次，回到该页保持终态不重播 */
+  const [revealed, setRevealed] = useState<Record<number, boolean>>({});
   const [pageHeight, setPageHeight] = useState(0);
   const [saving, setSaving] = useState(false);
   const [renderLong, setRenderLong] = useState(false);
@@ -82,6 +84,11 @@ export default function AnnualReportScreen() {
   }, [load]);
 
   const pages = useMemo(() => (report ? buildReportPages(report) : []), [report]);
+
+  // 当前页首次进入时标记为已揭示：入场动画只播一次，回到该页保持终态
+  useEffect(() => {
+    setRevealed((prev) => (prev[pageIndex] ? prev : { ...prev, [pageIndex]: true }));
+  }, [pageIndex]);
 
   // ---- BGM：进入时播放最常听的一首歌，可关闭 ----
   const stopBgm = useCallback(async () => {
@@ -259,7 +266,11 @@ export default function AnnualReportScreen() {
               }}
               collapsable={false}
             >
-              {page.render({ showCover: true, paletteIndex: index })}
+              {page.render({
+                showCover: true,
+                paletteIndex: index,
+                entrance: revealed[index] ? "play" : "pending",
+              })}
             </View>
           ))}
         </ScrollView>
@@ -277,7 +288,8 @@ export default function AnnualReportScreen() {
         >
           {pages.map((page, index) => (
             <View key={page.key} style={{ height: pageHeight }}>
-              {page.render({ showCover: false, paletteIndex: index })}
+              {/* 导出长图直接渲染终态，不播入场动画 */}
+              {page.render({ showCover: false, paletteIndex: index, entrance: "off" })}
             </View>
           ))}
         </View>

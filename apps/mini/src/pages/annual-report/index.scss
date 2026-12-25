@@ -150,6 +150,64 @@
   border-radius: 6rpx 6rpx 0 0;
 }
 
+/* 入场递进：未进入过的页停在动画起点，进入后逐项播放一次；
+   both 填充让动画结束保持终态，离开当前页不回落。 */
+.ar-bar-grow {
+  transform-origin: bottom center;
+  transform: scaleY(0);
+}
+
+.ar-hbar-grow {
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+.ar-list-item {
+  opacity: 0;
+  transform: translateY(16rpx);
+}
+
+.ar-page-active .ar-bar-grow {
+  animation: arBarGrow 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ar-page-active .ar-hbar-grow {
+  animation: arHBarGrow 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ar-page-active .ar-list-item {
+  animation: arListIn 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes arBarGrow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes arHBarGrow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes arListIn {
+  from {
+    opacity: 0;
+    transform: translateY(16rpx);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .ar-hbars {
   display: flex;
   flex-direction: column;

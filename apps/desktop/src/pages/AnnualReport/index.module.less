@@ -164,6 +164,79 @@
   min-height: 2px;
 }
 
+/* 入场递进：未进入过的页停在动画起点，进入后逐项播放一次；
+   animation-fill-mode: both 让动画结束后保持终态，离开当前页不会回落。 */
+.barGrow {
+  transform-origin: bottom center;
+  transform: scaleY(0);
+}
+
+.hbarGrow {
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+.listItem {
+  opacity: 0;
+  transform: translateY(16px);
+}
+
+.pageActive .barGrow {
+  animation: arBarGrow 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pageActive .hbarGrow {
+  animation: arHBarGrow 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pageActive .listItem {
+  animation: arListIn 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes arBarGrow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes arHBarGrow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes arListIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barGrow,
+  .hbarGrow,
+  .listItem {
+    opacity: 1;
+    transform: none;
+  }
+
+  .pageActive .barGrow,
+  .pageActive .hbarGrow,
+  .pageActive .listItem {
+    animation: none;
+  }
+}
+
 .hbars {
   display: flex;
   flex-direction: column;

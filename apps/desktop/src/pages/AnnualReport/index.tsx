@@ -23,6 +23,8 @@ const AnnualReportPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
+  /** 已进入过的页（粘性）：入场递进动画只播一次，回到该页保持终态不重播 */
+  const [revealed, setRevealed] = useState<Record<number, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [bgmPlaying, setBgmPlaying] = useState(false);
   const [bgmMuted, setBgmMuted] = useState(false);
@@ -60,6 +62,11 @@ const AnnualReportPage: React.FC = () => {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // 当前页首次进入时标记为已揭示：动画只播一次，回到该页保持终态不重播
+  useEffect(() => {
+    setRevealed((prev) => (prev[pageIndex] ? prev : { ...prev, [pageIndex]: true }));
+  }, [pageIndex]);
 
   const goToPage = useCallback(
     (index: number) => {
@@ -201,7 +208,11 @@ const AnnualReportPage: React.FC = () => {
           {pages.map((page, index) => {
             const current = PAGE_PALETTES[index % PAGE_PALETTES.length];
             return (
-              <section key={page.key} className={styles.page} style={{ backgroundColor: current.bg }}>
+              <section
+                key={page.key}
+                className={`${styles.page} ${revealed[index] ? styles.pageActive : ""}`}
+                style={{ backgroundColor: current.bg }}
+              >
                 <div className={styles.glowTop} style={{ backgroundColor: current.glow }} />
                 <div className={styles.glowBottom} style={{ backgroundColor: current.glow }} />
                 <div className={styles.pageInner}>
@@ -257,7 +268,7 @@ const AnnualReportPage: React.FC = () => {
                           return (
                             <div key={i} className={styles.barSlot}>
                               <div
-                                className={styles.bar}
+                                className={`${styles.bar} ${styles.barGrow}`}
                                 style={{
                                   height: Math.max(value > 0 ? 4 : 2, (value / max) * 172),
                                   backgroundColor:
@@ -266,6 +277,7 @@ const AnnualReportPage: React.FC = () => {
                                       : value > 0
                                         ? current.sub
                                         : current.bar,
+                                  animationDelay: `${i * 24}ms`,
                                 }}
                               />
                             </div>
@@ -295,13 +307,14 @@ const AnnualReportPage: React.FC = () => {
                             </span>
                             <div className={styles.hbarTrack} style={{ backgroundColor: current.bar }}>
                               <div
-                                className={styles.hbarFill}
+                                className={`${styles.hbarFill} ${styles.hbarGrow}`}
                                 style={{
                                   width: `${Math.max(
                                     item.value > 0 ? 2 : 0,
                                     (item.value / max) * 100,
                                   )}%`,
                                   backgroundColor: current.accent,
+                                  animationDelay: `${i * 70}ms`,
                                 }}
                               />
                             </div>
@@ -319,8 +332,11 @@ const AnnualReportPage: React.FC = () => {
                       {page.ranks.map((row, i) => (
                         <div
                           key={`${row.title}-${i}`}
-                          className={styles.rankRow}
-                          style={{ borderBottomColor: current.divider }}
+                          className={`${styles.rankRow} ${styles.listItem}`}
+                          style={{
+                            borderBottomColor: current.divider,
+                            animationDelay: `${i * 70}ms`,
+                          }}
                         >
                           {row.showIndex && (
                             <span
