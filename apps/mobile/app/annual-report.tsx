@@ -105,7 +105,9 @@ export default function AnnualReportScreen() {
   }, []);
 
   const startBgm = useCallback(async () => {
-    const track = report?.topTracks?.[0];
+    const track =
+      report?.bgmTrack ??
+      report?.topTracks?.find((item) => item.type === "MUSIC" && item.trackId !== null);
     if (!track?.trackId) return;
     try {
       await stopBgm();
@@ -133,7 +135,7 @@ export default function AnnualReportScreen() {
   // - 用户主动关闭过就不再自动开
   // - 主播放器正在播时不抢音频焦点（避免把用户的歌切掉），点 BGM 按钮才强制播
   useEffect(() => {
-    if (!report || bgmMuted || !report.topTracks.some((track) => !!track.trackId)) return;
+    if (!report || bgmMuted) return;
     let cancelled = false;
     (async () => {
       try {

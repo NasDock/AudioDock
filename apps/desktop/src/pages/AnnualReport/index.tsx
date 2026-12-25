@@ -101,7 +101,9 @@ const AnnualReportPage: React.FC = () => {
   }, []);
 
   const startBgm = useCallback(async () => {
-    const track = report?.topTracks?.[0];
+    const track =
+      report?.bgmTrack ??
+      report?.topTracks?.find((item) => item.type === "MUSIC" && item.trackId !== null);
     if (!track?.trackId) return;
     try {
       stopBgm();
@@ -126,7 +128,6 @@ const AnnualReportPage: React.FC = () => {
 
   useEffect(() => {
     if (!report || bgmMuted) return;
-    if (!report.topTracks.some((track) => !!track.trackId)) return;
     if (usePlayerStore.getState().isPlaying) return;
     void startBgm();
     // 只在报告加载完成后尝试一次
