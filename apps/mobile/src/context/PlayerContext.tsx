@@ -12,6 +12,7 @@ import {
   getTrackHistory,
   getRecommendedTracks,
   getTrackLyrics,
+  searchTracks,
   playEventRecorder,
   reportAudiobookProgress
 } from "@soundx/services";
@@ -91,6 +92,13 @@ export enum PlayMode {
 const PLAYBACK_MODE_KEY = "playerPlaybackMode";
 const RADIO_PLAYBACK_MODE_KEY = "playerRadioPlaybackMode";
 const LEGACY_PLAY_MODE_KEY = "playMode";
+const ADOPTED_METADATA_TRACK_CREATED_AT = new Date(0).toISOString();
+
+// 原生接管兜底对象可能被快照带到下一次 JS 恢复。纪元时间戳只用于
+// 识别这类瘦身曲目，正常接口曲目即使使用 HTTP path 也不会进入补齐分支。
+const isAdoptedMetadataTrack = (track: Track) =>
+  track.createdAt === ADOPTED_METADATA_TRACK_CREATED_AT &&
+  /^https?:\/\//.test(track.path || "");
 
 /**
  * 播放事件上报的本地存储适配。
@@ -364,6 +372,10 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   // 事件时（原生队列错位的典型症状），自愈重建，避免永久"加载中"。
   const loadingWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const knownTrackByIdRef = React.useRef<Map<string, Track>>(new Map());
+  // 无快照接管时，原生 RNTP metadata 只能还原播放字段。记录这些瘦身曲目，
+  // 当前曲目切换后再按 ID 补齐业务字段，避免音质、歌词等持续停在回退状态。
+  const adoptedMetadataOnlyTrackIdsRef = React.useRef<Set<string>>(new Set());
+  const adoptedMetadataHydrationInFlightRef = React.useRef<Set<string>>(new Set());
   // 音质设置快照 ref：playTrack/playTrackList 可能被 widget/同步事件等
   // 旧闭包调用，用 ref 保证起播时总能拿到最新的内/外网音质设置。
   const qualitySettingsRef = React.useRef({
@@ -480,6 +492,51 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     preDownloadedIdsRef.current.clear();
     setTrackList(tracks);
   }, []);
+
+  // 原生接管先立即显示 metadata，后台只补当前曲目的完整业务字段。
+  // 自然连播到下一首时同一 effect 会继续补，不为整个原生队列批量发请求。
+  useEffect(() => {
+    const track = currentTrack;
+    if (!track || !track.name) return;
+    const id = String(track.id);
+    const metadataOnly =
+      adoptedMetadataOnlyTrackIdsRef.current.has(id) ||
+      isAdoptedMetadataTrack(track);
+    if (
+      !metadataOnly ||
+      adoptedMetadataHydrationInFlightRef.current.has(id)
+    ) {
+      return;
+    }
+
+    adoptedMetadataOnlyTrackIdsRef.current.add(id);
+    const sourceType = getCurrentSourceType();
+    adoptedMetadataHydrationInFlightRef.current.add(id);
+    searchTracks(track.name, track.type, 50)
+      .then((res) => {
+        if (sourceType !== getCurrentSourceType()) return;
+        const fullTrack = res.data?.find((item) => String(item.id) === id);
+        if (!fullTrack) return;
+
+        adoptedMetadataOnlyTrackIdsRef.current.delete(id);
+        knownTrackByIdRef.current.set(id, fullTrack);
+        const latestQueue = trackListRef.current;
+        if (latestQueue.some((item) => String(item.id) === id)) {
+          setTrackListState(
+            latestQueue.map((item) => (String(item.id) === id ? fullTrack : item)),
+          );
+        }
+        if (String(currentTrackRef.current?.id) === id) {
+          setCurrentTrackState(fullTrack);
+        }
+      })
+      .catch((error) => {
+        console.warn("[Player] 补齐原生接管曲目失败", error);
+      })
+      .finally(() => {
+        adoptedMetadataHydrationInFlightRef.current.delete(id);
+      });
+  }, [currentTrack, setCurrentTrackState, setTrackListState]);
 
   const getActiveTrackFromQueue = async (
     index: number,
@@ -1793,6 +1850,108 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
+  /**
+   * JS/UI 进程被系统回收后，原生播放服务可能仍在续播。此时原生队列才是
+   * 实时真相，持久化快照只负责补齐业务字段，不能再 setQueue/skip/seekTo
+   * 把原生当前曲目和进度覆盖回上次保存的位置。
+   */
+  const restoreNativePlayback = async (
+    targetMode: string,
+    shouldAdopt: boolean,
+    savedState?: {
+      currentTrack?: Track;
+      trackList?: Track[];
+    },
+  ): Promise<boolean> => {
+    if (!shouldAdopt) return false;
+
+    try {
+      const [nativeQueue, activeIndex, playback] = await Promise.all([
+        TrackPlayer.getQueue(),
+        TrackPlayer.getActiveTrackIndex(),
+        TrackPlayer.getPlaybackState(),
+      ]);
+      if (activeIndex === undefined) return false;
+
+      const nativeActive = await TrackPlayer.getActiveTrack();
+      if (!nativeActive || nativeActive.id === undefined || nativeActive.id === null) {
+        return false;
+      }
+
+      const savedById = new Map<string, Track>();
+      for (const track of savedState?.trackList || []) {
+        savedById.set(String(track.id), track);
+      }
+      if (savedState?.currentTrack) {
+        savedById.set(String(savedState.currentTrack.id), savedState.currentTrack);
+      }
+
+      // 原生队列可能比持久化的 ±50 首窗口更长，也可能已在后台自动切到
+      // 窗口外的曲目。按原生队列顺序恢复业务列表，未知曲目用 RNTP 元数据
+      // 兜底；后续 playNext/playPrevious 和 ActiveTrackChanged 都按 ID 对齐，
+      // 不把持久化窗口下标误当成原生队列下标。
+      const toBusinessTrack = (nativeTrack: any): Track => {
+        const id = String(nativeTrack.id);
+        const known = savedById.get(id) || knownTrackByIdRef.current.get(id);
+        if (known && !isAdoptedMetadataTrack(known)) {
+          adoptedMetadataOnlyTrackIdsRef.current.delete(id);
+          return known;
+        }
+        adoptedMetadataOnlyTrackIdsRef.current.add(id);
+        if (known) return known;
+
+        const type =
+          nativeTrack.type === TrackType.AUDIOBOOK || targetMode === "AUDIOBOOK"
+            ? TrackType.AUDIOBOOK
+            : TrackType.MUSIC;
+        return {
+          id: nativeTrack.id,
+          name: nativeTrack.title || nativeTrack.name || "",
+          path: nativeTrack.url || "",
+          artist: nativeTrack.artist || "",
+          album: nativeTrack.album || "",
+          cover: typeof nativeTrack.artwork === "string" ? nativeTrack.artwork : null,
+          duration: nativeTrack.duration ?? null,
+          lyrics: null,
+          index: null,
+          type,
+          createdAt: ADOPTED_METADATA_TRACK_CREATED_AT,
+        } as Track;
+      };
+
+      const businessQueue = nativeQueue.length
+        ? nativeQueue.map((track) => toBusinessTrack(track))
+        : [toBusinessTrack(nativeActive)];
+      const activeId = String(nativeActive.id);
+      const activeTrack =
+        businessQueue.find((track) => String(track.id) === activeId) ||
+        toBusinessTrack(nativeActive);
+
+      setTrackListState(businessQueue);
+      setCurrentTrackState(activeTrack);
+      setIsPlaying(playback.state === State.Playing);
+      setIsLoading(
+        playback.state === State.Buffering || playback.state === State.Loading,
+      );
+      userPausedRef.current = playback.state === State.Paused;
+      // 接管已经在播放/缓冲的原生服务不属于“恢复时自动出声”，后续连播
+      // 仍需保持原有兜底；暂停/就绪状态则继续禁止任何自动补播。
+      suppressAutoResumeRef.current = !(
+        playback.state === State.Playing ||
+        playback.state === State.Buffering ||
+        playback.state === State.Loading
+      );
+
+      await updatePlayerCapabilities(activeTrack);
+      await syncMediaControlCenterState();
+      syncArtworkToActiveTrack(activeTrack).catch(() => {});
+      return true;
+    } catch (error) {
+      console.warn("[Player] Failed to adopt native playback state", error);
+      return false;
+    }
+  };
+
   const loadPlaybackState = async (targetMode: string, restorePlayMode = false) => {
     if (!isSetup) return;
     // 状态恢复只重建队列/进度，期间及恢复后禁止兜底逻辑自动补播，
@@ -1816,6 +1975,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
         if (state.playbackRate) {
           setPlaybackRateState(state.playbackRate);
         }
+        if (await restoreNativePlayback(targetMode, restorePlayMode, state)) return;
         if (state.currentTrack) {
           const list = savedList.length > 0 ? savedList : [state.currentTrack];
           const activeIndex = Math.max(
@@ -1917,12 +2077,17 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
           await TrackPlayer.reset();
         }
       } else {
+        // 持久化快照可能尚未写入或已被系统清理，但原生服务仍可能在续播；
+        // 初始恢复同样先接管原生实时状态，不能无条件 reset 把音乐停掉。
+        if (await restoreNativePlayback(targetMode, restorePlayMode)) return;
         setCurrentTrackState(null);
         setTrackListState([]);
         await TrackPlayer.reset();
       }
     } catch (e) {
       console.error("Failed to load playback state", e);
+      // 快照读取/解析失败不代表原生没有活动曲目，清空前再做一次接管兜底。
+      if (await restoreNativePlayback(targetMode, restorePlayMode)) return;
       setCurrentTrackState(null);
       setTrackListState([]);
       try {

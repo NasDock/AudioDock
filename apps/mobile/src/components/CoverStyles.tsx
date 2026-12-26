@@ -12,9 +12,10 @@
  * 封面统一走 ProgressiveImage（带 headers，飞牛鉴权可用）。
  * square/vinyl 两种原有样式不在此文件，仍由 player.tsx 直接渲染。
  */
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
+  AppState,
   Easing,
   LayoutChangeEvent,
   StyleSheet,
@@ -35,6 +36,7 @@ import {
   ensureVisualizerStarted,
   resetVisualizerForTrack,
   sampleRealtimeRhythm,
+  suspendVisualizer,
 } from "../services/audioVisualizer";
 import {
   hasEnvelopeRhythm,
@@ -60,6 +62,8 @@ interface ArtProps {
   trackId?: number | string;
   /** 播放位置秒（~1Hz 更新）：包络模式按位置采样，rAF 内做插值补偿 */
   positionSec?: number;
+  /** mini 等小尺寸复用时关闭逐帧动画，保留同一皮肤的静态外观；默认保持原动效 */
+  animated?: boolean;
 }
 
 /** SVG Defs 的 id 必须每个实例唯一：横屏封面轮播会同时挂载多个 */
@@ -138,9 +142,10 @@ export const CdCover: React.FC<ArtProps> = ({
   headers,
   size,
   isPlaying,
+  animated = true,
   onLayout,
 }) => {
-  const rotate = useSpin(isPlaying, 8000);
+  const rotate = useSpin(isPlaying && animated, 8000);
   const svgId = useSvgId();
   const c = size / 2;
 
@@ -179,11 +184,12 @@ export const CassetteCover: React.FC<ArtProps> = ({
   headers,
   size,
   isPlaying,
+  animated = true,
   accentColor,
   onLayout,
   title,
 }) => {
-  const spin = useSpin(isPlaying, 3200);
+  const spin = useSpin(isPlaying && animated, 3200);
   const svgId = useSvgId();
   const accent = accentColor ?? FALLBACK_ACCENT;
   // 外壳 = 主题色压暗，标签 = 主题色提亮到近白，转轴 = 主题色提亮，辐条 = 主题色压暗
@@ -393,6 +399,16 @@ const ringSlot = (i: number, total: number, bandCount: number) => {
   return { deg: ((i + 0.5) * 360) / total, band };
 };
 
+const BAR_SLOTS = Array.from({ length: AMBIENT_BARS }, (_, i) =>
+  ringSlot(i, AMBIENT_BARS, HALF_BARS),
+);
+const RAY_SLOTS = Array.from({ length: AMBIENT_RAYS }, (_, i) =>
+  ringSlot(i, AMBIENT_RAYS, HALF_BARS),
+);
+// JS driver 的 81 路 Animated.Value 不必按屏幕 60/120Hz 全量刷新；
+// 30fps 保留连续律动，同时把 JS 提交量减半，给进度、按钮和 Modal 留出执行空间。
+const AMBIENT_FRAME_INTERVAL = 1000 / 30;
+
 export const AmbientCover: React.FC<ArtProps> = ({
   uri,
   placeholderUri,
@@ -403,8 +419,16 @@ export const AmbientCover: React.FC<ArtProps> = ({
   title,
   trackId,
   positionSec,
+  animated = true,
   onLayout,
 }) => {
+  const [appActive, setAppActive] = useState(AppState.currentState === "active");
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      setAppActive(state === "active");
+    });
+    return () => subscription.remove();
+  }, []);
   const svgId = useSvgId();
   const accent = accentColor ?? FALLBACK_ACCENT;
   const primary = rgbStr(accent);
@@ -443,6 +467,7 @@ export const AmbientCover: React.FC<ArtProps> = ({
   );
   const timeRef = useRef(0);
   const lastTsRef = useRef(0);
+  const bandEnergies = useRef<number[]>(Array.from({ length: HALF_BARS }, () => 0)).current;
   // 播放位置锚点：positionSec ~1Hz 更新，rAF 内按墙钟插值出 50ms 级估计位置
   const posAnchorRef = useRef({ pos: positionSec ?? 0, at: Date.now() });
   useEffect(() => {
@@ -450,15 +475,15 @@ export const AmbientCover: React.FC<ArtProps> = ({
   }, [positionSec]);
   // 切歌重置真实频谱的平滑/拍点基线（seed 随曲目变化）
   useEffect(() => {
-    resetVisualizerForTrack();
-  }, [seed]);
+    if (animated) resetVisualizerForTrack();
+  }, [animated, seed]);
   // 切歌异步拉服务端节奏包络（绝不阻塞播放）；拉到前走实时/合成回退链
   useEffect(() => {
-    if (trackId != null) void loadRhythmForTrack(trackId);
-  }, [trackId]);
+    if (animated && trackId != null) void loadRhythmForTrack(trackId);
+  }, [animated, trackId]);
   useEffect(() => {
-    if (!isPlaying) {
-      lastTsRef.current = 0; // 暂停停帧，恢复时避免一次大跳
+    if (!animated || !isPlaying || !appActive) {
+      lastTsRef.current = 0; // 暂停/后台停帧，恢复时避免一次大跳
       return;
     }
     // 实时 Visualizer 只是兜底：优先等服务端包络，没有包络才弹录音权限
@@ -474,6 +499,13 @@ export const AmbientCover: React.FC<ArtProps> = ({
     }
     let raf = 0;
     const frame = (ts: number) => {
+      if (
+        lastTsRef.current !== 0 &&
+        ts - lastTsRef.current < AMBIENT_FRAME_INTERVAL
+      ) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       const dt = lastTsRef.current === 0 ? 0.016 : Math.min(0.05, (ts - lastTsRef.current) / 1000);
       lastTsRef.current = ts;
       const t = (timeRef.current += dt);
@@ -486,18 +518,17 @@ export const AmbientCover: React.FC<ArtProps> = ({
       const rt = env ? null : sampleRealtimeRhythm(HALF_BARS);
       const live = env ?? rt;
       const fallbackBeat = live ? 0 : beatEnvelope(t, seed);
-      const energy = (raw: number) =>
-        live ? raw : energyWithBeatFloor(raw, fallbackBeat);
-      for (let i = 0; i < AMBIENT_BARS; i++) {
-        const { band } = ringSlot(i, AMBIENT_BARS, HALF_BARS);
+
+      // 同一频段会被左右镜像条和放射线重复引用，每帧只计算一次，保持原映射不变。
+      for (let band = 0; band < HALF_BARS; band++) {
         const raw = live ? live.bars[band] : barEnergy(t, seed, band, HALF_BARS);
-        bars[i].setValue(energy(raw));
+        bandEnergies[band] = live ? raw : energyWithBeatFloor(raw, fallbackBeat);
       }
-      // 24 束放射光线：从 HALF_BARS 段里抽样，同频段体系
+      for (let i = 0; i < AMBIENT_BARS; i++) {
+        bars[i].setValue(bandEnergies[BAR_SLOTS[i].band]);
+      }
       for (let i = 0; i < AMBIENT_RAYS; i++) {
-        const { band } = ringSlot(i, AMBIENT_RAYS, HALF_BARS);
-        const raw = live ? live.bars[band] : barEnergy(t, seed, band, HALF_BARS);
-        rays[i].setValue(energy(raw));
+        rays[i].setValue(bandEnergies[RAY_SLOTS[i].band]);
       }
       // 封面呼吸：只取低频段能量（单路全局混音无声道分离），不解析人声、不混拍点
       breathe.setValue(live ? live.bars[0] : beatEnvelope(t, seed, 0.15));
@@ -508,8 +539,10 @@ export const AmbientCover: React.FC<ArtProps> = ({
       cancelled = true;
       cancelAnimationFrame(raf);
       lastTsRef.current = 0;
+      // 只有主封面拥有原生捕获生命周期；皮肤弹窗的第二个预览不能停掉主封面采样。
+      if (trackId != null) suspendVisualizer();
     };
-  }, [isPlaying, seed, trackId, bars, rays, breathe]);
+  }, [animated, isPlaying, appActive, seed, trackId, bars, rays, breathe, bandEnergies]);
 
   const radius = size * 0.433; // 频谱环半径（demo 186/430）
   const barW = Math.max(1.5, size * 0.007);
@@ -532,7 +565,7 @@ export const AmbientCover: React.FC<ArtProps> = ({
               top: c - rayH / 2,
               width: rayW,
               height: rayH,
-              transform: [{ rotate: `${ringSlot(i, AMBIENT_RAYS, HALF_BARS).deg.toFixed(2)}deg` }, { translateY: -rayRadius }],
+              transform: [{ rotate: `${RAY_SLOTS[i].deg.toFixed(2)}deg` }, { translateY: -rayRadius }],
             }}
           >
             <Animated.View
@@ -564,7 +597,7 @@ export const AmbientCover: React.FC<ArtProps> = ({
               top: c - barH / 2,
               width: barW,
               height: barH,
-              transform: [{ rotate: `${ringSlot(i, AMBIENT_BARS, HALF_BARS).deg.toFixed(2)}deg` }, { translateY: -radius }],
+              transform: [{ rotate: `${BAR_SLOTS[i].deg.toFixed(2)}deg` }, { translateY: -radius }],
             }}
           >
             <Animated.View

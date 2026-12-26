@@ -27,7 +27,7 @@ import ProgressiveImage from "@/src/components/ProgressiveImage";
 import { Ionicons } from "@expo/vector-icons";
 import { Slider } from "@miblanchard/react-native-slider";
 import { TrackingEvent as TE, TrackingFeature as TF } from "@soundx/services";
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Alert,
@@ -85,7 +85,7 @@ const parseLines = (raw?: string | null): { time: number; text: string }[] => {
   return lines.sort((a, b) => a.time - b.time);
 };
 
-export const PlayerSkinModal: React.FC<PlayerSkinModalProps> = ({
+const PlayerSkinModalContent: React.FC<PlayerSkinModalProps> = ({
   visible,
   onClose,
   currentTrack,
@@ -417,6 +417,26 @@ export const PlayerSkinModal: React.FC<PlayerSkinModalProps> = ({
       </Pressable>
     </Modal>
   );
+};
+
+export const PlayerSkinModal: React.FC<PlayerSkinModalProps> = (props) => {
+  const [contentMounted, setContentMounted] = useState(props.visible);
+
+  useEffect(() => {
+    if (props.visible) {
+      setContentMounted(true);
+      return;
+    }
+    if (!contentMounted) return;
+
+    // 给关闭动画留出时间，随后卸载预览、进度订阅和可能运行的光晕动画。
+    const timer = setTimeout(() => setContentMounted(false), 300);
+    return () => clearTimeout(timer);
+  }, [props.visible, contentMounted]);
+
+  if (!contentMounted && !props.visible) return null;
+
+  return <PlayerSkinModalContent {...props} />;
 };
 
 const styles = StyleSheet.create({
