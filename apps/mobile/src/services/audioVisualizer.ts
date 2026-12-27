@@ -13,6 +13,7 @@ import { PermissionsAndroid, Platform } from "react-native";
 import {
   sampleBands,
   startVisualizer,
+  stopVisualizer as stopNativeVisualizer,
 } from "../../modules/audio-visualizer";
 import {
   createSpectrumVisualState,
@@ -27,6 +28,7 @@ let state: State = "idle";
 /** 连续全零帧计数：OEM 禁捕获 / 权限被静默收回时 Visualizer 恒输出 0 */
 let zeroStreak = 0;
 let disabled = false;
+let startRequestId = 0;
 
 /** 差值映射状态（对齐 desktop），低频拍点自适应基线 */
 let visualState: SpectrumVisualState = createSpectrumVisualState(0);
@@ -40,6 +42,7 @@ const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 export const ensureVisualizerStarted = (): void => {
   if (Platform.OS !== "android" || state !== "idle") return;
   state = "requesting";
+  const requestId = ++startRequestId;
   void (async () => {
     try {
       const granted = await PermissionsAndroid.request(
@@ -52,15 +55,27 @@ export const ensureVisualizerStarted = (): void => {
           buttonNegative: "拒绝",
         },
       );
+      // 权限返回前页面可能已切后台/暂停，此时不能再把原生捕获启动起来。
+      if (requestId !== startRequestId) return;
       if (granted === PermissionsAndroid.RESULTS.GRANTED && startVisualizer()) {
         state = "ready";
       } else {
         state = "unavailable"; // 用户拒绝 / 启动失败：整个会话回退合成节奏
       }
     } catch {
-      state = "unavailable";
+      if (requestId === startRequestId) state = "unavailable";
     }
   })();
+};
+
+/** 主光晕暂停或进入后台时释放原生捕获；回前台后 ensureVisualizerStarted 可重新启动。 */
+export const suspendVisualizer = (): void => {
+  if (state !== "ready" && state !== "requesting") return;
+  startRequestId += 1;
+  stopNativeVisualizer();
+  state = "idle";
+  zeroStreak = 0;
+  lastSampleAt = 0;
 };
 
 /** 切歌重置：清污染判定 / 平滑历史 / 拍点基线 */

@@ -28,20 +28,86 @@ struct AnnualReportPage {
   @State private pages: ArPage[] = [];
   @State private pageIndex: number = 0;
   @State private saving: boolean = false;
+  /** 已进入过的页面：首次进入播放递进动画，返回时保持终态 */
+  @State private revealedPageKeys: string[] = [];
+  private revealTimer: number = -1;
+  private revealStartTimes: Map<string, number> = new Map<string, number>();
   private year: number = new Date().getFullYear();
 
   aboutToAppear(): void {
     void this.load();
   }
 
+  aboutToDisappear(): void {
+    this.clearRevealTimer();
+  }
+
+  clearRevealTimer(): void {
+    if (this.revealTimer >= 0) {
+      clearTimeout(this.revealTimer);
+      this.revealTimer = -1;
+    }
+  }
+
+  isPageRevealed(key: string): boolean {
+    return this.revealedPageKeys.indexOf(key) >= 0;
+  }
+
+  revealPage(page: ArPage): void {
+    if (this.isPageRevealed(page.key)) return;
+    this.clearRevealTimer();
+    this.revealStartTimes.set(page.key, Date.now());
+    this.revealedPageKeys = this.revealedPageKeys.concat(page.key);
+  }
+
+  scheduleReveal(page: ArPage): void {
+    if (this.isPageRevealed(page.key)) return;
+    this.clearRevealTimer();
+    this.revealTimer = setTimeout((): void => {
+      this.revealTimer = -1;
+      if (this.pages.length > this.pageIndex && this.pages[this.pageIndex].key === page.key) {
+        this.revealPage(page);
+      }
+    }, 50);
+  }
+
+  pageAnimationMs(page: ArPage): number {
+    let duration: number = 0;
+    if (page.bars !== null && page.bars.values.length > 0) {
+      duration = Math.max(duration, 560 + (page.bars.values.length - 1) * 24);
+    }
+    if (page.hbars.length > 0) {
+      duration = Math.max(duration, 600 + (page.hbars.length - 1) * 70);
+    }
+    if (page.ranks.length > 0) {
+      duration = Math.max(duration, 460 + (page.ranks.length - 1) * 70);
+    }
+    return duration;
+  }
+
+  async waitForPageAnimation(page: ArPage): Promise<void> {
+    if (!this.isPageRevealed(page.key)) this.revealPage(page);
+    const startedAt: number | undefined = this.revealStartTimes.get(page.key);
+    if (startedAt === undefined) return;
+    const remaining: number = this.pageAnimationMs(page) - (Date.now() - startedAt);
+    if (remaining > 0) {
+      // 多等一帧，确保最后一项的终态已提交到渲染树再截图。
+      await new Promise<void>((resolve) => setTimeout(resolve, remaining + 34));
+    }
+  }
+
   async load(): Promise<void> {
+    this.clearRevealTimer();
     this.loading = true;
     this.errorText = '';
     try {
       const tzOffset: number = -new Date().getTimezoneOffset();
       const report: AnnualReportDto = await annualReportApi.get(this.year, tzOffset);
+      this.revealedPageKeys = [];
+      this.revealStartTimes.clear();
       this.pages = buildArPages(report);
       this.pageIndex = 0;
+      if (this.pages.length > 0) this.scheduleReveal(this.pages[0]);
     } catch (e) {
       this.errorText = e instanceof Error ? e.message : '获取年度报告失败';
       Logger.e('AnnualReportPage', `load failed: ${String(e)}`);
@@ -84,11 +150,14 @@ struct AnnualReportPage {
     if (this.saving || this.pages.length === 0) return;
     this.saving = true;
     try {
-      const pixelMap: PixelMap = await componentSnapshot.get(`ar-page-${this.pageIndex}`);
+      const pageIndex: number = this.pageIndex;
+      const page: ArPage = this.pages[pageIndex];
+      await this.waitForPageAnimation(page);
+      const pixelMap: PixelMap = await componentSnapshot.get(`ar-page-${pageIndex}`);
       const context = getContext(this) as common.UIAbilityContext;
       const helper = photoAccessHelper.getPhotoAccessHelper(context);
       const config: photoAccessHelper.PhotoCreationConfig = {
-        title: `AudioDock年度报告${this.year}-${this.pageIndex + 1}`,
+        title: `AudioDock年度报告${this.year}-${pageIndex + 1}`,
         fileNameExtension: 'png',
         photoType: photoAccessHelper.PhotoType.IMAGE,
         subtype: photoAccessHelper.PhotoSubtype.DEFAULT,
@@ -138,7 +207,7 @@ struct AnnualReportPage {
   }
 
   @Builder
-  VerticalBars(bars: ArBarsView, palette: ArPalette) {
+  VerticalBars(bars: ArBarsView, palette: ArPalette, revealed: boolean) {
     Column() {
       Row({ space: 4 }) {
         ForEach(bars.values, (value: number, index: number) => {
@@ -149,6 +218,8 @@ struct AnnualReportPage {
               .borderRadius(4)
               .backgroundColor(index === bars.highlight ? palette.accent
                 : value > 0 ? palette.sub : palette.bar)
+              .scale({ x: 1, y: revealed ? 1 : 0, centerX: '50%', centerY: '100%' })
+              .animation({ duration: 560, delay: index * 24, curve: Curve.EaseOut })
           }
           .layoutWeight(1)
           .justifyContent(FlexAlign.End)
@@ -175,7 +246,7 @@ struct AnnualReportPage {
   }
 
   @Builder
-  HorizontalBars(items: ArHBar[], palette: ArPalette, max: number) {
+  HorizontalBars(items: ArHBar[], palette: ArPalette, max: number, revealed: boolean) {
     Column({ space: 12 }) {
       ForEach(items, (item: ArHBar, index: number) => {
         Row({ space: 10 }) {
@@ -194,6 +265,8 @@ struct AnnualReportPage {
               .height(10)
               .borderRadius(5)
               .backgroundColor(palette.accent)
+              .scale({ x: revealed ? 1 : 0, y: 1, centerX: 0, centerY: '50%' })
+              .animation({ duration: 600, delay: index * 70, curve: Curve.EaseOut })
           }
           .layoutWeight(1)
           .height(10)
@@ -211,7 +284,7 @@ struct AnnualReportPage {
   }
 
   @Builder
-  RankRows(rows: ArRank[], palette: ArPalette) {
+  RankRows(rows: ArRank[], palette: ArPalette, revealed: boolean) {
     Column() {
       ForEach(rows, (row: ArRank, index: number) => {
         Row({ space: 12 }) {
@@ -255,6 +328,9 @@ struct AnnualReportPage {
         .padding({ top: 9, bottom: 9 })
         .borderWidth({ bottom: 0.5 })
         .borderColor(palette.divider)
+        .opacity(revealed ? 1 : 0)
+        .translate({ x: 0, y: revealed ? 0 : 14 })
+        .animation({ duration: 460, delay: index * 70, curve: Curve.EaseOut })
       }, (row: ArRank, index: number): string => row.title + index)
     }
     .width('100%')
@@ -293,7 +369,7 @@ struct AnnualReportPage {
   }
 
   @Builder
-  PageBody(page: ArPage, palette: ArPalette) {
+  PageBody(page: ArPage, palette: ArPalette, revealed: boolean) {
     Column() {
       Text(page.kicker)
         .fontSize(13)
@@ -330,15 +406,15 @@ struct AnnualReportPage {
       }
 
       if (page.bars !== null) {
-        this.VerticalBars(this.barsView(page.bars), palette)
+        this.VerticalBars(this.barsView(page.bars), palette, revealed)
       }
 
       if (page.hbars.length > 0) {
-        this.HorizontalBars(page.hbars, palette, this.hbarsMax(page.hbars))
+        this.HorizontalBars(page.hbars, palette, this.hbarsMax(page.hbars), revealed)
       }
 
       if (page.ranks.length > 0) {
-        this.RankRows(page.ranks, palette)
+        this.RankRows(page.ranks, palette, revealed)
       }
 
       if (page.devices.length > 0) {
@@ -411,7 +487,7 @@ struct AnnualReportPage {
   PageShell(page: ArPage, index: number) {
     Stack({ alignContent: Alignment.TopStart }) {
       Column() {
-        this.PageBody(page, this.paletteOf(index))
+        this.PageBody(page, this.paletteOf(index), this.isPageRevealed(page.key))
       }
       .width('100%')
       .height('100%')
@@ -468,7 +544,10 @@ struct AnnualReportPage {
         .vertical(true)
         .loop(false)
         .index(this.pageIndex)
-        .onChange((index: number): void => { this.pageIndex = index; })
+        .onChange((index: number): void => {
+          this.pageIndex = index;
+          if (this.pages.length > index) this.scheduleReveal(this.pages[index]);
+        })
         .width('100%')
         .height('100%')
         .backgroundColor(AR_PALETTES[0].bg)

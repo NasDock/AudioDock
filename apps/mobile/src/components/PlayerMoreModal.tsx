@@ -7,7 +7,7 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Slider } from "@miblanchard/react-native-slider";
 import { Router } from "expo-router";
 import { TrackingEvent as TE, TrackingFeature as TF } from "@soundx/services";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
     Alert,
@@ -39,7 +39,11 @@ interface PlayerMoreModalProps {
   setControlsBottomOffset: (offset: number) => void;
 }
 
-export const PlayerMoreModal: React.FC<PlayerMoreModalProps> = ({
+type PlayerMoreModalContentProps = PlayerMoreModalProps & {
+  onIdle: () => void;
+};
+
+const PlayerMoreModalContent: React.FC<PlayerMoreModalContentProps> = ({
   visible,
   setVisible,
   onClose,
@@ -47,6 +51,7 @@ export const PlayerMoreModal: React.FC<PlayerMoreModalProps> = ({
   router,
   controlsBottomOffset,
   setControlsBottomOffset,
+  onIdle,
 }) => {
   type PendingModal =
     | { type: "sleepTimer" }
@@ -96,6 +101,36 @@ export const PlayerMoreModal: React.FC<PlayerMoreModalProps> = ({
   );
   // ✨ 临时状态，用于在弹窗中修改，确认后才同步到 Context
   const [tempSkipTime, setTempSkipTime] = useState<number>(0);
+
+  // 主弹窗关闭后仍需保留 pendingModal，等待 100ms 打开二级弹窗；
+  // 只有全部弹窗关闭且退出动画结束后，才通知外层卸载整棵重型子树。
+  useEffect(() => {
+    const hasVisibleModal =
+      visible ||
+      sleepTimerVisible ||
+      addToPlaylistVisible ||
+      playerStyleVisible ||
+      controlsPositionVisible ||
+      eqVisible ||
+      trackPathVisible ||
+      skipModalVisible;
+
+    if (hasVisibleModal || pendingModal) return;
+
+    const timer = setTimeout(onIdle, 350);
+    return () => clearTimeout(timer);
+  }, [
+    visible,
+    sleepTimerVisible,
+    addToPlaylistVisible,
+    playerStyleVisible,
+    controlsPositionVisible,
+    eqVisible,
+    trackPathVisible,
+    skipModalVisible,
+    pendingModal,
+    onIdle,
+  ]);
 
   // Calculate remaining time
   useEffect(() => {
@@ -916,6 +951,19 @@ export const PlayerMoreModal: React.FC<PlayerMoreModalProps> = ({
       />
     </>
   );
+};
+
+export const PlayerMoreModal: React.FC<PlayerMoreModalProps> = (props) => {
+  const [contentMounted, setContentMounted] = useState(props.visible);
+  const handleIdle = useCallback(() => setContentMounted(false), []);
+
+  useEffect(() => {
+    if (props.visible) setContentMounted(true);
+  }, [props.visible]);
+
+  if (!contentMounted && !props.visible) return null;
+
+  return <PlayerMoreModalContent {...props} onIdle={handleIdle} />;
 };
 
 const styles = StyleSheet.create({

@@ -22,10 +22,16 @@ export default function AnnualReport() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
+  /** 已进入过的页（粘性）：入场递进动画只播一次，回到该页保持终态不重播 */
+  const [revealed, setRevealed] = useState<Record<number, boolean>>({ 0: true });
   const [saving, setSaving] = useState(false);
 
   const pages = useMemo(() => (report ? buildReportPages(report) : []), [report]);
   const palette = PAGE_PALETTES[pageIndex % PAGE_PALETTES.length];
+
+  useEffect(() => {
+    setRevealed((prev) => (prev[pageIndex] ? prev : { ...prev, [pageIndex]: true }));
+  }, [pageIndex]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -96,7 +102,10 @@ export default function AnnualReport() {
             const current = PAGE_PALETTES[index % PAGE_PALETTES.length];
             return (
               <SwiperItem key={page.key}>
-                <View className='ar-page' style={{ background: current.bg }}>
+                <View
+                  className={`ar-page ${revealed[index] ? 'ar-page-active' : ''}`}
+                  style={{ background: current.bg }}
+                >
                   <View className='ar-glow ar-glow-top' style={{ background: current.glow }} />
                   <View className='ar-glow ar-glow-bottom' style={{ background: current.glow }} />
                   <View className='ar-page-inner'>
@@ -153,7 +162,7 @@ export default function AnnualReport() {
                             return (
                               <View key={i} className='ar-bar-slot'>
                                 <View
-                                  className='ar-bar'
+                                  className='ar-bar ar-bar-grow'
                                   style={{
                                     height: `${Math.max(
                                       value > 0 ? 4 : 2,
@@ -165,6 +174,7 @@ export default function AnnualReport() {
                                         : value > 0
                                           ? current.sub
                                           : current.bar,
+                                    animationDelay: `${i * 24}ms`,
                                   }}
                                 />
                               </View>
@@ -194,13 +204,14 @@ export default function AnnualReport() {
                               </Text>
                               <View className='ar-hbar-track' style={{ background: current.bar }}>
                                 <View
-                                  className='ar-hbar-fill'
+                                  className='ar-hbar-fill ar-hbar-grow'
                                   style={{
                                     width: `${Math.max(
                                       item.value > 0 ? 2 : 0,
                                       (item.value / max) * 100,
                                     )}%`,
                                     background: current.accent,
+                                    animationDelay: `${i * 70}ms`,
                                   }}
                                 />
                               </View>
@@ -218,8 +229,11 @@ export default function AnnualReport() {
                         {page.ranks.map((row, i) => (
                           <View
                             key={`${row.title}-${i}`}
-                            className='ar-rank-row'
-                            style={{ borderBottomColor: current.divider }}
+                            className='ar-rank-row ar-list-item'
+                            style={{
+                              borderBottomColor: current.divider,
+                              animationDelay: `${i * 70}ms`,
+                            }}
                           >
                             {row.showIndex && (
                               <Text

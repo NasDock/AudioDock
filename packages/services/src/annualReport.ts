@@ -79,6 +79,8 @@ export interface AnnualReport {
   topAlbums: AnnualReportAlbumItem[];
   topArtists: AnnualReportArtistItem[];
   topTracks: AnnualReportTrackItem[];
+  /** 年报背景音乐：从全年完整榜单选取的第一首可播放音乐 */
+  bgmTrack: AnnualReportTrackItem | null;
   /** legacy 模式下单曲不可排名，UI 应展示为无序列表 */
   tracksUnordered: boolean;
   byType: { type: string; listenMs: number; plays: number }[];

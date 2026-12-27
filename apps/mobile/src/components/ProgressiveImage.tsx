@@ -2,12 +2,12 @@
  * 渐进式封面：先用低档占位图（列表已加载、命中缓存）立即显示，后台预载高清图，
  * 加载完成后替换为高清，避免"点击列表播放 → mini/详情页封面重新下载期间黑屏"。
  *
- * 实现：显示层始终有图（占位或已就绪的高清），另挂一个隐藏 Image 预载高清，
- * onLoad 后才把显示层切到高清。RN Image 对同一 uri 的内存缓存共享，切换即命中；
- * 隐藏 Image 支持 headers（飞牛封面只认 Authorization 头，Image.prefetch 不支持）。
+ * 实现：低清图只作底层占位，高清图由最终显示位置的 Image 直接加载；
+ * 高清 onLoad 后移除占位，不再经过 prefetch/隐藏 Image 再切换到另一个显示节点。
+ * 因此目标图只有一次网络加载和一次原生解码，headers 也始终由真实显示节点携带。
  *
  * 切歌竞态：placeholderSource 的 uri 变化即视为换图，立即回落占位并废弃旧高清；
- * 预载完成回调校验占位 uri 未变，避免上一首高清盖到新曲上。
+ * 高清完成回调校验图片判定键，避免上一首的迟到回调影响新曲。
  */
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -61,39 +61,13 @@ const ProgressiveImage: React.FC<ProgressiveImageProps> = ({
     }
   }, [imageKey]);
 
-  const hiResReady = !!targetUri && readyUri === targetUri;
-  // 外链封面或占位与高清同 URL 时无需预载，直接显示
-  const needsPreload = !!targetUri && targetUri !== placeholderUri && !hiResReady;
-  const displaySource = hiResReady ? source : placeholderSource;
-
-  // 目标图是否带鉴权头（飞牛封面）。prefetch 不支持 headers，带头的只能走隐藏 Image。
-  const targetHeaders =
-    source && typeof source === "object" && !Array.isArray(source)
-      ? (source as { headers?: Record<string, string> }).headers
-      : undefined;
-  const hasHeaders = !!targetHeaders && Object.keys(targetHeaders).length > 0;
-
-  // 普通源：用 RN 官方 Image.prefetch 预载高清，命中后提升显示层。
-  // 只在预载真正完成时提升，且校验占位 uri 未变（防切歌竞态）。
-  useEffect(() => {
-    if (!needsPreload || hasHeaders || !targetUri) return;
-    let cancelled = false;
-    const expectedKey = imageKey;
-    Image.prefetch(targetUri)
-      .then(() => {
-        if (!cancelled && lastImageKeyRef.current === expectedKey) {
-          setReadyUri(targetUri);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needsPreload, hasHeaders, targetUri, placeholderUri, imageKey]);
+  // 目标图与占位图不同且尚未加载完成时，占位图保留在高清图下层。
+  // 高清图自始至终由同一个真实 Image 加载，避免预载节点与显示节点重复请求/解码。
+  const showPlaceholder =
+    !!targetUri && targetUri !== placeholderUri && readyUri !== targetUri;
 
   const promoteHiRes = (): void => {
-    // 只在判定键未变（未切歌）时才提升，防止旧高清盖到新曲
+    // 只在判定键未变（未切歌）时才移除占位，防止旧高清回调影响新曲。
     if (lastImageKeyRef.current === imageKey) {
       setReadyUri(targetUri);
     }
@@ -101,16 +75,21 @@ const ProgressiveImage: React.FC<ProgressiveImageProps> = ({
 
   return (
     <View style={[styles.wrapper, style]} onLayout={onLayout} testID={testID}>
-      <Image source={displaySource} style={styles.image} resizeMode="cover" />
-      {needsPreload && hasHeaders ? (
-        // 带鉴权头的源（飞牛）：prefetch 不支持 headers，用隐藏 Image 预载兜底。
-        // 1×1、透明、不拦截事件，但会正常发起带 headers 的请求。
-        <View style={styles.hiddenPreloader} pointerEvents="none">
-          {/* key 绑定目标 uri：切歌时旧实例卸载，其迟到的 onLoad 携带旧 imageKey 会被
-              promoteHiRes 拒绝，避免把上一首的高清盖到新曲（飞牛带 headers 源尤其重要） */}
-          <Image key={targetUri} source={source} style={styles.preloadImage} onLoad={promoteHiRes} />
-        </View>
+      {showPlaceholder ? (
+        <Image
+          key="placeholder"
+          source={placeholderSource}
+          style={[styles.image, StyleSheet.absoluteFill]}
+          resizeMode="cover"
+        />
       ) : null}
+      <Image
+        key={imageKey}
+        source={source}
+        style={styles.image}
+        resizeMode="cover"
+        onLoad={promoteHiRes}
+      />
     </View>
   );
 };
@@ -122,17 +101,6 @@ const styles = StyleSheet.create({
   image: {
     width: "100%",
     height: "100%",
-  },
-  hiddenPreloader: {
-    position: "absolute",
-    width: 1,
-    height: 1,
-    opacity: 0,
-    overflow: "hidden",
-  },
-  preloadImage: {
-    width: 1,
-    height: 1,
   },
 });
 

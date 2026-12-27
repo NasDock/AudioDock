@@ -112,6 +112,8 @@ export interface AnnualReport {
   topArtists: AnnualReportArtistItem[];
   /** 单曲：PlayEvent 下可排名；legacy 下为**无序列表**（unordered=true） */
   topTracks: AnnualReportTrackItem[];
+  /** 年报背景音乐：从全年完整榜单选取的第一首可播放音乐 */
+  bgmTrack: AnnualReportTrackItem | null;
   tracksUnordered: boolean;
   byType: { type: string; listenMs: number; plays: number }[];
   byDevice: { deviceName: string; plays: number; completedCount: number; listenMs: number | null }[];
@@ -261,6 +263,14 @@ export class AnnualReportService {
       }
     }
 
+    data = {
+      ...data,
+      bgmTrack:
+        data.topTracks.find(
+          (track) => track.type === 'MUSIC' && track.trackId !== null,
+        ) ?? null,
+      topTracks: data.topTracks.slice(0, topLimit),
+    };
     this.cache.set(cacheKey, { at: Date.now(), data });
     return data;
   }
@@ -435,7 +445,8 @@ export class AnnualReportService {
       weekday: sumBuckets(legacy.weekday, play.weekday),
       topAlbums: mergedAlbums.slice(0, Math.max(legacy.topAlbums.length, play.topAlbums.length)),
       topArtists: mergeArtists().slice(0, Math.max(legacy.topArtists.length, play.topArtists.length)),
-      topTracks: mergedTracks.slice(0, Math.max(legacy.topTracks.length, play.topTracks.length)),
+      topTracks: mergedTracks,
+      bgmTrack: null,
       tracksUnordered: true,
       byType: mergeTypes(),
       byDevice: mergeDevices(),
@@ -674,9 +685,8 @@ export class AnnualReportService {
         .map(({ trackIds: _trackIds, ...rest }) => rest)
         .sort((a, b) => (b.listenMs ?? 0) - (a.listenMs ?? 0))
         .slice(0, ctx.topLimit),
-      topTracks: [...trackMap.values()]
-        .sort((a, b) => (b.listenMs ?? 0) - (a.listenMs ?? 0))
-        .slice(0, ctx.topLimit),
+      topTracks: [...trackMap.values()].sort((a, b) => (b.listenMs ?? 0) - (a.listenMs ?? 0)),
+      bgmTrack: null,
       tracksUnordered: false,
       byType: [...typeMap.entries()].map(([type, value]) => ({
         type,
@@ -1041,9 +1051,10 @@ export class AnnualReportService {
         .map(({ trackIds: _ids, ...rest }) => rest)
         .sort((a, b) => b.completedCount - a.completedCount || b.plays - a.plays)
         .slice(0, ctx.topLimit),
-      topTracks: [...trackStats.values()]
-        .sort((a, b) => b.completedCount - a.completedCount || b.plays - a.plays)
-        .slice(0, ctx.topLimit),
+      topTracks: [...trackStats.values()].sort(
+        (a, b) => b.completedCount - a.completedCount || b.plays - a.plays,
+      ),
+      bgmTrack: null,
       tracksUnordered: true,
       byType: [...typeListen.entries()].map(([type, value]) => ({
         type,

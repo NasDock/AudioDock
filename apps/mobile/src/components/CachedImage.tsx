@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Image, type ImageProps } from "react-native";
-import { cacheCover } from "../services/cache";
+import { cacheCover, getCachedCoverSync } from "../services/cache";
 
 type CachedImageProps = ImageProps;
 
@@ -33,6 +33,14 @@ export const CachedImage: React.FC<CachedImageProps> = ({ source, ...props }) =>
       return;
     }
 
+    const memoryCached = getCachedCoverSync(remoteUri);
+    if (memoryCached) {
+      setCachedUri(memoryCached);
+      return;
+    }
+
+    // 冷缓存时只让 cacheCover 发起网络下载；成功后再显示本地文件。
+    // 不再同时挂载远端 Image，避免同一张图由两套加载器各下载一次。
     cacheCover(remoteUri, headers).then((uri) => {
       if (isMounted) {
         setCachedUri(uri);
@@ -48,12 +56,18 @@ export const CachedImage: React.FC<CachedImageProps> = ({ source, ...props }) =>
     return <Image {...props} source={source} />;
   }
 
+  const memoryCachedUri = remoteUri ? getCachedCoverSync(remoteUri) : null;
+  const isRemoteImage =
+    !!remoteUri && (remoteUri.startsWith("http://") || remoteUri.startsWith("https://"));
+
   return (
     <Image
       {...props}
       source={{
         ...(source || {}),
-        uri: cachedUri || remoteUri || undefined,
+        // 下载中的新封面继续保留上一张本地图，避免列表闪烁；首次挂载则显示占位背景。
+        // 非 http 本地资源仍直接显示；下载失败时 cacheCover 返回远端 URL，保留原回退行为。
+        uri: memoryCachedUri || cachedUri || (!isRemoteImage ? remoteUri : null) || undefined,
         headers,
       }}
     />

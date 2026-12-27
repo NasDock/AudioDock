@@ -115,6 +115,7 @@ export interface AnnualReportDto {
   topAlbums: AnnualReportAlbumDto[];
   topArtists: AnnualReportArtistDto[];
   topTracks: AnnualReportTrackDto[];
+  bgmTrack: AnnualReportTrackDto | null;
   tracksUnordered: boolean;
   byType: AnnualReportTypeDto[];
   byDevice: AnnualReportDeviceDto[];

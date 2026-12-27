@@ -7,6 +7,8 @@ const CACHE_DIR = `${FileSystem.documentDirectory || ''}audio_cache/`;
 const COVER_CACHE_DIR = `${FileSystem.documentDirectory || ''}cover_cache/`;
 const OFFLINE_TRACKS_KEY = 'offline_tracks';
 const coverDownloadPromises = new Map<string, Promise<string>>();
+// 已确认存在的封面磁盘路径。只记录真实命中，避免 UI 首帧再发起远端请求。
+const cachedCoverFiles = new Map<string, string>();
 
 /**
  * 缓存文件名 key（多数据源隔离）。
@@ -58,12 +60,22 @@ export const getCoverLocalPath = (url: string): string => {
   return `${COVER_CACHE_DIR}${hashString(url)}.${ext}`;
 };
 
+export const getCachedCoverSync = (url: string): string | null => {
+  return cachedCoverFiles.get(url) || null;
+};
+
 export const getCachedCover = async (url: string): Promise<string | null> => {
   try {
     const localPath = getCoverLocalPath(url);
     const info = await FileSystem.getInfoAsync(localPath);
-    return info.exists ? localPath : null;
+    if (info.exists) {
+      cachedCoverFiles.set(url, localPath);
+      return localPath;
+    }
+    cachedCoverFiles.delete(url);
+    return null;
   } catch {
+    cachedCoverFiles.delete(url);
     return null;
   }
 };
@@ -90,12 +102,16 @@ export const cacheCover = async (
 
       const localPath = getCoverLocalPath(url);
       const exists = await FileSystem.getInfoAsync(localPath);
-      if (exists.exists) return localPath;
+      if (exists.exists) {
+        cachedCoverFiles.set(url, localPath);
+        return localPath;
+      }
 
       const tempPath = `${localPath}.tmp`;
       const result = await FileSystem.downloadAsync(url, tempPath, { headers });
       if (result.status === 200) {
         await FileSystem.moveAsync({ from: tempPath, to: localPath });
+        cachedCoverFiles.set(url, localPath);
         return localPath;
       }
 
@@ -462,6 +478,7 @@ export const clearSpecificCache = async (category: keyof DetailedCacheSize) => {
   try {
     switch (category) {
       case 'covers':
+        cachedCoverFiles.clear();
         await FileSystem.deleteAsync(COVER_CACHE_DIR, { idempotent: true });
         await ensureCoverCacheDirExists();
         break;

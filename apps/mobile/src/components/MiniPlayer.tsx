@@ -99,6 +99,7 @@ export const MiniPlayer = () => {
             headers={mediaHeaders}
             size={40}
             isPlaying={isPlaying}
+            animated={false}
             title={currentTrack.name}
             artist={currentTrack.artist}
             accentColor={coverColor}
