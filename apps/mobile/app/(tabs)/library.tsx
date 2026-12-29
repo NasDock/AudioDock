@@ -1310,6 +1310,25 @@ export default function LibraryScreen() {
             />
           </View>
         )}
+        {theme === 'festive' && (
+          <>
+            {/* 羊年元素：祥云与春草点缀 */}
+            <View pointerEvents="none" style={{ position: "absolute", left: 112, top: -4, opacity: 0.5 }}>
+              <ExpoImage
+                source={require("../../assets/dexopt/xiangyun.svg")}
+                style={{ width: 56, height: 28 }}
+                contentFit="contain"
+              />
+            </View>
+            <View pointerEvents="none" style={{ position: "absolute", left: 172, top: -2, opacity: 0.45 }}>
+              <ExpoImage
+                source={require("../../assets/dexopt/qingcao.svg")}
+                style={{ width: 24, height: 24 }}
+                contentFit="contain"
+              />
+            </View>
+          </>
+        )}
         <Text style={[styles.headerTitle, { color: colors.text }]}>
           {t("libraryPage.title")}
         </Text>

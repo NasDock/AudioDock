@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
+  <!-- 羊年主视觉：卷角吉羊（红金配色，呼应春日主题） -->
+  <g fill="none" stroke="#D4AF37" stroke-width="14" stroke-linecap="round">
+    <path d="M92 108C46 108 28 76 44 48C56 26 88 32 90 56C92 74 74 82 64 70"/>
+    <path d="M148 108C194 108 212 76 196 48C184 26 152 32 150 56C148 74 166 82 176 70"/>
+  </g>
+  <g fill="#F5D98B" stroke="#D4AF37" stroke-width="3">
+    <ellipse cx="66" cy="122" rx="22" ry="10" transform="rotate(-22 66 122)"/>
+    <ellipse cx="174" cy="122" rx="22" ry="10" transform="rotate(22 174 122)"/>
+  </g>
+  <!-- 云朵状羊毛 -->
+  <g fill="#FFF3D6" stroke="#D4AF37" stroke-width="3">
+    <circle cx="82" cy="100" r="18"/>
+    <circle cx="96" cy="82" r="24"/>
+    <circle cx="120" cy="68" r="28"/>
+    <circle cx="144" cy="82" r="24"/>
+    <circle cx="158" cy="100" r="18"/>
+  </g>
+  <!-- 羊脸 -->
+  <ellipse cx="120" cy="138" rx="46" ry="50" fill="#FFF3D6" stroke="#D4AF37" stroke-width="4"/>
+  <path d="M84 108C94 96 104 104 110 98C116 92 124 92 130 98C136 104 146 96 156 108C146 114 136 110 120 114C104 110 94 114 84 108Z" fill="#FFF3D6" stroke="#D4AF37" stroke-width="3"/>
+  <!-- 五官 -->
+  <ellipse cx="103" cy="132" rx="4.5" ry="6.5" fill="#7A2E1D"/>
+  <ellipse cx="137" cy="132" rx="4.5" ry="6.5" fill="#7A2E1D"/>
+  <circle cx="104.5" cy="129.5" r="1.5" fill="#FFFFFF"/>
+  <circle cx="138.5" cy="129.5" r="1.5" fill="#FFFFFF"/>
+  <ellipse cx="88" cy="146" rx="8" ry="5" fill="#F2B8A2" opacity="0.6"/>
+  <ellipse cx="152" cy="146" rx="8" ry="5" fill="#F2B8A2" opacity="0.6"/>
+  <path d="M113 150C113 145 127 145 127 150C127 156 113 156 113 150Z" fill="#C81D25"/>
+  <path d="M120 155V161M120 161C115 167 108 165 106 160M120 161C125 167 132 165 134 160" fill="none" stroke="#7A2E1D" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- 红结与金铃 -->
+  <path d="M96 184C108 192 132 192 144 184L138 198C126 204 114 204 102 198Z" fill="#C81D25"/>
+  <circle cx="120" cy="204" r="9" fill="#F2C94C" stroke="#D4AF37" stroke-width="2"/>
+  <path d="M115 204H125" stroke="#B8860B" stroke-width="2" stroke-linecap="round"/>
+</svg>
