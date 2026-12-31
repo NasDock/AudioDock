@@ -970,6 +970,30 @@ export default function PersonalScreen() {
                 contentFit="contain"
               />
             </View>
+            {/* 羊年元素：吉羊轻摆迎春 */}
+            <Animated.View
+              pointerEvents="none"
+              style={{
+                position: "absolute",
+                left: 146,
+                top: -4,
+                opacity: 0.72,
+                transform: [
+                  {
+                    rotate: swingAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: ["-8deg", "8deg"],
+                    }),
+                  },
+                ],
+              }}
+            >
+              <ExpoImage
+                source={require("../../assets/dexopt/yang.svg")}
+                style={{ width: 42, height: 42 }}
+                contentFit="contain"
+              />
+            </Animated.View>
           </>
         )}
         <TouchableOpacity

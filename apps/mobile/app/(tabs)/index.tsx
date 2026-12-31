@@ -412,6 +412,40 @@ export default function HomeScreen() {
                   contentFit="contain"
                 />
               </View>
+
+              {/* 羊年元素：吉羊迎春 + 青草嫩芽 */}
+              <Animated.View
+                pointerEvents="none"
+                style={{
+                  position: "absolute",
+                  left: 122,
+                  top: -4,
+                  opacity: 0.75,
+                  transform: [{
+                    rotate: swingAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: ['-6deg', '6deg']
+                    })
+                  }]
+                }}
+              >
+                <ExpoImage
+                  source={require("../../assets/dexopt/yang.svg")}
+                  style={{ width: 40, height: 40 }}
+                  contentFit="contain"
+                />
+              </Animated.View>
+
+              <View
+                pointerEvents="none"
+                style={{ position: "absolute", left: 168, top: 12, opacity: 0.55 }}
+              >
+                <ExpoImage
+                  source={require("../../assets/dexopt/qingcao.svg")}
+                  style={{ width: 26, height: 26 }}
+                  contentFit="contain"
+                />
+              </View>
             </>
           )}
           <Text style={[styles.headerTitle, { color: colors.text }]}>{t("homePage.title")}</Text>
