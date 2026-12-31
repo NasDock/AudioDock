@@ -2,6 +2,7 @@ import { SOURCEMAP as BASE_SOURCEMAP, SOURCETIPSMAP as BASE_TIPSMAP } from "@sou
 import audiobookshelfLogo from "../assets/audiobookshelf.png";
 import fnosLogo from "../assets/fnos.png";
 import ugreenLogo from "../assets/ugreen.png";
+import zspaceLogo from "../assets/zspace.png";
 
 /**
  * desktop 支持的数据源清单。
@@ -26,6 +27,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   Emby: "Emby",
   Feiniu: "飞牛",
   UGreen: "绿联",
+  ZSpace: "极空间",
   Audiobookshelf: "Audiobookshelf",
 };
 
@@ -38,6 +40,9 @@ export const FNOS_LOGO = fnosLogo;
 
 /** 绿联音乐 logo（UGOS 音乐应用官方图标，红色圆角方块 + 白色音符） */
 export const UGREEN_LOGO = ugreenLogo;
+
+/** 极空间 logo（极空间网页版官方 128×128 图标） */
+export const ZSPACE_LOGO = zspaceLogo;
 
 /** Audiobookshelf 有声书源 logo */
 export const AUDIOBOOKSHELF_LOGO = audiobookshelfLogo;

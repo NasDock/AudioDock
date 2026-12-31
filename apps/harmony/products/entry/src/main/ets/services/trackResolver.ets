@@ -1,5 +1,5 @@
 import { fileCache } from 'features_storage';
-import { isFnosSource, fetchFnosLyrics } from 'features_network';
+import { isFnosSource, isZspaceSource, fetchFnosLyrics, fetchZspaceLyrics } from 'features_network';
 import type { TrackDto } from 'features_network';
 import { getCurrentQuality, getExternalQuality, getInternalQuality, resolveTrackUrl } from './trackQuality';
 import type { Quality } from './trackQuality';
@@ -25,6 +25,20 @@ export async function resolveTrackToPlayer(track: TrackDto, isExternal?: boolean
       }
     }
     return toPlayerTrack(track, fnosUrl, lyrics);
+  }
+
+  // 极空间音乐：同样直连 NAS 媒体直链（免 Cookie），歌词在播放入口懒加载一次。
+  if (isZspaceSource()) {
+    const zspaceUrl: string = await resolveTrackUrl(track.id, 'lossless', track.path);
+    let lyrics: string = track.lyrics ?? '';
+    if (lyrics.length === 0) {
+      try {
+        lyrics = await fetchZspaceLyrics(track.id);
+      } catch (e) {
+        lyrics = '';
+      }
+    }
+    return toPlayerTrack(track, zspaceUrl, lyrics);
   }
 
   const ext = track.ext ?? 'mp3';

@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { normalizeMusicSourceAddress, SOURCEMAP } from "@soundx/services";
 import * as Network from 'expo-network';
 import {
@@ -40,6 +41,37 @@ export async function checkServerConnectivity(address: string, sourceType: strin
       if (!response.ok) return false;
       const payload = (await response.json()) as { code?: number };
       return payload?.code === 200;
+    } catch {
+      return false;
+    }
+  }
+
+  // 极空间 ZSpace：/key/pub 是免登录公钥接口。
+  // 注意裸调 /key/pub 在部分固件上会返回「nas_id not found」的 JSON 错误信封（也是极空间）；
+  // 若本地已缓存 nas_id 则一并带上以拿到完整公钥。SPA fallback 返回 HTML，据此排除误判。
+  if (mappedType === "zspace") {
+    const clean = target.replace(/\/+$/, "");
+    try {
+      const lastNasId = await AsyncStorage.getItem("zspace_last_nas_id");
+      const query =
+        `signme=1&webagent=v2&rnd=${Date.now()}_${Math.floor(Math.random() * 10000)}` +
+        (lastNasId ? `&nas_id=${encodeURIComponent(lastNasId)}` : "");
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const response = await fetch(`${clean}/key/pub?${query}`, {
+        signal: controller.signal as any,
+        credentials: "omit",
+      });
+      clearTimeout(timeoutId);
+      if (!response.ok) return false;
+      const finalUrl = response.url || "";
+      if (finalUrl && /login|signin/i.test(finalUrl)) return false;
+      const text = await response.text();
+      if (!text.trim().startsWith("{")) return false;
+      const payload = JSON.parse(text) as { code?: unknown; msg?: string; data?: { key?: string } };
+      if (payload?.code === undefined || payload?.code === null) return false;
+      if (payload.data?.key) return true;
+      return /nas_id/i.test(String(payload.msg || ""));
     } catch {
       return false;
     }

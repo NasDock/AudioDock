@@ -44,6 +44,11 @@ export const isUgreenSource = () => {
   return localStorage.getItem("selectedSourceType") === "UGreen";
 };
 
+/** 极空间音乐（ZSpace）：只有音乐，没有有声书/MV */
+export const isZspaceSource = () => {
+  return localStorage.getItem("selectedSourceType") === "ZSpace";
+};
+
 /** Audiobookshelf：内容固定为有声书，没有 MV / 音乐模式 */
 export const isAudiobookshelfSource = () => {
   return localStorage.getItem("selectedSourceType") === "Audiobookshelf";
@@ -55,7 +60,7 @@ export const isAudiobookshelfSource = () => {
  * 因此飞行模式下所有 MV 入口（tab / 卡片 / 播放按钮 / 路由）都要隐藏。
  */
 export const isMvSupported = () =>
-  !isFnosSource() && !isUgreenSource() && !isAudiobookshelfSource();
+  !isFnosSource() && !isUgreenSource() && !isZspaceSource() && !isAudiobookshelfSource();
 
 /** 外部数据源（非 AudioDock 官方服务端）：扫描/整理/文件夹/有声书等能力都不可用 */
 export const isThirdPartySource = () =>
@@ -63,4 +68,5 @@ export const isThirdPartySource = () =>
   isEmbySource() ||
   isFnosSource() ||
   isUgreenSource() ||
+  isZspaceSource() ||
   isAudiobookshelfSource();

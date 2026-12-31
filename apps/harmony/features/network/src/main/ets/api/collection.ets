@@ -1,6 +1,7 @@
 import { httpClient } from '../HarmonyHttpClient';
 import type { AlbumDto } from './album';
 import { isFnosSource } from '../fnos';
+import { isZspaceSource } from '../zspace';
 
 /**
  * 后端控制器前缀是 @Controller("collections")（services/api/src/controllers/audiobook-collection.ts），
@@ -46,11 +47,11 @@ class CollectionApiImpl implements CollectionApi {
    * 读接口返空、写接口抛可读错误。
    */
   private unsupported(): Error {
-    return new Error('飞牛音乐源不支持有声书合集');
+    return new Error('当前数据源不支持有声书合集');
   }
 
   async list(userId?: string): Promise<CollectionDto[]> {
-    if (isFnosSource()) return [];
+    if (isFnosSource() || isZspaceSource()) return [];
     const q: Record<string, string | number | boolean> = {};
     // userId 可省略，后端会回退到 JWT 里的用户
     if (userId !== undefined && userId.length > 0) q['userId'] = userId;
@@ -58,41 +59,41 @@ class CollectionApiImpl implements CollectionApi {
   }
 
   async getById(id: string): Promise<CollectionDetailResp> {
-    if (isFnosSource()) throw this.unsupported();
+    if (isFnosSource() || isZspaceSource()) throw this.unsupported();
     return httpClient.get<CollectionDetailResp>(`/collections/${id}`);
   }
 
   async create(name: string): Promise<CollectionDto> {
-    if (isFnosSource()) throw this.unsupported();
+    if (isFnosSource() || isZspaceSource()) throw this.unsupported();
     const payload: CollectionCreatePayload = { name: name };
     return httpClient.post<CollectionDto>('/collections', payload);
   }
 
   async rename(id: string, name: string): Promise<CollectionDto> {
-    if (isFnosSource()) throw this.unsupported();
+    if (isFnosSource() || isZspaceSource()) throw this.unsupported();
     const payload: CollectionCreatePayload = { name: name };
     return httpClient.put<CollectionDto>(`/collections/${id}`, payload);
   }
 
   async remove(id: string): Promise<void> {
-    if (isFnosSource()) throw this.unsupported();
+    if (isFnosSource() || isZspaceSource()) throw this.unsupported();
     return httpClient.del<void>(`/collections/${id}`);
   }
 
   async reorder(id: string, albumIds: string[]): Promise<void> {
-    if (isFnosSource()) throw this.unsupported();
+    if (isFnosSource() || isZspaceSource()) throw this.unsupported();
     const payload: CollectionReorderPayload = { albumIds: albumIds };
     return httpClient.put<void>(`/collections/${id}/order`, payload);
   }
 
   async addAlbum(id: string, albumId: string): Promise<void> {
-    if (isFnosSource()) throw this.unsupported();
+    if (isFnosSource() || isZspaceSource()) throw this.unsupported();
     const payload: CollectionAddAlbumPayload = { albumId: albumId };
     return httpClient.post<void>(`/collections/${id}/albums`, payload);
   }
 
   async removeAlbum(id: string, albumId: string): Promise<void> {
-    if (isFnosSource()) throw this.unsupported();
+    if (isFnosSource() || isZspaceSource()) throw this.unsupported();
     return httpClient.del<void>(`/collections/${id}/albums/${albumId}`);
   }
 }

@@ -8,6 +8,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useNotice } from '../../context/NoticeContext'
 import { usePlayer } from '../../context/PlayerContext'
 import { usePlayMode } from '../../utils/playMode'
+import { isZspaceSource } from '../../utils/mvSupport'
 import { getImageUrl as buildImageUrl } from '../../utils/image';
 import { trackEvent } from '../../utils/tracking'
 import './index.scss'
@@ -203,9 +204,11 @@ export default function Index() {
                 <Text className='icon icon-crown' />
               </View>
             )}
-            <View className='mode-toggle' onClick={() => setMode(mode === 'MUSIC' ? 'AUDIOBOOK' : 'MUSIC')}>
-              <Text className={`icon ${mode === 'MUSIC' ? 'icon-musical-notes' : 'icon-headset'}`} />
-            </View>
+            {!isZspaceSource() && (
+              <View className='mode-toggle' onClick={() => setMode(mode === 'MUSIC' ? 'AUDIOBOOK' : 'MUSIC')}>
+                <Text className={`icon ${mode === 'MUSIC' ? 'icon-musical-notes' : 'icon-headset'}`} />
+              </View>
+            )}
           </View>
         </View>
 

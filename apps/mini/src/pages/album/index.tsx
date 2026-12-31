@@ -10,7 +10,7 @@ import XiaoAiIcon from '../../components/XiaoAiIcon';
 import { useAuth } from '../../context/AuthContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { getImageUrl as buildImageUrl } from '../../utils/image';
-import { isMvSupported } from '../../utils/mvSupport';
+import { isMvSupported, isZspaceSource } from '../../utils/mvSupport';
 import { getBaseURL } from '../../utils/request';
 import { trackEvent } from '../../utils/tracking';
 import './index.scss';
@@ -124,7 +124,7 @@ export default function AlbumDetail() {
     try {
       const baseURL = getBaseURL().replace(/\/$/, '');
       const trackPayloads = tracks.map((track) => ({
-        url: `${baseURL}/track/stream/${track.id}`,
+        url: isZspaceSource() && track.path ? track.path : `${baseURL}/track/stream/${track.id}`,
         title: `${track.name} - ${track.artist ?? ''}`,
         duration: track.duration || 0,
       }));

@@ -23,6 +23,7 @@ import {
   Alert,
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -57,6 +58,8 @@ export default function LoginFormScreen() {
     register,
     switchServer,
     setPlusToken,
+    sendZspaceVerifyCode,
+    verifyZspaceAndLogin,
   } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -69,11 +72,16 @@ export default function LoginFormScreen() {
   const isFnos = isFnosSource(sourceType);
   const mappedType = getMappedSourceType(sourceType);
   const isUgreen = mappedType === "ugreen";
+  const isZspace = mappedType === "zspace";
   const isAudiobookshelf = mappedType === "audiobookshelf";
-  const supportsScanLogin = !isFnos && !isUgreen && !isAudiobookshelf;
+  const supportsScanLogin = !isFnos && !isUgreen && !isZspace && !isAudiobookshelf;
 
   const [isLogin, setIsLogin] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [verifyModalVisible, setVerifyModalVisible] = useState(false);
+  const [smsCode, setSmsCode] = useState("");
+  const [sendingCode, setSendingCode] = useState(false);
+  const [verifyingCode, setVerifyingCode] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
   const [scanSession, setScanSession] = useState<ScanLoginSession | null>(null);
   const [scanStatus, setScanStatus] = useState<ScanLoginSessionStatus | null>(null);
@@ -371,6 +379,9 @@ export default function LoginFormScreen() {
         if (mappedType === "ugreen") {
           throw new Error("绿联音乐账号请在 UGOS 系统里创建，不能在这里注册");
         }
+        if (mappedType === "zspace") {
+          throw new Error("极空间账号请在极空间客户端或系统中创建，不能在这里注册");
+        }
         await register({ username, password });
       }
 
@@ -387,6 +398,14 @@ export default function LoginFormScreen() {
         metadata: { mode: isLogin ? "login" : "register", sourceType },
       });
       console.error(error);
+      if (
+        isZspace &&
+        (error?.kind === "device-verify" || String(error?.code ?? "") === "N001414")
+      ) {
+        setSmsCode("");
+        setVerifyModalVisible(true);
+        return;
+      }
       Alert.alert("错误", error.message || "Authentication failed");
     } finally {
       setLoading(false);
@@ -460,7 +479,9 @@ export default function LoginFormScreen() {
             ? "FN Connect ID（如 mmdctjj）"
             : isUgreen
               ? "https://xxx.cn22.ug.link"
-              : "http://music.example.com"
+              : isZspace
+                ? "zconnect.cn 或 https://xxx.zconnect.cn"
+                : "http://music.example.com"
         }
         placeholderTextColor={colors.secondary}
         value={externalAddress}
@@ -476,7 +497,9 @@ export default function LoginFormScreen() {
             ? "FN Connect ID（如 mmdctjj）"
             : isUgreen
               ? "http://192.168.1.10:9999"
-              : "http://192.168.x.x:3000"
+              : isZspace
+                ? "http://192.168.1.10:5055 或 zconnect.cn"
+                : "http://192.168.x.x:3000"
         }
         placeholderTextColor={colors.secondary}
         value={internalAddress}
@@ -532,7 +555,7 @@ export default function LoginFormScreen() {
         )}
       </TouchableOpacity>
 
-      {!isFnos && !isAudiobookshelf ? (
+      {!isFnos && !isAudiobookshelf && !isUgreen && !isZspace ? (
         <TouchableOpacity onPress={() => setIsLogin((prev) => !prev)}>
           <Text style={[styles.switchText, { color: colors.primary }]}>
             {isLogin ? "没有账号？去注册" : "已有账号？去登录"}
@@ -592,6 +615,117 @@ export default function LoginFormScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <Modal
+        visible={verifyModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!verifyingCode) setVerifyModalVisible(false);
+        }}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(0,0,0,0.5)",
+            justifyContent: "center",
+            alignItems: "center",
+            padding: 24,
+          }}
+        >
+          <View
+            style={{
+              width: "100%",
+              maxWidth: 400,
+              borderRadius: 20,
+              padding: 22,
+              backgroundColor: colors.card,
+              borderWidth: 1,
+              borderColor: colors.border,
+              gap: 14,
+            }}
+          >
+            <Text style={{ fontSize: 18, fontWeight: "700", color: colors.text }}>
+              新设备安全验证
+            </Text>
+            <Text style={{ fontSize: 14, lineHeight: 20, color: colors.secondary }}>
+              检测到极空间陌生设备登录，需要短信验证码完成身份核验。验证通过后本设备会被记住。
+            </Text>
+            <TextInput
+              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+              placeholder="请输入短信验证码"
+              placeholderTextColor={colors.secondary}
+              keyboardType="number-pad"
+              value={smsCode}
+              onChangeText={setSmsCode}
+            />
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <TouchableOpacity
+                style={[styles.secondaryButton, { flex: 1, borderColor: colors.border }]}
+                disabled={sendingCode || verifyingCode}
+                onPress={async () => {
+                  setSendingCode(true);
+                  try {
+                    await sendZspaceVerifyCode();
+                    Alert.alert("提示", "验证码已发送，请查收短信");
+                  } catch (error: any) {
+                    Alert.alert("发送失败", error?.message || "请稍后重试");
+                  } finally {
+                    setSendingCode(false);
+                  }
+                }}
+              >
+                {sendingCode ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Text style={[styles.secondaryButtonText, { color: colors.primary }]}>
+                    发送验证码
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity
+              style={[styles.button, { backgroundColor: colors.primary, marginTop: 0 }]}
+              disabled={verifyingCode || !smsCode.trim()}
+              onPress={async () => {
+                if (!smsCode.trim()) {
+                  Alert.alert("提示", "请输入短信验证码");
+                  return;
+                }
+                setVerifyingCode(true);
+                try {
+                  await verifyZspaceAndLogin(smsCode.trim());
+                  setVerifyModalVisible(false);
+                  trackEvent({
+                    feature: TF.LOGIN,
+                    eventName: TE.LOGIN_SUCCESS,
+                    metadata: { mode: "login", sourceType },
+                  });
+                  router.replace("/(tabs)");
+                } catch (error: any) {
+                  Alert.alert("验证失败", error?.message || "验证码错误或已过期");
+                } finally {
+                  setVerifyingCode(false);
+                }
+              }}
+            >
+              {verifyingCode ? (
+                <ActivityIndicator color={colors.background} />
+              ) : (
+                <Text style={[styles.buttonText, { color: colors.background }]}>
+                  验证并登录
+                </Text>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              disabled={verifyingCode}
+              onPress={() => setVerifyModalVisible(false)}
+            >
+              <Text style={[styles.switchText, { color: colors.secondary }]}>取消</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }

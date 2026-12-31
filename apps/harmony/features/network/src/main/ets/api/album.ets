@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit';
 import request from '@ohos.request';
 import { httpClient } from '../HarmonyHttpClient';
 import { fnosAdapter, isFnosSource } from '../fnos';
+import { zspaceAdapter, isZspaceSource } from '../zspace';
 import type { LoadMoreResp } from '../types';
 import type { TrackDto } from './track';
 
@@ -61,12 +62,16 @@ export interface AlbumApi {
 class AlbumApiImpl implements AlbumApi {
   async list(): Promise<AlbumDto[]> {
     if (isFnosSource()) return fnosAdapter.albumList();
+    if (isZspaceSource()) return zspaceAdapter.albumList();
     return httpClient.get<AlbumDto[]>('/album/list');
   }
 
   async loadMore(params: AlbumLoadMoreParams): Promise<LoadMoreResp<AlbumDto>> {
     if (isFnosSource()) {
       return fnosAdapter.albumLoadMore(params.pageSize, params.loadCount, params.sortBy ?? '');
+    }
+    if (isZspaceSource()) {
+      return zspaceAdapter.albumLoadMore(params.pageSize, params.loadCount, params.sortBy ?? '');
     }
     const q: Record<string, string | number | boolean> = {};
     q['pageSize'] = params.pageSize;
@@ -78,12 +83,16 @@ class AlbumApiImpl implements AlbumApi {
 
   async getById(id: string): Promise<AlbumDto> {
     if (isFnosSource()) return fnosAdapter.albumById(id);
+    if (isZspaceSource()) return zspaceAdapter.albumById(id);
     return httpClient.get<AlbumDto>(`/album/${id}`);
   }
 
   async getTracks(id: string, pageSize: number, skip: number, sort: string, sortBy?: string): Promise<AlbumTracksResp> {
     if (isFnosSource()) {
       return fnosAdapter.albumTracks(id, pageSize, skip, sort, sortBy ?? '');
+    }
+    if (isZspaceSource()) {
+      return zspaceAdapter.albumTracks(id, pageSize, skip, sort, sortBy ?? '');
     }
     const q: Record<string, string | number | boolean> = {};
     q['pageSize'] = pageSize;
@@ -95,16 +104,19 @@ class AlbumApiImpl implements AlbumApi {
 
   async byArtist(artist: string): Promise<AlbumDto[]> {
     if (isFnosSource()) return fnosAdapter.albumsByArtist(artist);
+    if (isZspaceSource()) return zspaceAdapter.albumsByArtist(artist);
     return httpClient.get<AlbumDto[]>(`/album/artist/${encodeURIComponent(artist)}`);
   }
 
   async collaborativeByArtist(artist: string): Promise<AlbumDto[]> {
     if (isFnosSource()) return fnosAdapter.albumsByArtist(artist);
+    if (isZspaceSource()) return zspaceAdapter.albumsByArtist(artist);
     return httpClient.get<AlbumDto[]>(`/album/collaborative/${encodeURIComponent(artist)}`);
   }
 
   async latest(params: AlbumLatestParams): Promise<AlbumDto[]> {
     if (isFnosSource()) return fnosAdapter.albumLatest(params.pageSize ?? 20);
+    if (isZspaceSource()) return zspaceAdapter.albumLatest(params.pageSize ?? 20);
     const q: Record<string, string | number | boolean> = {};
     q['type'] = params.type;
     if (params.pageSize !== undefined) q['pageSize'] = params.pageSize;
@@ -114,6 +126,7 @@ class AlbumApiImpl implements AlbumApi {
 
   async recommend(params: AlbumRecommendParams): Promise<AlbumDto[]> {
     if (isFnosSource()) return fnosAdapter.albumLatest(params.pageSize ?? 20);
+    if (isZspaceSource()) return zspaceAdapter.albumLatest(params.pageSize ?? 20);
     const q: Record<string, string | number | boolean> = {};
     q['type'] = params.type;
     if (params.pageSize !== undefined) q['pageSize'] = params.pageSize;
@@ -123,6 +136,7 @@ class AlbumApiImpl implements AlbumApi {
 
   async search(keyword: string, limit: number): Promise<AlbumDto[]> {
     if (isFnosSource()) return fnosAdapter.albumSearch(keyword, limit);
+    if (isZspaceSource()) return zspaceAdapter.albumSearch(keyword, limit);
     const q: Record<string, string | number | boolean> = {};
     q['keyword'] = keyword;
     q['limit'] = limit;
@@ -136,6 +150,7 @@ class AlbumApiImpl implements AlbumApi {
    */
   async uploadCover(id: string, fileUri: string, mimeType?: string): Promise<AlbumDto> {
     if (isFnosSource()) throw new Error('飞牛音乐数据源不支持上传专辑封面');
+    if (isZspaceSource()) throw new Error('极空间音乐数据源不支持上传专辑封面');
     const context = getContext() as common.UIAbilityContext;
     const fileName = fileUri.split('/').pop() || `album-${id}.jpg`;
     const url = `${httpClient.getBaseURL()}/album/${id}/cover`;

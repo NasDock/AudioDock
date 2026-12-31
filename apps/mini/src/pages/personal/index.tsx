@@ -26,7 +26,7 @@ import { useAuth } from '../../context/AuthContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { usePlayMode } from '../../utils/playMode';
 import { getImageUrl as buildImageUrl } from '../../utils/image';
-import { isFnosSource } from '../../utils/mvSupport';
+import { isFnosSource, isZspaceSource } from '../../utils/mvSupport';
 import { trackEvent } from '../../utils/tracking';
 import './index.scss';
 
@@ -45,8 +45,11 @@ export default function Personal() {
   const [sourceType, setSourceType] = useState('AudioDock');
   // 飞牛音乐只支持单曲维度的收藏/播放历史（专辑接口返回空），因此只保留单曲视图
   const fnosSource = isFnosSource(sourceType);
+  const zspaceSource = isZspaceSource(sourceType);
+  // 极空间有专辑收藏但没有专辑历史，仅历史 Tab 强制单曲
+  const trackOnlySubTab = fnosSource || (zspaceSource && activeTab === 'history');
   // 与 desktop 的 effectiveViewMode 同构：飞牛下强制单曲，避免残留 album 拉到空列表
-  const effectiveSubTab: SubTabType = fnosSource ? 'track' : activeSubTab;
+  const effectiveSubTab: SubTabType = trackOnlySubTab ? 'track' : activeSubTab;
 
   const [playlists, setPlaylists] = useState<any[]>([]);
   const [favorites, setFavorites] = useState<any[]>([]);
@@ -128,7 +131,7 @@ export default function Personal() {
         const res = await getPlaylists(mode as any, user.id);
         if (res.code === 200) setPlaylists(res.data);
       } else if (activeTab === 'favorites') {
-        if (effectiveSubTab === 'track' && (mode === 'MUSIC' || fnosSource)) {
+        if (effectiveSubTab === 'track' && (mode === 'MUSIC' || trackOnlySubTab)) {
           const res = await getFavoriteTracks(user.id, 0, 1000, mode as any);
           if (res.code === 200) setFavorites(res.data.list.map((item: any) => item.track));
         } else {
@@ -136,7 +139,7 @@ export default function Personal() {
           if (res.code === 200) setFavorites(res.data.list.map((item: any) => item.album));
         }
       } else if (activeTab === 'history') {
-        if (effectiveSubTab === 'track' && (mode === 'MUSIC' || fnosSource)) {
+        if (effectiveSubTab === 'track' && (mode === 'MUSIC' || trackOnlySubTab)) {
           const res = await getTrackHistory(user.id, 0, 1000, mode as any);
           if (res.code === 200) setHistory(res.data.list.map((item: any) => item.track));
         } else {
@@ -149,7 +152,7 @@ export default function Personal() {
     } finally {
       setLoading(false);
     }
-  }, [activeTab, activeSubTab, effectiveSubTab, fnosSource, mode, user]);
+  }, [activeTab, activeSubTab, effectiveSubTab, fnosSource, trackOnlySubTab, mode, user]);
 
   useEffect(() => {
     refreshSourceType();
@@ -341,7 +344,7 @@ export default function Personal() {
 
     return data.map((item) => {
       const isPlaylist = activeTab === 'playlists';
-      const isAlbum = activeTab !== 'playlists' && !fnosSource && (mode === 'AUDIOBOOK' || effectiveSubTab === 'album');
+      const isAlbum = activeTab !== 'playlists' && !trackOnlySubTab && (mode === 'AUDIOBOOK' || effectiveSubTab === 'album');
 
       return (
         <View
@@ -502,9 +505,9 @@ export default function Personal() {
           ))}
       </View>
 
-      {(mode === 'MUSIC' || fnosSource) && (activeTab === 'favorites' || activeTab === 'history') && (
+      {(mode === 'MUSIC' || trackOnlySubTab) && (activeTab === 'favorites' || activeTab === 'history') && (
         <View className='sub-tabs-row'>
-          {!fnosSource && (
+          {!trackOnlySubTab && (
             <View className={`sub-tab ${effectiveSubTab === 'album' ? 'active' : ''}`} onClick={() => setActiveSubTab('album')}>
               <Text>{t('nav.albums')}</Text>
             </View>

@@ -14,7 +14,7 @@ import { usePlayMode } from '../../utils/playMode';
 import { barEnergy, beatEnvelope, energyWithBeatFloor, rhythmSeed } from '../../utils/audioRhythm';
 import { resolvePlayerCoverSrc } from '../../utils/coverPrefetch';
 import { fetchDominantColor, getCachedDominantColor, rgbToHex, type Rgb } from '../../utils/dominantColor';
-import { isMvSupported } from '../../utils/mvSupport';
+import { isMvSupported, isZspaceSource } from '../../utils/mvSupport';
 import { getBaseURL } from '../../utils/request';
 import { trackEvent } from '../../utils/tracking';
 import './index.scss';
@@ -665,7 +665,7 @@ const handleOpenMore = () => {
     setIsCastingToMi(true);
     try {
       const baseURL = getBaseURL().replace(/\/$/, '');
-      const url = `${baseURL}/track/stream/${currentTrack.id}`;
+      const url = isZspaceSource() && currentTrack.path ? currentTrack.path : `${baseURL}/track/stream/${currentTrack.id}`;
       const title = `${currentTrack.name} - ${currentTrack.artist ?? ''}`;
       await playMiDeviceByUrl({ device_id: device.device_id, url, title });
       void trackEvent({

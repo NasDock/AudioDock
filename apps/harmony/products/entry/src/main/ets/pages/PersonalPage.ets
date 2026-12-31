@@ -4,7 +4,7 @@ import picker from '@ohos.file.picker';
 import { kvStore } from 'features_storage';
 import { t } from 'features_i18n';
 import { Logger } from 'audiodock_common';
-import { playlistApi, userDataApi, plusApi, setPlusAuthToken, userApi, taskApi, isFnosSource, trackEvent, TE } from 'features_network';
+import { playlistApi, userDataApi, plusApi, setPlusAuthToken, userApi, taskApi, isFnosSource, isZspaceSource, trackEvent, TE } from 'features_network';
 import type { PlaylistDto, TrackDto, AlbumDto, ImportTask, ImportTaskMode } from 'features_network';
 import { AppIcon, AppIconName } from '../components/AppIcon';
 import { XiaoAiIcon } from '../components/XiaoAiIcon';
@@ -208,8 +208,9 @@ export struct PersonalTab {
     } catch (e) {
       Logger.w('PersonalTab', `read storage failed: ${String(e)}`);
     }
-    // 飞牛音乐没有专辑收藏/专辑历史，强制回落到单曲视图
-    if (isFnosSource() && this.activeSubTab === 'album') {
+    // 飞牛音乐没有专辑收藏/专辑历史，强制回落到单曲视图；
+    // 极空间有专辑收藏但没有专辑播放历史，仅 history 页强制单曲
+    if (this.trackOnlySubTab() && this.activeSubTab === 'album') {
       this.activeSubTab = 'track';
     }
     await this.loadData();
@@ -312,14 +313,20 @@ export struct PersonalTab {
     this.loadData();
   }
 
-  // 与 desktop 的 effectiveViewMode 同构：飞牛下强制单曲，
+  // 与 desktop 的 effectiveViewMode 同构：飞牛下强制单曲；极空间仅历史页强制单曲，
   // 子 tab、选中态与取数都走这个值，避免残留 album 拉到空的专辑列表。
+  private trackOnlySubTab(): boolean {
+    if (isFnosSource()) return true;
+    if (isZspaceSource() && this.activeTab === 'history') return true;
+    return false;
+  }
+
   private effectiveSubTab(): string {
-    return isFnosSource() ? 'track' : this.activeSubTab;
+    return this.trackOnlySubTab() ? 'track' : this.activeSubTab;
   }
 
   switchSubTab(tab: string): void {
-    if (isFnosSource() && tab === 'album') return;
+    if (this.trackOnlySubTab() && tab === 'album') return;
     this.activeSubTab = tab;
     this.loadData();
   }
@@ -648,9 +655,9 @@ export struct PersonalTab {
   // ─────────────── 库导入（增量/全量/精简） ───────────────
 
   private async checkRunningImportTask(): Promise<void> {
-    // 库导入是 AudioDock 服务端的能力，飞牛音乐源下没有这个接口（baseURL 也是空的），
+    // 库导入是 AudioDock 服务端的能力，飞牛/极空间音乐源下没有这个接口（baseURL 也是空的），
     // 不拦就会每秒打一次非法 URL 请求。
-    if (isFnosSource()) return;
+    if (isFnosSource() || isZspaceSource()) return;
     try {
       const running = await taskApi.getRunningImportTask();
       if (running !== null) {
@@ -665,7 +672,7 @@ export struct PersonalTab {
 
   private startTasksPoll(): void {
     this.clearTasksPollTimer();
-    if (isFnosSource()) return;
+    if (isFnosSource() || isZspaceSource()) return;
     const tick = async (): Promise<void> => {
       try {
         const active = await taskApi.hasActiveImportTasks();
@@ -899,7 +906,7 @@ export struct PersonalTab {
   SubTabBuilder() {
     if (this.activeTab === 'favorites' || this.activeTab === 'history') {
       Row({ space: 12 }) {
-        if (!isFnosSource()) {
+        if (!this.trackOnlySubTab()) {
           Row() {
             Text(t('personal.album'))
               .fontSize(14)
@@ -911,7 +918,7 @@ export struct PersonalTab {
           .onClick((): void => this.switchSubTab('album'))
         }
 
-        if (this.mode !== 'AUDIOBOOK' || isFnosSource()) {
+        if (this.mode !== 'AUDIOBOOK' || isFnosSource() || isZspaceSource()) {
           Row() {
             Text(t('personal.track'))
               .fontSize(14)
@@ -1058,18 +1065,23 @@ export struct PersonalTab {
 
       Column() {
         this.MenuItemBuilder('playlist', t('personal.createPlaylist'), 'createPlaylist')
-        this.MenuDivider()
-        this.MenuItemBuilder('arrow-clockwise', t('personal.incrementalUpdate'), 'incremental')
-        this.MenuDivider()
-        this.MenuItemBuilder('repeat', t('personal.fullUpdate'), 'full')
+        // 库导入（增量/全量/精简）是 AudioDock 服务端能力，极空间源隐藏
+        if (!isZspaceSource()) {
+          this.MenuDivider()
+          this.MenuItemBuilder('arrow-clockwise', t('personal.incrementalUpdate'), 'incremental')
+          this.MenuDivider()
+          this.MenuItemBuilder('repeat', t('personal.fullUpdate'), 'full')
+        }
         // [软下线] 非会员隐藏 TTS 有声书入口：菜单项增加 isPlusVip 判断。恢复时去掉 && this.isPlusVip 即可。
         // [放开] TTS 有声书入口不再限定会员；恢复时把 && this.isPlusVip 加回来即可。
         if (this.sourceType !== 'Emby' && this.mode !== 'MUSIC') {
           this.MenuDivider()
           this.MenuItemBuilder('headphones', t('personal.ttsConversion'), 'tts')
         }
-        this.MenuDivider()
-        this.MenuItemBuilder('folder', t('personal.compactData'), 'compact')
+        if (!isZspaceSource()) {
+          this.MenuDivider()
+          this.MenuItemBuilder('folder', t('personal.compactData'), 'compact')
+        }
         this.MenuDivider()
         // 评价入口：拉起华为 AppGallery 跳转到本应用详情页，方便用户打分评论。
         this.MenuItemBuilder('gear', t('personal.rateApp'), 'openStoreDebug')

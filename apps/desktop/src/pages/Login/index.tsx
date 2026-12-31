@@ -13,6 +13,9 @@ import {
   useNativeAdapter as activateNativeAdapter,
   useSubsonicAdapter as activateSubsonicAdapter,
   useUgreenAdapter as activateUgreenAdapter,
+  useZspaceAdapter as activateZspaceAdapter,
+  ZspaceApiError,
+  type ZspaceMusicAdapter,
   check,
   consumeScanLoginSession,
   createScanLoginSession,
@@ -35,6 +38,7 @@ import {
   Form,
   Input,
   message,
+  Modal,
   QRCode,
   Typography,
 } from "antd";
@@ -43,7 +47,8 @@ import { useLocation, useNavigate } from "react-router-dom";
 import emby from "../../assets/emby.png";
 import logo from "../../assets/logo.png";
 import subsonic from "../../assets/subsonic.png";
-import { AUDIOBOOKSHELF_LOGO, FNOS_LOGO, SOURCE_LABELS, SOURCEMAP, SOURCETIPSMAP, UGREEN_LOGO } from "../../constants/sources";
+import { AUDIOBOOKSHELF_LOGO, FNOS_LOGO, SOURCE_LABELS, SOURCEMAP, SOURCETIPSMAP, UGREEN_LOGO, ZSPACE_LOGO } from "../../constants/sources";
+import { loadZspaceMeta, saveZspaceMeta } from "../../services/zspaceTransport";
 import { useTheme } from "../../context/ThemeContext";
 import { useAuthStore } from "../../store/auth";
 import { trackEvent } from "../../services/tracking";
@@ -101,8 +106,21 @@ const Login: React.FC = () => {
   const isFnos = mappedSourceType === "fnos";
   // 绿联音乐：同样没有扫码登录、账号在 UGOS 系统里创建
   const isUgreen = mappedSourceType === "ugreen";
+  const isZspace = mappedSourceType === "zspace";
   const isAudiobookshelf = mappedSourceType === "audiobookshelf";
   const supportsScanLogin = mappedSourceType === "audiodock";
+
+  const [zspaceAdapter, setZspaceAdapter] = useState<ZspaceMusicAdapter | null>(null);
+  const [verifyOpen, setVerifyOpen] = useState(false);
+  const [smsCode, setSmsCode] = useState("");
+  const [sendingCode, setSendingCode] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [pendingZspaceAddress, setPendingZspaceAddress] = useState("");
+
+  const isZspaceDeviceVerify = (error: unknown) =>
+    (error instanceof ZspaceApiError &&
+      (error.kind === "device-verify" || String(error.code) === "N001414")) ||
+    String((error as { code?: unknown } | null)?.code ?? "") === "N001414";
 
   const normalizeLoginUser = (payload: Record<string, unknown> | null | undefined) => {
     if (payload?.user && typeof payload.user === "object" && "id" in payload.user) {
@@ -139,6 +157,8 @@ const Login: React.FC = () => {
         return FNOS_LOGO;
       case "UGreen":
         return UGREEN_LOGO;
+      case "ZSpace":
+        return ZSPACE_LOGO;
       case "Audiobookshelf":
         return AUDIOBOOKSHELF_LOGO;
       default:
@@ -405,7 +425,10 @@ const Login: React.FC = () => {
     else if (mappedType === "emby") activateEmbyAdapter();
     else if (mappedType === "fnos") activateFnosAdapter({ baseUrl: address, username, password });
     else if (mappedType === "ugreen") activateUgreenAdapter({ baseUrl: address, username, password });
-    else activateNativeAdapter();
+    else if (mappedType === "zspace") {
+      const meta = loadZspaceMeta(address);
+      activateZspaceAdapter({ baseUrl: address, username, password, nasId: meta.nasId, deviceId: meta.deviceId });
+    } else activateNativeAdapter();
   };
 
   const checkConnectivity = async (
@@ -526,6 +549,34 @@ const Login: React.FC = () => {
       if (internalAddress) saveCreds(internalAddress);
       if (externalAddress) saveCreds(externalAddress);
 
+      if (isLogin && isZspace) {
+        const meta = loadZspaceMeta(activeAddress);
+        const adapter = activateZspaceAdapter({
+          baseUrl: activeAddress,
+          username,
+          password,
+          nasId: meta.nasId,
+          deviceId: meta.deviceId,
+        });
+        setZspaceAdapter(adapter);
+        setPendingZspaceAddress(activeAddress);
+        try {
+          const res = await adapter.auth.login({ username, password });
+          if (res.data) {
+            completeZspaceLogin(activeAddress, res.data);
+          }
+        } catch (error) {
+          if (isZspaceDeviceVerify(error)) {
+            setSmsCode("");
+            setVerifyOpen(true);
+            messageApi.info("新设备登录需要短信验证码，请点击「发送验证码」");
+          } else {
+            throw error;
+          }
+        }
+        return;
+      }
+
       if (isLogin) {
         const deviceName = await tauriGetDeviceName();
         const res = await login({
@@ -607,6 +658,52 @@ const Login: React.FC = () => {
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  const completeZspaceLogin = (address: string, payload: Record<string, unknown>) => {
+    const newToken = String(payload.token || "");
+    const nasId = payload.nasId ? String(payload.nasId) : undefined;
+    const deviceId = payload.deviceId ? String(payload.deviceId) : undefined;
+    saveZspaceMeta(address, { nasId, deviceId });
+    const userData = normalizeLoginUser(payload);
+    localStorage.setItem(`token_${address}`, newToken);
+    localStorage.setItem(`user_${address}`, JSON.stringify(userData));
+    if (payload.device) localStorage.setItem(`device_${address}`, JSON.stringify(payload.device));
+    setLogin(newToken, userData as never, payload.device as never);
+    setVerifyOpen(false);
+    messageApi.success(t("login.loginSuccess"));
+    navigate("/");
+  };
+
+  const handleSendZspaceCode = async () => {
+    if (!zspaceAdapter) return;
+    setSendingCode(true);
+    try {
+      await zspaceAdapter.auth.sendVerifyCode();
+      messageApi.success("验证码已发送，请注意查收短信");
+    } catch (error) {
+      messageApi.error(error instanceof Error ? error.message : "验证码发送失败");
+    } finally {
+      setSendingCode(false);
+    }
+  };
+
+  const handleVerifyZspaceCode = async () => {
+    if (!zspaceAdapter || !smsCode.trim()) {
+      messageApi.warning("请输入短信验证码");
+      return;
+    }
+    setVerifying(true);
+    try {
+      const res = await zspaceAdapter.auth.verifyAndLogin(smsCode.trim());
+      if (res.data) {
+        completeZspaceLogin(pendingZspaceAddress || localStorage.getItem("serverAddress") || "", res.data);
+      }
+    } catch (error) {
+      messageApi.error(error instanceof Error ? error.message : "验证失败，请重试");
+    } finally {
+      setVerifying(false);
     }
   };
 
@@ -723,7 +820,9 @@ const Login: React.FC = () => {
                         ? "FN Connect ID（如 mmdctjj）"
                         : isUgreen
                           ? "uglink（如 xxx.cn22.ug.link）或 http://192.168.1.10:9999"
-                          : isWeb()
+                          : isZspace
+                            ? "zconnect.cn 或 http://192.168.1.10:5055"
+                            : isWeb()
                             ? "/api"
                             : "http://192.168.x.x"
                   }
@@ -757,7 +856,9 @@ const Login: React.FC = () => {
                       ? "FN Connect ID（如 mmdctjj）"
                       : isUgreen
                         ? "uglink（如 xxx.cn22.ug.link）或 https://xxx.ug.link"
-                        : "http://example.com..."
+                        : isZspace
+                          ? "zconnect.cn 或 https://xxx.zconnect.cn"
+                          : "http://example.com..."
                   }
                   autoCapitalize="off"
                 />
@@ -822,7 +923,7 @@ const Login: React.FC = () => {
               </Button>
             )}
 
-            {!isFnos && !isUgreen && !isAudiobookshelf && (
+            {!isFnos && !isUgreen && !isZspace && !isAudiobookshelf && (
               <Button
                 type="link"
                 block
@@ -836,6 +937,31 @@ const Login: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <Modal
+        title="极空间新设备验证"
+        open={verifyOpen}
+        onOk={handleVerifyZspaceCode}
+        onCancel={() => setVerifyOpen(false)}
+        confirmLoading={verifying}
+        okText="验证并登录"
+        cancelText="取消"
+      >
+        <p style={{ color: "#888" }}>
+          检测到当前设备尚未在极空间授权列表中，请输入手机收到的短信验证码完成验证。
+        </p>
+        <Flex gap={8}>
+          <Input
+            placeholder="请输入短信验证码"
+            value={smsCode}
+            onChange={(e) => setSmsCode(e.target.value)}
+            onPressEnter={handleVerifyZspaceCode}
+          />
+          <Button onClick={handleSendZspaceCode} loading={sendingCode}>
+            发送验证码
+          </Button>
+        </Flex>
+      </Modal>
     </div>
   );
 };

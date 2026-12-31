@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit';
 import request from '@ohos.request';
 import { httpClient } from '../HarmonyHttpClient';
 import { fnosAdapter, isFnosSource } from '../fnos';
+import { zspaceAdapter, isZspaceSource } from '../zspace';
 import type { LoadMoreResp } from '../types';
 
 /**
@@ -46,12 +47,16 @@ export interface ArtistApi {
 class ArtistApiImpl implements ArtistApi {
   async list(): Promise<ArtistDto[]> {
     if (isFnosSource()) return fnosAdapter.artistList();
+    if (isZspaceSource()) return zspaceAdapter.artistList();
     return httpClient.get<ArtistDto[]>('/artist/list');
   }
 
   async loadMore(params: ArtistLoadMoreParams): Promise<LoadMoreResp<ArtistDto>> {
     if (isFnosSource()) {
       return fnosAdapter.artistLoadMore(params.pageSize, params.loadCount, params.sortBy ?? '');
+    }
+    if (isZspaceSource()) {
+      return zspaceAdapter.artistLoadMore(params.pageSize, params.loadCount, params.sortBy ?? '');
     }
     const q: Record<string, string | number | boolean> = {};
     q['pageSize'] = params.pageSize;
@@ -63,11 +68,13 @@ class ArtistApiImpl implements ArtistApi {
 
   async getById(id: string): Promise<ArtistDto> {
     if (isFnosSource()) return fnosAdapter.artistById(id);
+    if (isZspaceSource()) return zspaceAdapter.artistById(id);
     return httpClient.get<ArtistDto>(`/artist/${id}`);
   }
 
   async latest(params: ArtistLatestParams): Promise<ArtistDto[]> {
     if (isFnosSource()) return fnosAdapter.artistLatest(params.pageSize ?? 0);
+    if (isZspaceSource()) return zspaceAdapter.artistLatest(params.pageSize ?? 0);
     const q: Record<string, string | number | boolean> = {};
     q['type'] = params.type;
     if (params.pageSize !== undefined) q['pageSize'] = params.pageSize;
@@ -77,6 +84,7 @@ class ArtistApiImpl implements ArtistApi {
 
   async search(keyword: string, limit: number): Promise<ArtistDto[]> {
     if (isFnosSource()) return fnosAdapter.artistSearch(keyword, limit);
+    if (isZspaceSource()) return zspaceAdapter.artistSearch(keyword, limit);
     const q: Record<string, string | number | boolean> = {};
     q['keyword'] = keyword;
     q['limit'] = limit;
@@ -90,6 +98,7 @@ class ArtistApiImpl implements ArtistApi {
    */
   async uploadAvatar(id: string, fileUri: string, mimeType?: string): Promise<ArtistDto> {
     if (isFnosSource()) throw new Error('飞牛音乐数据源不支持上传歌手头像');
+    if (isZspaceSource()) throw new Error('极空间音乐数据源不支持上传歌手头像');
     const context = getContext() as common.UIAbilityContext;
     const fileName = fileUri.split('/').pop() || `artist-${id}.jpg`;
     const url = `${httpClient.getBaseURL()}/artist/${id}/avatar`;

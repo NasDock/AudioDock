@@ -1,5 +1,5 @@
 import { kvStore } from 'features_storage';
-import { trackApi, isFnosSource } from 'features_network';
+import { trackApi, isFnosSource, isZspaceSource } from 'features_network';
 import { isInternalNetwork } from '../utils/networkMode';
 
 export type Quality = 'lossless' | 'high' | 'standard';
@@ -42,7 +42,12 @@ export async function getCurrentQuality(): Promise<Quality> {
 export async function resolveTrackUrl(trackId: string, quality: Quality, path?: string): Promise<string> {
   // 飞牛音乐的音频流就在 NAS 上（`/music/api/v1/track/stream?guid=`），
   // 不能被改写成 AudioDock 的 `/track/stream/{id}` 代理地址。
+  // 极空间同理：path 是 rootGet 解析出的绝对直链（免 Cookie），缺失时回落到 streamUrl 兜底。
   if (isFnosSource()) {
+    if (path !== undefined && path !== null && path.length > 0) return path;
+    return trackApi.streamUrl(trackId, quality);
+  }
+  if (isZspaceSource()) {
     if (path !== undefined && path !== null && path.length > 0) return path;
     return trackApi.streamUrl(trackId, quality);
   }

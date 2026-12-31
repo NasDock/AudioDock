@@ -2,6 +2,7 @@ import { FnosClient, fnosClient, FnosApiError, resolveFnosServer } from './clien
 import type { FnosResolvedServer } from './client';
 import { fnosAdapter } from './adapter';
 import type { FnosLoginResult, FnosSystemConfig } from './types';
+import { getSourceMode, setSourceMode } from '../sourceMode';
 
 export { FnosClient, fnosClient, FnosApiError, resolveFnosServer };
 export type { FnosResolvedServer };
@@ -10,14 +11,13 @@ export { fnosAdapter };
 /**
  * 飞牛音乐数据源在 hm 端的会话门面。
  *
- * 为什么要有 `active` 这个开关：
+ * 为什么要有数据源开关：
  * features_network 里的 trackApi/albumApi/... 是「当前数据源」的统一入口，
  * 但它们不知道用户在选源页选了谁（AuthStore 在 entry 模块，HAR 不能反向依赖）。
- * 所以由 entry 在登录成功 / 冷启动恢复时调用 `enableFnos()`，
- * 各 API 实现里用 `isFnosSource()` 决定转调适配器还是打 AudioDock 服务端。
+ * 所以由 entry 在登录成功 / 冷启动恢复时调用 `enableFnos()` / `enableZspace()`，
+ * 各 API 实现里用 `isFnosSource()` / `isZspaceSource()` 决定转调适配器还是打
+ * AudioDock 服务端。开关状态统一收在 sourceMode.ets（audiodock | fnos | zspace）。
  */
-
-let active: boolean = false;
 
 export interface FnosSessionInfo {
   origin: string;
@@ -30,27 +30,27 @@ export interface FnosSessionInfo {
 
 /** 当前是否处于飞牛音乐数据源模式（各 API 实现的分发依据） */
 export function isFnosSource(): boolean {
-  return active;
+  return getSourceMode() === 'fnos';
 }
 
 /**
  * 当前数据源是否支持 MV。
- * 飞牛音乐（fnOS trim.music）没有 MV 能力，mvApi 全部短路返回空结果，
+ * 飞牛 / 极空间音乐没有 MV 能力，mvApi 全部短路返回空结果，
  * 页面据此隐藏 MV tab / 卡片 / 播放按钮（其它端同名同语义）。
  */
 export function isMvSupported(): boolean {
-  return !active;
+  return getSourceMode() === 'audiodock';
 }
 
 export function enableFnos(info: FnosSessionInfo): void {
   fnosClient.setSession(info.origin, info.apiBase, info.token, info.relayMode);
   fnosClient.setIdentity(info.userId, info.username);
-  active = true;
+  setSourceMode('fnos');
 }
 
 export function disableFnos(): void {
   fnosClient.reset();
-  active = false;
+  if (getSourceMode() === 'fnos') setSourceMode('audiodock');
 }
 
 /** 把用户输入的地址归一化后取会话所需的 origin/apiBase */
@@ -126,7 +126,7 @@ export async function loginFnos(
  * ArkUI 的 Image 组件加不了请求头，端侧必须自己带鉴权下载。
  */
 export function isFnosMediaUrl(url: string): boolean {
-  if (!active || url === undefined || url === null || url.length === 0) return false;
+  if (!isFnosSource() || url === undefined || url === null || url.length === 0) return false;
   const origin: string = fnosClient.getOrigin();
   if (origin.length === 0) return false;
   return url.startsWith(`${origin}/`);

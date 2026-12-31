@@ -1,6 +1,6 @@
 import { Logger } from 'audiodock_common';
 import { kvStore } from 'features_storage';
-import { httpClient, isFnosSource, playEventApi } from 'features_network';
+import { httpClient, isFnosSource, isZspaceSource, playEventApi } from 'features_network';
 import type { PlayEventPayload } from 'features_network';
 import { authStore } from '../context/AuthStore';
 import { syncStore } from '../context/SyncStore';
@@ -226,7 +226,7 @@ export class PlayEventRecorder {
   private canRecord(): boolean {
     const state = authStore.state_;
     if (state.token === null || state.token.length === 0) return false;
-    if (isFnosSource()) return false;
+    if (isFnosSource() || isZspaceSource()) return false;
     return state.sourceType === 'audiodock';
   }
 
@@ -506,7 +506,7 @@ export class PlayEventRecorder {
     if (!this.ready || this.flushing) return;
     if (this.queue.length === 0) return;
     // 外部源下 playEventApi 会静默成功，直接发等于丢数据 —— 留在队列里等切回原生源
-    if (isFnosSource()) return;
+    if (isFnosSource() || isZspaceSource()) return;
 
     this.flushing = true;
     try {

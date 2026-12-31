@@ -1,5 +1,6 @@
 import { httpClient } from '../HarmonyHttpClient';
 import { fnosAdapter, isFnosSource } from '../fnos';
+import { zspaceAdapter, isZspaceSource } from '../zspace';
 import type { LoadMoreResp } from '../types';
 import type { TrackDto } from './track';
 import type { AlbumDto } from './album';
@@ -83,63 +84,72 @@ class UserDataApiImpl implements UserDataApi {
   // ---- track likes ----
   async likeTrack(trackId: string): Promise<void> {
     if (isFnosSource()) return fnosAdapter.likeTrack(trackId);
+    if (isZspaceSource()) return zspaceAdapter.likeTrack(trackId);
     const payload: TrackLikePayload = { trackId: trackId };
     return httpClient.post<void>('/user-track-likes/create', payload);
   }
 
   async unlikeTrack(trackId: string): Promise<void> {
     if (isFnosSource()) return fnosAdapter.unlikeTrack(trackId);
+    if (isZspaceSource()) return zspaceAdapter.unlikeTrack(trackId);
     return httpClient.del<void>(`/user-track-likes/unlike?trackId=${encodeURIComponent(trackId)}`);
   }
 
   async likedTracks(params: LoadMoreQuery): Promise<LoadMoreResp<TrackLikeItem>> {
     if (isFnosSource()) return fnosAdapter.favoriteTracks(params.loadCount, params.pageSize);
+    if (isZspaceSource()) return zspaceAdapter.favoriteTracks(params.loadCount, params.pageSize);
     return httpClient.get<LoadMoreResp<TrackLikeItem>>('/user-track-likes/load-more', loadMoreQuery(params));
   }
 
-  // ---- album likes（飞牛没有专辑收藏，静默成功，避免页面报错） ----
+  // ---- album likes（飞牛没有专辑收藏，静默成功；极空间支持专辑收藏） ----
   async likeAlbum(albumId: string): Promise<void> {
     if (isFnosSource()) return;
+    if (isZspaceSource()) return zspaceAdapter.likeAlbum(albumId);
     const payload: AlbumLikePayload = { albumId: albumId };
     return httpClient.post<void>('/user-album-likes', payload);
   }
 
   async unlikeAlbum(albumId: string): Promise<void> {
     if (isFnosSource()) return;
+    if (isZspaceSource()) return zspaceAdapter.unlikeAlbum(albumId);
     return httpClient.del<void>(`/user-album-likes/unlike?albumId=${encodeURIComponent(albumId)}`);
   }
 
   async likedAlbums(params: LoadMoreQuery): Promise<LoadMoreResp<AlbumLikeItem>> {
     if (isFnosSource()) return emptyAlbumLikes(params);
+    if (isZspaceSource()) return zspaceAdapter.favoriteAlbums(params.loadCount, params.pageSize);
     return httpClient.get<LoadMoreResp<AlbumLikeItem>>('/user-album-likes/load-more', loadMoreQuery(params));
   }
 
   // ---- track history ----
   async recordTrackPlay(trackId: string, progress?: number): Promise<void> {
     if (isFnosSource()) return fnosAdapter.reportPlay(trackId, progress ?? 0);
+    if (isZspaceSource()) return zspaceAdapter.reportPlay(trackId, progress ?? 0);
     const payload: TrackHistoryPayload = { trackId: trackId, progress: progress };
     return httpClient.post<void>('/user-track-histories', payload);
   }
 
   async trackHistory(params: LoadMoreQuery): Promise<LoadMoreResp<TrackHistoryItem>> {
     if (isFnosSource()) return fnosAdapter.trackHistory(params.loadCount, params.pageSize);
+    if (isZspaceSource()) return zspaceAdapter.trackHistory(params.loadCount, params.pageSize);
     return httpClient.get<LoadMoreResp<TrackHistoryItem>>('/user-track-histories/load-more', loadMoreQuery(params));
   }
 
   async latestTrackHistory(): Promise<TrackHistoryItem | null> {
     if (isFnosSource()) return fnosAdapter.latestHistory();
+    if (isZspaceSource()) return zspaceAdapter.latestHistory();
     return httpClient.get<TrackHistoryItem | null>('/user-track-histories/latest');
   }
 
-  // ---- album history（飞牛没有专辑维度历史） ----
+  // ---- album history（飞牛 / 极空间没有专辑维度历史） ----
   async recordAlbumPlay(albumId: string): Promise<void> {
-    if (isFnosSource()) return;
+    if (isFnosSource() || isZspaceSource()) return;
     const payload: AlbumHistoryPayload = { albumId: albumId };
     return httpClient.post<void>('/user-album-histories', payload);
   }
 
   async albumHistory(params: LoadMoreQuery): Promise<LoadMoreResp<AlbumHistoryItem>> {
-    if (isFnosSource()) {
+    if (isFnosSource() || isZspaceSource()) {
       const empty: LoadMoreResp<AlbumHistoryItem> = {
         pageSize: params.pageSize,
         loadCount: params.loadCount,

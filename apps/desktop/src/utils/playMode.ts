@@ -41,7 +41,7 @@ export const enforceSourcePlayMode = (sourceType?: string | null) => {
     if (getPlayMode() !== TrackType.AUDIOBOOK) setPlayMode(TrackType.AUDIOBOOK);
     return;
   }
-  if (type !== "Feiniu" && type !== "UGreen") return;
+  if (type !== "Feiniu" && type !== "UGreen" && type !== "ZSpace") return;
   if (getPlayMode() === TrackType.MUSIC) return;
   setPlayMode(TrackType.MUSIC);
 };

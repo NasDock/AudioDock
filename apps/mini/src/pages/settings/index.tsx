@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useTheme } from '../../context/ThemeContext';
 import { usePlayMode } from '../../utils/playMode';
+import { isZspaceSource } from '../../utils/mvSupport';
 import { trackEvent } from '../../utils/tracking';
 import './index.scss';
 
@@ -31,6 +32,7 @@ export default function Settings() {
     updateSetting,
   } = useSettings();
   const { theme, toggleTheme } = useTheme();
+  const currentSourceType = Taro.getStorageSync('currentSourceType') || 'AudioDock';
 
   const [showScreenInsetModal, setShowScreenInsetModal] = useState(false);
   const [redeemingInternalTestCode, setRedeemingInternalTestCode] = useState(false);
@@ -325,7 +327,7 @@ export default function Settings() {
             </View>
           </View>
 
-          {Taro.getStorageSync('currentSourceType') !== 'Audiobookshelf' &&
+          {currentSourceType !== 'Audiobookshelf' && !isZspaceSource(currentSourceType) &&
             renderSettingRow(t('settings.audiobookMode'), t('settings.audiobookModeDescription'), mode === 'AUDIOBOOK', (val) => setMode(val ? 'AUDIOBOOK' : 'MUSIC'))}
           {renderSettingRow(t('settings.relayPlay'), t('settings.relayPlayDescription'), acceptRelay, (val) => updateSetting('acceptRelay', val))}
           {renderSettingRow(t('settings.syncControl'), t('settings.syncControlDescription'), acceptSync, (val) => updateSetting('acceptSync', val))}

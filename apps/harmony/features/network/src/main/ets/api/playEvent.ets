@@ -1,5 +1,6 @@
 import { httpClient } from '../HarmonyHttpClient';
 import { isFnosSource } from '../fnos';
+import { isZspaceSource } from '../zspace';
 
 /**
  * 播放事件上报（PlayEvent，append-only，年度报告唯一可信数据源）。
@@ -70,8 +71,8 @@ function emptyResult(): PlayEventBatchResult {
 
 class PlayEventApiImpl implements PlayEventApi {
   async report(events: PlayEventPayload[]): Promise<PlayEventBatchResult> {
-    // 外部源（飞牛音乐）没有 PlayEvent 语义，静默成功
-    if (isFnosSource()) return emptyResult();
+    // 外部源（飞牛音乐 / 极空间音乐）没有 PlayEvent 语义，静默成功
+    if (isFnosSource() || isZspaceSource()) return emptyResult();
     if (events.length === 0) return emptyResult();
     const payload: PlayEventBatchPayload = { events: events };
     return httpClient.post<PlayEventBatchResult>('/play-events/batch', payload);

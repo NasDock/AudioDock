@@ -21,6 +21,11 @@ export const usePlayMode = () => {
         setModeState('AUDIOBOOK');
         return;
       }
+      // 极空间只有音乐库，强制 MUSIC
+      if (sourceType === 'ZSpace') {
+        setModeState('MUSIC');
+        return;
+      }
       const saved = Taro.getStorageSync(CONTENT_MODE_KEY);
       if (saved === 'MUSIC' || saved === 'AUDIOBOOK') {
         setModeState(saved);
@@ -33,9 +38,11 @@ export const usePlayMode = () => {
   };
 
   const setMode = useCallback(async (newMode: PlayMode) => {
-    setModeState(newMode);
+    const sourceType = Taro.getStorageSync('currentSourceType');
+    const effectiveMode = sourceType === 'ZSpace' ? 'MUSIC' : newMode;
+    setModeState(effectiveMode);
     try {
-      Taro.setStorageSync(CONTENT_MODE_KEY, newMode);
+      Taro.setStorageSync(CONTENT_MODE_KEY, effectiveMode);
     } catch (error) {
       console.error('Failed to save play mode:', error);
     }

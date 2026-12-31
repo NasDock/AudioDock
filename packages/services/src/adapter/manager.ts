@@ -10,6 +10,9 @@ import { SubsonicConfig } from "./subsonic/client";
 import { UgreenMusicAdapter } from "./ugreen";
 import type { UgreenConfig } from "./ugreen";
 import { resolveUgreenServer } from "./ugreen";
+import { ZspaceMusicAdapter } from "./zspace";
+import type { ZspaceConfig } from "./zspace";
+import { resolveZspaceServer } from "./zspace";
 
 // 飞牛音乐的签名器/传输层注入点（第三方签名模块、Tauri 传输层挂这里）
 export { getFnosSigner, setFnosSigner, setFnosAuthKeys, getFnosAuthKeys, hasFnosAuthKeys } from "./fnos";
@@ -45,6 +48,30 @@ export {
 } from "./ugreen";
 export type { UgreenResolvedServer, UgreenRawResponse, UgreenErrorKind } from "./ugreen";
 
+// 极空间音乐（ZSpace）注入点
+export {
+  ZspaceApiError,
+  ZSPACE_CODES,
+  ZSPACE_MUSIC_PREFIX,
+  ZSPACE_VERSION,
+  resolveZspaceServer,
+  serializeZspaceForm,
+  setZspaceTransport,
+  getZspaceTransport,
+  ZspaceClient,
+} from "./zspace";
+export type {
+  ZspaceMusicAdapter,
+  ZspaceConfig,
+  ZspaceErrorKind,
+  ZspaceRequestOptions,
+  ZspaceResolvedServer,
+  ZspaceSessionInfo,
+  ZspaceTransport,
+  ZspaceTransportRequest,
+  ZspaceTransportResponse,
+} from "./zspace";
+
 /**
  * 把用户在登录页填写的「地址」统一归一化成完整 URL（各端共用同一个口径）。
  *
@@ -62,6 +89,7 @@ export const normalizeMusicSourceAddress = (mappedType: string, raw: string): st
   try {
     if (mappedType === "fnos") return resolveFnosServer(value).origin;
     if (mappedType === "ugreen") return resolveUgreenServer(value).origin;
+    if (mappedType === "zspace") return resolveZspaceServer(value).origin;
   } catch {
     // 地址不合法时原样返回，交给上层校验报错
   }
@@ -103,4 +131,11 @@ export const useFnosAdapter = (config?: FnosConfig) => {
 export const useUgreenAdapter = (config?: UgreenConfig) => {
   console.log("[Adapter Manager] Switching to Ugreen (UGOS Music) Adapter");
   currentAdapter = new UgreenMusicAdapter(config);
+};
+
+export const useZspaceAdapter = (config?: ZspaceConfig): ZspaceMusicAdapter => {
+  console.log("[Adapter Manager] Switching to Zspace Music Adapter");
+  const adapter = new ZspaceMusicAdapter(config);
+  currentAdapter = adapter;
+  return adapter;
 };

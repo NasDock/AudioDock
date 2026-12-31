@@ -36,6 +36,9 @@ struct SourceSelectPage {
     if (key === 'Feiniu') {
       return $r('app.media.fnos');
     }
+    if (key === 'ZSpace') {
+      return $r('app.media.zspace');
+    }
     return $r('app.media.logo');
   }
 

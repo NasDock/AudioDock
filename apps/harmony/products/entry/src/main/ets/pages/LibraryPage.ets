@@ -5,7 +5,7 @@ import { kvStore } from 'features_storage';
 import { t } from 'features_i18n';
 import { Logger } from 'audiodock_common';
 import {
-  artistApi, albumApi, trackApi, collectionApi, mvApi, miApi, playlistApi, isFnosSource, isMvSupported, trackEvent, TE,
+  artistApi, albumApi, trackApi, collectionApi, mvApi, miApi, playlistApi, isFnosSource, isZspaceSource, isMvSupported, trackEvent, TE,
 } from 'features_network';
 import type {
   ArtistDto, AlbumDto, TrackDto, CollectionDto, MVDto,
@@ -310,13 +310,13 @@ export struct LibraryTab {
     const heartbeat = this.heartbeatModeActive;
     const userId = this.userId;
     const skip = isLoadMore ? this.currentTabLength() : 0;
-    const fnos = isFnosSource();
-    if (!fnos && skip % LIBRARY_PAGE_SIZE !== 0) {
+    const thirdParty = isFnosSource() || isZspaceSource();
+    if (!thirdParty && skip % LIBRARY_PAGE_SIZE !== 0) {
       Logger.e('LibraryTab', `unaligned library skip: ${skip}`);
       return;
     }
-    const loadCount = fnos ? skip : skip / LIBRARY_PAGE_SIZE;
-    const sortBy = heartbeat ? 'heartbeat' : (fnos ? undefined : 'name');
+    const loadCount = thirdParty ? skip : skip / LIBRARY_PAGE_SIZE;
+    const sortBy = heartbeat ? 'heartbeat' : (thirdParty ? undefined : 'name');
 
     this.requestInFlight = true;
     if (!silent && !isLoadMore) this.loading = true;

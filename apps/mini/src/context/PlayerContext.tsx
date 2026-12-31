@@ -1,4 +1,5 @@
-import { Album, Artist, Playlist, TrackType, UserAudiobookHistory, UserAudiobookLike, UserTrackHistory, UserTrackLike } from '@soundx/services';
+import { Album, Artist, Playlist, TrackType, UserAudiobookHistory, UserAudiobookLike, UserTrackHistory, UserTrackLike, addToHistory, getTrackLyrics } from '@soundx/services';
+import { isZspaceSource } from '../utils/mvSupport';
 import Taro from '@tarojs/taro';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { getBaseURL } from '../utils/request';
@@ -320,6 +321,26 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [currentTrack?.id, currentTrack?.type, externalPlaybackQuality]);
 
+  // 极空间列表接口不返回歌词，切歌后按 song_id 懒加载写回 currentTrack.lyrics
+  useEffect(() => {
+    if (!isZspaceSource() || !currentTrack || currentTrack.lyrics) return;
+    let cancelled = false;
+    const trackId = currentTrack.id;
+    void getTrackLyrics(trackId)
+      .then((res: any) => {
+        if (cancelled || res?.code !== 200 || !res.data) return;
+        const text = typeof res.data === 'string' ? res.data : String(res.data?.lyrics || '');
+        if (!text) return;
+        setCurrentTrack((prev) =>
+          prev && String(prev.id) === String(trackId) ? { ...prev, lyrics: text } : prev
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [currentTrack?.id, currentTrack?.lyrics]);
+
   useEffect(() => {
     try {
       const storedMode = Taro.getStorageSync(PLAYBACK_MODE_KEY);
@@ -493,6 +514,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
         applyStartPosition(startPosition, requestId);
         // 播放事件：起播 / 切歌（同一首则续上当前段）
         startPlayEvent(track, startPosition);
+        if (isZspaceSource()) {
+          void addToHistory(track.id, '', startPosition || 0);
+        }
       }
 
       // Fire-and-forget the profile fetch so the quality switcher reflects

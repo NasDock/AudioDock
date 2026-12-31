@@ -1,4 +1,5 @@
 import request, { getBaseURL } from "../utils/request";
+import { isZspaceSource } from "../utils/mvSupport";
 
 export type AudioQuality = "lossless" | "high" | "standard";
 
@@ -29,7 +30,7 @@ export const getFallbackAudioQualityProfile = (): AudioQualityProfile => ({
 });
 
 export const getTrackAudioQualityProfile = async (track: { id: number | string; path: string }): Promise<AudioQualityProfile> => {
-  if (track.path.startsWith("http")) {
+  if (isZspaceSource() || track.path.startsWith("http")) {
     return getFallbackAudioQualityProfile();
   }
   // Some adapters may provide an absolute http(s) `path`. That should not block
@@ -85,6 +86,10 @@ export const buildTrackPlaybackUrl = (
   track: { id: number | string; path: string },
   quality?: AudioQuality,
 ): string => {
+  // 极空间 track.path 是已带 nas_id 的 OP 绝对直链（host 常与 origin 不同或是 CDN 中继），直接播，不走 /track/stream
+  if (isZspaceSource()) {
+    return track.path;
+  }
   // 只有当 path 的 host 就是当前 baseURL 的 host（即本来就是服务器自己的地址）时才直返；
   // 否则（如 strm 曲目指向 Alist 内网地址）改走 /track/stream 服务端代理，避免外网/跨网段不可达。
   if (track.path.startsWith("http")) {

@@ -27,7 +27,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Track as PlayerTrack, usePlayer } from '../../context/PlayerContext';
 import { usePlayMode } from '../../utils/playMode';
 import { getImageUrl as buildImageUrl } from '../../utils/image';
-import { isMvSupported } from '../../utils/mvSupport';
+import { isMvSupported, isZspaceSource } from '../../utils/mvSupport';
 import { trackEvent } from '../../utils/tracking';
 import './index.scss';
 
@@ -70,7 +70,7 @@ export default function Library() {
   const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
   const [heartbeatModeActive, setHeartbeatModeActive] = useState(false);
   const currentSourceType = Taro.getStorageSync('currentSourceType') || 'AudioDock';
-  const canSwitchMode = currentSourceType !== 'Subsonic';
+  const canSwitchMode = currentSourceType !== 'Subsonic' && !isZspaceSource(currentSourceType);
   const mvSupported = isMvSupported(currentSourceType);
   const hasReliableTotals = currentSourceType !== 'Subsonic';
   const libraryOpenedRef = useRef(false);

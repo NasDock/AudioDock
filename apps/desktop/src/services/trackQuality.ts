@@ -104,6 +104,7 @@ export const buildTrackPlaybackUrl = (
     sourceName === "Emby" ||
     sourceName === "Feiniu" ||
     sourceName === "UGreen" ||
+    sourceName === "ZSpace" ||
     sourceName === "Audiobookshelf";
   if (isThirdParty && /^https?:\/\//i.test(track.path || "")) {
     return track.path;

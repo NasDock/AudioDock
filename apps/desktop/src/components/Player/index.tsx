@@ -109,7 +109,7 @@ import { useDetailCoverStyle } from "../../hooks/useDetailCoverStyle";
 import LazyImage from "../LazyImage";
 import { useSyncStore } from "../../store/sync";
 import { formatDuration } from "../../utils/formatDuration";
-import { isFnosSource, isMvSupported, isUgreenSource } from "../../utils";
+import { isFnosSource, isMvSupported, isUgreenSource, isZspaceSource } from "../../utils";
 import { isTauri, tauriGetDeviceName, getOrCreateDeviceId, computeStableDeviceId, tauriMaximizeWindow } from "../../utils/platform";
 import { getCurrentPlaybackQualityPreference } from "../../utils/playbackQuality";
 import { getPlayMode, setPlayMode, usePlayMode } from "../../utils/playMode";
@@ -1332,8 +1332,8 @@ const Player: React.FC<PlayerProps> = ({ hideMiniPlayer, seekBridge }) => {
   } | null>(null);
 
   useEffect(() => {
-    // 飞牛/绿联的歌词都是单曲懒加载接口，切歌时按需拉取
-    if (!currentTrack || currentTrack.lyrics || (!isFnosSource() && !isUgreenSource())) return;
+    // 飞牛/绿联/极空间的歌词都是单曲懒加载接口，切歌时按需拉取
+    if (!currentTrack || currentTrack.lyrics || (!isFnosSource() && !isUgreenSource() && !isZspaceSource())) return;
     let cancelled = false;
     const id = String(currentTrack.id);
     getTrackLyrics(currentTrack.id)

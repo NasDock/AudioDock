@@ -22,7 +22,7 @@ const DEFAULT_INTERNAL_ADDRESS =
 
 export default function LoginForm() {
   const { t } = useTranslation();
-  const { login, register, token } = useAuth()
+  const { login, register, token, sendZspaceVerifyCode, verifyZspaceAndLogin } = useAuth()
   const params = Taro.getCurrentInstance().router?.params
   const sourceType = params?.type || 'AudioDock'
   const isAddingSource = params?.adding === 'true'
@@ -41,6 +41,58 @@ export default function LoginForm() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [verifyModalVisible, setVerifyModalVisible] = useState(false)
+  const [verifyCode, setVerifyCode] = useState('')
+  const [verifyLoading, setVerifyLoading] = useState(false)
+  const [verifySending, setVerifySending] = useState(false)
+
+  const isZspace = sourceType === 'ZSpace'
+
+  const finishLoginSuccess = () => {
+    void trackEvent({
+      feature: TF.LOGIN,
+      eventName: TE.LOGIN_SUCCESS,
+      metadata: { sourceType, mode: 'login' },
+    })
+    if (isAddingSource) {
+      Taro.showToast({ title: t('login.dataSourceAddedSuccess'), icon: 'success' })
+      setTimeout(() => {
+        Taro.navigateBack()
+      }, 800)
+      return
+    }
+    Taro.switchTab({ url: '/pages/personal/index' })
+  }
+
+  const handleSendVerifyCode = async () => {
+    if (verifySending) return
+    try {
+      setVerifySending(true)
+      await sendZspaceVerifyCode()
+      Taro.showToast({ title: '验证码已发送', icon: 'success' })
+    } catch (err: any) {
+      Taro.showToast({ title: err?.message || '发送验证码失败', icon: 'none' })
+    } finally {
+      setVerifySending(false)
+    }
+  }
+
+  const handleVerifySubmit = async () => {
+    if (!verifyCode.trim()) {
+      Taro.showToast({ title: '请输入短信验证码', icon: 'none' })
+      return
+    }
+    try {
+      setVerifyLoading(true)
+      await verifyZspaceAndLogin(verifyCode.trim())
+      setVerifyModalVisible(false)
+      finishLoginSuccess()
+    } catch (err: any) {
+      Taro.showToast({ title: err?.message || '验证码校验失败', icon: 'none' })
+    } finally {
+      setVerifyLoading(false)
+    }
+  }
 
   const sourceTip = useMemo(
     () => SOURCETIPSMAP[sourceType as keyof typeof SOURCETIPSMAP] || SOURCETIPSMAP.AudioDock,
@@ -221,6 +273,9 @@ export default function LoginForm() {
         if (mappedType === 'audiobookshelf') {
           throw new Error(t('login.subsonicNoRegisterSupport') || 'Audiobookshelf 账号请在服务端创建，不能在这里注册')
         }
+        if (mappedType === 'zspace') {
+          throw new Error('极空间账号请在极空间系统中创建')
+        }
         await register({ username, password })
       }
 
@@ -240,6 +295,12 @@ export default function LoginForm() {
 
       Taro.switchTab({ url: '/pages/personal/index' })
     } catch (error: any) {
+      if (isZspace && (error?.kind === 'device-verify' || String(error?.code ?? '') === 'N001414')) {
+        setVerifyCode('')
+        setVerifyModalVisible(true)
+        void handleSendVerifyCode()
+        return
+      }
       void trackEvent({
         feature: TF.LOGIN,
         eventName: TE.LOGIN_FAILED,
@@ -266,7 +327,7 @@ export default function LoginForm() {
         <View className='content'>
           <View className='logo-wrap'>
             <Image src={getSourceLogo(sourceType)} className='logo' mode='aspectFill' />
-            <Text className='title'>{sourceType} {isLogin ? t('loginForm.login') : t('loginForm.register')}</Text>
+            <Text className='title'>{isZspace ? '极空间音乐' : sourceType} {isLogin ? t('loginForm.login') : t('loginForm.register')}</Text>
           </View>
 
           <Text className='tips'>{sourceTip}</Text>
@@ -275,7 +336,7 @@ export default function LoginForm() {
             <Text className='label'>{t('loginForm.externalAddress')}</Text>
             <Input
               className='input'
-              placeholder='http://music.example.com'
+              placeholder={isZspace ? 'https://www.zconnect.cn' : 'http://music.example.com'}
               value={externalAddress}
               onInput={(e) => setExternalAddress(e.detail.value)}
             />
@@ -283,7 +344,7 @@ export default function LoginForm() {
             <Text className='label'>{t('loginForm.internalAddress')}</Text>
             <Input
               className='input'
-              placeholder='http://192.168.1.10:3000'
+              placeholder={isZspace ? 'http://192.168.1.10:5055' : 'http://192.168.1.10:3000'}
               value={internalAddress}
               onInput={(e) => setInternalAddress(e.detail.value)}
             />
@@ -339,6 +400,32 @@ export default function LoginForm() {
           </View>
         </View>
       </ScrollView>
+
+      {verifyModalVisible && (
+        <View className='verify-modal-mask' onClick={() => !verifyLoading && setVerifyModalVisible(false)}>
+          <View className='verify-modal-content' onClick={(e) => e.stopPropagation()}>
+            <Text className='verify-modal-title'>新设备安全验证</Text>
+            <Text className='verify-modal-desc'>当前设备首次登录极空间，请输入手机收到的短信验证码</Text>
+            <Input
+              className='input'
+              type='number'
+              maxlength={8}
+              placeholder='请输入短信验证码'
+              value={verifyCode}
+              onInput={(e) => setVerifyCode(e.detail.value)}
+            />
+            <Button className='verify-send-btn' onClick={handleSendVerifyCode} disabled={verifySending || verifyLoading}>
+              {verifySending ? '发送中...' : '重新发送验证码'}
+            </Button>
+            <Button className='submit-btn' onClick={handleVerifySubmit} disabled={verifyLoading}>
+              {verifyLoading ? t('common.loading') : '验证并登录'}
+            </Button>
+            <View className='verify-cancel' onClick={() => !verifyLoading && setVerifyModalVisible(false)}>
+              <Text className='verify-cancel-text'>取消</Text>
+            </View>
+          </View>
+        </View>
+      )}
     </View>
   )
 }

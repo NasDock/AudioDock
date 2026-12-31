@@ -11,7 +11,7 @@
  * 采样语义与 mobile services/rhythmEnvelope.ts 完全一致：
  * bars 快攻慢放、beat 为低频通量相对自适应慢基线的瞬态。
  */
-import { httpClient, isFnosSource } from 'features_network';
+import { httpClient, isFnosSource, isZspaceSource } from 'features_network';
 import { util } from '@kit.ArkTS';
 import { SpectrumVisualState, mapSpectrumToVisual } from './SpectrumVisual';
 
@@ -48,7 +48,9 @@ function clamp01(v: number): number {
 }
 
 function sourceKeyOf(): string {
-  return isFnosSource() ? 'fnos' : 'audiodock';
+  if (isFnosSource()) return 'fnos';
+  if (isZspaceSource()) return 'zspace';
+  return 'audiodock';
 }
 
 function resetSmoothing(): void {
@@ -117,6 +119,8 @@ async function fetchEnvelope(key: string): Promise<boolean> {
  * hm 没有实时频谱兜底，拉到前就是合成节奏，无需返回值门控。
  */
 export function loadRhythmForTrack(trackId: string): void {
+  // 极空间源没有 AudioDock 服务端（baseURL 为空），直接保持合成节奏
+  if (isZspaceSource()) return;
   const key = `${sourceKeyOf()}:${trackId}`;
   if (active !== null && active.key === key) return;
   active = null;

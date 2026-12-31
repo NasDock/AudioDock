@@ -106,3 +106,61 @@
 .switch-mode-text.disabled {
   color: #9ca3af;
 }
+
+.verify-modal-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.verify-modal-content {
+  width: 600rpx;
+  background-color: #ffffff;
+  border-radius: 20rpx;
+  padding: 36rpx 32rpx 24rpx;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+
+.verify-modal-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #111827;
+  margin-bottom: 12rpx;
+}
+
+.verify-modal-desc {
+  font-size: 24rpx;
+  color: #6b7280;
+  line-height: 1.5;
+  margin-bottom: 24rpx;
+}
+
+.verify-send-btn {
+  height: 76rpx;
+  line-height: 76rpx;
+  background-color: #f3f4f6;
+  color: #111827;
+  border-radius: 12rpx;
+  font-size: 26rpx;
+  margin-top: 4rpx;
+}
+
+.verify-cancel {
+  display: flex;
+  justify-content: center;
+  padding: 20rpx 0 8rpx;
+}
+
+.verify-cancel-text {
+  font-size: 26rpx;
+  color: #6b7280;
+}

@@ -13,24 +13,63 @@ import {
     useFnosAdapter as activateFnosAdapter,
     useNativeAdapter as activateNativeAdapter,
     useSubsonicAdapter as activateSubsonicAdapter,
-    useUgreenAdapter as activateUgreenAdapter
+    useUgreenAdapter as activateUgreenAdapter,
+    useZspaceAdapter as activateZspaceAdapter,
+    type ZspaceMusicAdapter
 } from "@soundx/services";
 import * as Device from 'expo-device';
 import { addNetworkStateListener } from 'expo-network';
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
-import { getBaseURL, initBaseURL, setBaseURL, setCurrentSourceType } from "../https";
+import { getBaseURL, getCurrentSourceType, initBaseURL, setBaseURL, setCurrentSourceType } from "../https";
 import { refreshNetworkMode } from "../utils/networkMode";
 import { syncPlatformConfig } from "../utils/platformServer";
 import { User } from "../models";
 import { selectBestServer } from "../utils/networkUtils";
 import { getDevicePlatform, getOrCreateDeviceId } from "../utils/platform";
 
+const ZSPACE_DEVICE_ID_KEY = "zspace_device_id_v1";
+const ZSPACE_LAST_NAS_KEY = "zspace_last_nas_id";
+const ZSPACE_META_PREFIX = "zspace_meta_";
+
+const isHex32 = (value?: string | null): value is string =>
+  /^[0-9a-f]{32}$/i.test(String(value || ""));
+
+/** 极空间要求 32 位 hex 设备标识；跨内外网切换保持不变，避免反复触发新设备短信验证 */
+const getZspaceStableDeviceId = async (): Promise<string> => {
+  const saved = await AsyncStorage.getItem(ZSPACE_DEVICE_ID_KEY);
+  if (isHex32(saved)) return saved;
+  const bytes = new Uint8Array(16);
+  const cryptoObj = (globalThis as { crypto?: { getRandomValues?: (v: Uint8Array) => void } }).crypto;
+  if (cryptoObj?.getRandomValues) cryptoObj.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  const generated = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  await AsyncStorage.setItem(ZSPACE_DEVICE_ID_KEY, generated);
+  return generated;
+};
+
+const readZspaceMeta = async (origin: string): Promise<{ nasId?: string; deviceId?: string } | null> => {
+  try {
+    const raw = await AsyncStorage.getItem(`${ZSPACE_META_PREFIX}${origin}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+const resolveZspaceNasId = async (origin: string): Promise<string | undefined> => {
+  const meta = await readZspaceMeta(origin);
+  if (meta?.nasId) return meta.nasId;
+  return (await AsyncStorage.getItem(ZSPACE_LAST_NAS_KEY)) || undefined;
+};
+
 interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
   login: (user: Partial<User>) => Promise<void>;
+  sendZspaceVerifyCode: () => Promise<void>;
+  verifyZspaceAndLogin: (smsCode: string) => Promise<void>;
   register: (user: Partial<User>) => Promise<void>;
   logout: () => Promise<void>;
   device: any | null;
@@ -47,6 +86,8 @@ const AuthContext = createContext<AuthContextType>({
   token: null,
   isLoading: true,
   login: async () => {},
+  sendZspaceVerifyCode: async () => {},
+  verifyZspaceAndLogin: async () => {},
   register: async () => {},
   logout: async () => {},
   device: null,
@@ -69,6 +110,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const [sourceType, setSourceTypeDirectly] = useState<string>("AudioDock");
   const [plusToken, setPlusTokenState] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // 新设备短信验证期间必须复用同一个 adapter/client（内存里保存了待验证密码上下文）
+  const zspaceLoginAdapterRef = useRef<ZspaceMusicAdapter | null>(null);
 
   const setSourceType = (type: string) => {
     setSourceTypeDirectly(type);
@@ -106,6 +149,58 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (error) {
       console.warn("Failed to refresh current user:", error);
     }
+  };
+
+  const persistZspaceLogin = async (
+    payload: any,
+    adapter: ZspaceMusicAdapter,
+    address: string,
+  ) => {
+    const session = adapter.auth.getSession();
+    const newToken = session.token || payload?.token;
+    const normalizedUser = normalizeUserPayload(payload);
+    if (!newToken || !normalizedUser) {
+      throw new Error("极空间登录响应缺少用户或 token 信息");
+    }
+    const nasId = session.nasId || payload?.nasId || "";
+    const deviceId = session.deviceId || (await getZspaceStableDeviceId());
+    const deviceData = payload?.device || { id: deviceId, name: Device.modelName || "Mobile Device" };
+
+    setToken(newToken);
+    setUser(normalizedUser);
+    setDevice(deviceData);
+    setServiceConfig({
+      token: newToken,
+      userId: getUserId(normalizedUser),
+      baseUrl: address,
+      clientName: "SoundX Mobile",
+      deviceId,
+    });
+
+    await AsyncStorage.setItem(`token_${address}`, newToken);
+    await AsyncStorage.setItem(`user_${address}`, JSON.stringify(normalizedUser));
+    await AsyncStorage.setItem(`device_${address}`, JSON.stringify(deviceData));
+    await AsyncStorage.setItem(ZSPACE_DEVICE_ID_KEY, deviceId);
+    await AsyncStorage.setItem(`${ZSPACE_META_PREFIX}${address}`, JSON.stringify({ nasId, deviceId }));
+    if (nasId) await AsyncStorage.setItem(ZSPACE_LAST_NAS_KEY, nasId);
+  };
+
+  const sendZspaceVerifyCode = async () => {
+    const adapter = zspaceLoginAdapterRef.current;
+    if (!adapter) throw new Error("请先提交账号密码触发新设备验证");
+    await adapter.auth.sendVerifyCode();
+  };
+
+  const verifyZspaceAndLogin = async (smsCode: string) => {
+    const adapter = zspaceLoginAdapterRef.current;
+    if (!adapter) throw new Error("请先提交账号密码触发新设备验证");
+    const res = await adapter.auth.verifyAndLogin(smsCode);
+    if (res.code !== 200 || !res.data) {
+      throw new Error(res.message || "验证码校验失败");
+    }
+    const address = getBaseURL();
+    await persistZspaceLogin(res.data, adapter, address);
+    await syncPlatformConfig();
   };
 
   const autoSwitchServer = async () => {
@@ -151,6 +246,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       await AsyncStorage.setItem(`serverAddress_${savedType}`, bestAddress);
       // 切了服务器就重新判定内网/外网，否则封面会继续用旧网络环境下的 URL
       await refreshNetworkMode();
+
+      // ZspaceClient 的 origin 取自创建时的 config.baseUrl，切内外网后需重建并带上 token
+      if (SOURCEMAP[savedType as keyof typeof SOURCEMAP] === "zspace") {
+        const nextToken = await AsyncStorage.getItem(`token_${bestAddress}`);
+        const nextCredsRaw = await AsyncStorage.getItem(`creds_${savedType}_${bestAddress}`);
+        const nextCreds = nextCredsRaw ? JSON.parse(nextCredsRaw) : {};
+        activateZspaceAdapter({
+          baseUrl: bestAddress,
+          username: nextCreds.username,
+          password: nextCreds.password,
+          token: nextToken || undefined,
+          nasId: (await resolveZspaceNasId(bestAddress)),
+          deviceId: await getZspaceStableDeviceId(),
+        });
+        setServiceConfig({
+          token: nextToken || undefined,
+          baseUrl: bestAddress,
+          clientName: "SoundX Mobile",
+        });
+      }
     } catch (e) {
       console.warn("[AutoSwitch] Failed:", e);
     }
@@ -260,6 +375,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           password,
           token: savedToken || undefined,
         });
+      } else if (mappedType === "ugreen") {
+        activateUgreenAdapter({
+          baseUrl: savedAddress,
+          username,
+          password,
+          token: savedToken || undefined,
+        });
+      } else if (mappedType === "zspace") {
+        activateZspaceAdapter({
+          baseUrl: savedAddress,
+          username,
+          password,
+          token: savedToken || undefined,
+          nasId: await resolveZspaceNasId(savedAddress),
+          deviceId: await getZspaceStableDeviceId(),
+        });
       } else {
         activateNativeAdapter();
       }
@@ -278,6 +409,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   };
 
   const login = async (credentials: Partial<User>) => {
+    // 极空间：绝不传 AudioDock 的 deviceId（格式非 32hex 会被极空间拒绝），走独立 RSA 登录链路
+    const currentMapped = SOURCEMAP[getCurrentSourceType() as keyof typeof SOURCEMAP] || "audiodock";
+    if (currentMapped === "zspace") {
+      const savedAddress = getBaseURL();
+      const stableDeviceId = await getZspaceStableDeviceId();
+      const adapter = activateZspaceAdapter({
+        baseUrl: savedAddress,
+        username: credentials.username,
+        password: credentials.password,
+        nasId: await resolveZspaceNasId(savedAddress),
+        deviceId: stableDeviceId,
+      });
+      zspaceLoginAdapterRef.current = adapter;
+      const res = await adapter.auth.login({
+        username: credentials.username || "",
+        password: credentials.password || "",
+      });
+      if (res.code !== 200 || !res.data) {
+        throw new Error(res.message || "极空间登录失败");
+      }
+      await persistZspaceLogin(res.data, adapter, savedAddress);
+      await syncPlatformConfig();
+      return;
+    }
+
     try {
       const deviceName = Device.modelName || 'Mobile Device';
       const deviceId = await getOrCreateDeviceId();
@@ -412,6 +568,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         activateFnosAdapter({ baseUrl: url, username, password });
       } else if (mappedType === "ugreen") {
         activateUgreenAdapter({ baseUrl: url, username, password });
+      } else if (mappedType === "zspace") {
+        const existingToken = skipToken ? undefined : (await AsyncStorage.getItem(`token_${url}`)) || undefined;
+        activateZspaceAdapter({
+          baseUrl: url,
+          username,
+          password,
+          token: existingToken,
+          nasId: await resolveZspaceNasId(url),
+          deviceId: await getZspaceStableDeviceId(),
+        });
       } else {
         activateNativeAdapter();
       }
@@ -478,6 +644,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         token,
         isLoading,
         login,
+        sendZspaceVerifyCode,
+        verifyZspaceAndLogin,
         register,
         logout,
         device,

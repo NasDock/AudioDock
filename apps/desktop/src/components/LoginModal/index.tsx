@@ -18,6 +18,9 @@ import {
   useNativeAdapter,
   useSubsonicAdapter,
   useUgreenAdapter,
+  useZspaceAdapter,
+  ZspaceApiError,
+  type ZspaceMusicAdapter,
 } from "@soundx/services";
 import {
   AutoComplete,
@@ -35,7 +38,8 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import emby from "../../assets/emby.png";
 import logo from "../../assets/logo.png";
-import { AUDIOBOOKSHELF_LOGO, FNOS_LOGO, SOURCE_LABELS, SOURCEMAP, SOURCETIPSMAP, UGREEN_LOGO } from "../../constants/sources";
+import { AUDIOBOOKSHELF_LOGO, FNOS_LOGO, SOURCE_LABELS, SOURCEMAP, SOURCETIPSMAP, UGREEN_LOGO, ZSPACE_LOGO } from "../../constants/sources";
+import { loadZspaceMeta, saveZspaceMeta } from "../../services/zspaceTransport";
 import subsonic from "../../assets/subsonic.png";
 import { useMessage } from "../../context/MessageContext";
 import { useAuthStore } from "../../store/auth";
@@ -61,6 +65,67 @@ const LoginModal: React.FC = () => {
   const [serverStatus, setServerStatus] = useState<
     "success" | "error" | "validating" | null
   >(null);
+  const isZspace = SOURCEMAP[sourceType as keyof typeof SOURCEMAP] === "zspace";
+  const [zspaceAdapter, setZspaceAdapter] = useState<ZspaceMusicAdapter | null>(null);
+  const [zspaceMetaCtx, setZspaceMetaCtx] = useState<{ address: string; type: string } | null>(null);
+  const [verifyOpen, setVerifyOpen] = useState(false);
+  const [smsCode, setSmsCode] = useState("");
+  const [sendingCode, setSendingCode] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+
+  const isZspaceDeviceVerify = (error: unknown) =>
+    (error instanceof ZspaceApiError &&
+      (error.kind === "device-verify" || String(error.code) === "N001414")) ||
+    String((error as { code?: unknown } | null)?.code ?? "") === "N001414";
+
+  const persistZspaceSession = (address: string, type: string, payload: Record<string, unknown>) => {
+    const newToken = String(payload.token || "");
+    const userData = normalizeLoginUser(payload);
+    saveZspaceMeta(address, {
+      nasId: payload.nasId ? String(payload.nasId) : undefined,
+      deviceId: payload.deviceId ? String(payload.deviceId) : undefined,
+    });
+    localStorage.setItem(`serverAddress_${type}`, address);
+    localStorage.setItem("selectedSourceType", type);
+    localStorage.setItem("serverAddress", address);
+    localStorage.setItem(`token_${address}`, newToken);
+    localStorage.setItem(`user_${address}`, JSON.stringify(userData));
+    if (payload.device) localStorage.setItem(`device_${address}`, JSON.stringify(payload.device));
+    setLogin(newToken, userData as any, payload.device as any);
+  };
+
+  const handleSendZspaceCode = async () => {
+    if (!zspaceAdapter) return;
+    setSendingCode(true);
+    try {
+      await zspaceAdapter.auth.sendVerifyCode();
+      message.success("验证码已发送，请注意查收短信");
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "验证码发送失败");
+    } finally {
+      setSendingCode(false);
+    }
+  };
+
+  const handleVerifyZspaceCode = async () => {
+    if (!zspaceAdapter || !smsCode.trim()) {
+      message.warning("请输入短信验证码");
+      return;
+    }
+    setVerifying(true);
+    try {
+      const res = await zspaceAdapter.auth.verifyAndLogin(smsCode.trim());
+      if (res.data && zspaceMetaCtx) {
+        persistZspaceSession(zspaceMetaCtx.address, zspaceMetaCtx.type, res.data);
+        setVerifyOpen(false);
+        window.location.reload();
+      }
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : "验证失败，请重试");
+    } finally {
+      setVerifying(false);
+    }
+  };
 
   const normalizeLoginUser = (payload: any) => {
     if (payload?.user?.id) return payload.user;
@@ -196,6 +261,9 @@ const LoginModal: React.FC = () => {
       useFnosAdapter({ baseUrl: address, username, password });
     } else if (mappedType === "ugreen") {
       useUgreenAdapter({ baseUrl: address, username, password });
+    } else if (mappedType === "zspace") {
+      const meta = loadZspaceMeta(address);
+      useZspaceAdapter({ baseUrl: address, username, password, nasId: meta.nasId, deviceId: meta.deviceId });
     } else {
       useNativeAdapter();
     }
@@ -203,6 +271,7 @@ const LoginModal: React.FC = () => {
 
   const handleFinish = async (values: any) => {
     setLoading(true);
+    let skipReload = false;
     const type = sourceType;
     // 飞牛只填 ID 时归一化成完整 URL；绿联填完整地址。探测/存储/适配器用同一个地址
     const mappedType = SOURCEMAP[type as keyof typeof SOURCEMAP] || "audiodock";
@@ -237,7 +306,39 @@ const LoginModal: React.FC = () => {
         values.password,
       );
 
-      if (isLogin) {
+      if (isLogin && isZspace) {
+        const meta = loadZspaceMeta(baseURL);
+        const adapter = useZspaceAdapter({
+          baseUrl: baseURL,
+          username: values.username,
+          password: values.password,
+          nasId: meta.nasId,
+          deviceId: meta.deviceId,
+        });
+        setZspaceAdapter(adapter);
+        setZspaceMetaCtx({ address: baseURL, type });
+        try {
+          const res = await adapter.auth.login({ username: values.username, password: values.password });
+          if (res.data) {
+            persistZspaceSession(baseURL, type, res.data);
+            if (rememberMe) {
+              localStorage.setItem(credsKey, JSON.stringify({ username: values.username, password: values.password }));
+            } else {
+              localStorage.removeItem(credsKey);
+            }
+            message.success(t('loginModal.loginSuccess'));
+          }
+        } catch (error) {
+          if (isZspaceDeviceVerify(error)) {
+            skipReload = true;
+            setSmsCode("");
+            setVerifyOpen(true);
+            message.info("新设备登录需要短信验证码，请点击「发送验证码」");
+          } else {
+            throw error;
+          }
+        }
+      } else if (isLogin) {
         const res = await login({
           username: values.username,
           password: values.password,
@@ -288,7 +389,7 @@ const LoginModal: React.FC = () => {
     } finally {
       setLoading(false);
       // Reload is used here to ensure all services pickup the new state correctly
-      window.location.reload();
+      if (!skipReload) window.location.reload();
     }
   };
 
@@ -297,6 +398,7 @@ const LoginModal: React.FC = () => {
     if (key === "Subsonic") return <img style={{ width: 24 }} src={subsonic} />;
     if (key === "Feiniu") return <img style={{ width: 24 }} src={FNOS_LOGO} />;
     if (key === "UGreen") return <img style={{ width: 24 }} src={UGREEN_LOGO} />;
+    if (key === "ZSpace") return <img style={{ width: 24 }} src={ZSPACE_LOGO} />;
     if (key === "Audiobookshelf") return <img style={{ width: 24 }} src={AUDIOBOOKSHELF_LOGO} />;
     return <img style={{ width: 24 }} src={logo} />;
   };
@@ -411,7 +513,7 @@ const LoginModal: React.FC = () => {
           >
             <Input
               prefix={<HddOutlined />}
-              placeholder={t('loginModal.enterServerAddress')}
+              placeholder={isZspace ? "zconnect.cn 或 http://192.168.1.10:5055" : t('loginModal.enterServerAddress')}
               autoCapitalize="off"
               // onBlur={(e) => checkServerConnectivity(e.target.value, sourceType)}
               suffix={
@@ -566,6 +668,31 @@ const LoginModal: React.FC = () => {
       >
         Created by AudioDock
       </div>
+
+      <Modal
+        title="极空间新设备验证"
+        open={verifyOpen}
+        onOk={handleVerifyZspaceCode}
+        onCancel={() => setVerifyOpen(false)}
+        confirmLoading={verifying}
+        okText="验证并登录"
+        cancelText="取消"
+      >
+        <p style={{ color: themeToken.colorTextSecondary }}>
+          检测到当前设备尚未在极空间授权列表中，请输入手机收到的短信验证码完成验证。
+        </p>
+        <Flex gap={8}>
+          <Input
+            placeholder="请输入短信验证码"
+            value={smsCode}
+            onChange={(e) => setSmsCode(e.target.value)}
+            onPressEnter={handleVerifyZspaceCode}
+          />
+          <Button onClick={handleSendZspaceCode} loading={sendingCode}>
+            发送验证码
+          </Button>
+        </Flex>
+      </Modal>
     </Modal>
   );
 };

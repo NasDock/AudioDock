@@ -236,11 +236,13 @@ export default class EntryAbility extends UIAbility {
     await fileCache.init(ctx);
     await rdbStore.init(ctx);
 
-    // 数据源分流：飞牛音乐的 origin/token 与 AudioDock 的 baseURL 是两套东西，
-    // 冷启动必须先把飞牛会话灌进 features_network 的分发开关，否则首屏会拿 fnos 地址去打 /track/list。
+    // 数据源分流：飞牛/极空间音乐的 origin/token 与 AudioDock 的 baseURL 是两套东西，
+    // 冷启动必须先把第三方会话灌进 features_network 的分发开关，否则首屏会拿 NAS 地址去打 /track/list。
     const selectedSource = await kvStore.get('selectedSourceType');
     if (selectedSource === 'fnos') {
       await authStore.restoreFnosSession();
+    } else if (selectedSource === 'zspace') {
+      await authStore.restoreZspaceSession();
     } else {
       const stored = await kvStore.get('serverAddress');
       if (stored) httpClient.setBaseURL(stored);

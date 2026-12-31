@@ -2,12 +2,12 @@ import router from '@ohos.router';
 import promptAction from '@ohos.promptAction';
 import { buildTheme, type Theme, type ThemeMode } from 'features_ui';
 import { t, getLang } from 'features_i18n';
-import { HttpError, loginFnos } from 'features_network';
-import type { FnosLoginOutcome } from 'features_network';
+import { HttpError, loginFnos, loginZspace, sendZspaceVerifyCode, verifyZspaceAndLogin, ZspaceApiError } from 'features_network';
+import type { FnosLoginOutcome, ZspaceLoginOutcome } from 'features_network';
 import { kvStore } from 'features_storage';
 import { Logger } from 'audiodock_common';
 import { authStore } from '../context/AuthStore';
-import { getOrCreateDeviceId } from '../utils/device';
+import { getOrCreateDeviceId, getOrCreateZspaceDeviceId } from '../utils/device';
 import { SOURCEMAP, SOURCETIPSMAP, SOURCE_LABELS, selectBestServer } from '../utils/networkUtils';
 
 interface Creds {
@@ -33,6 +33,11 @@ struct LoginPage {
   @State username: string = '';
   @State password: string = '';
   @State confirmPassword: string = '';
+  // 极空间新设备首次登录短信验证弹层
+  @State verifyModalVisible: boolean = false;
+  @State verifyCode: string = '';
+  @State verifyLoading: boolean = false;
+  @State verifySending: boolean = false;
   @StorageLink('themeMode') @Watch('onThemeModeChange') themeMode: ThemeMode = 'light';
   @State private langAtBuild: string = getLang();
   @State theme: Theme = buildTheme('light');
@@ -45,14 +50,19 @@ struct LoginPage {
     const params = router.getParams() as Record<string, string> | undefined;
     const rawType: string = params?.['sourceType'] ?? 'AudioDock';
     this.sourceType = this.normalizeSourceType(rawType);
-    this.loadSourceConfig();
+    const prefill: string = params?.['address'] ?? '';
+    this.loadSourceConfig().then((): void => {
+      if (prefill.length > 0 && this.internalAddress.length === 0 && this.externalAddress.length === 0) {
+        this.internalAddress = prefill;
+      }
+    });
   }
 
   onThemeModeChange(): void {
     this.theme = buildTheme(this.themeMode);
   }
 
-  // 归一化数据源类型为 mobile 端的大写展示形式（AudioDock / Subsonic / Emby / Feiniu）
+  // 归一化数据源类型为 mobile 端的大写展示形式（AudioDock / Subsonic / Emby / Feiniu / ZSpace）
   private normalizeSourceType(raw: string): string {
     const lower: string = raw.toLowerCase();
     if (lower === 'subsonic') {
@@ -63,6 +73,9 @@ struct LoginPage {
     }
     if (lower === 'feiniu' || lower === 'fnos') {
       return 'Feiniu';
+    }
+    if (lower === 'zspace') {
+      return 'ZSpace';
     }
     return 'AudioDock';
   }
@@ -76,6 +89,9 @@ struct LoginPage {
     }
     if (this.sourceType === 'Feiniu') {
       return $r('app.media.fnos');
+    }
+    if (this.sourceType === 'ZSpace') {
+      return $r('app.media.zspace');
     }
     return $r('app.media.logo');
   }
@@ -223,6 +239,20 @@ struct LoginPage {
         return;
       }
 
+      // 极空间音乐：密码登录换 token，设备上下文由客户端按 deviceId 派生；
+      // 新设备会抛 device-verify，由 catch 打开短信验证弹层继续。
+      if (mappedType === 'zspace') {
+        if (!this.isLogin) {
+          promptAction.showToast({ message: '极空间账号请在极空间系统中创建，不能在这里注册' });
+          return;
+        }
+        const zspaceDeviceId: string = await getOrCreateZspaceDeviceId();
+        const outcome: ZspaceLoginOutcome = await loginZspace(bestAddress, this.username, this.password, zspaceDeviceId);
+        await authStore.applyZspaceSession(outcome);
+        router.replaceUrl({ url: 'pages/RootShellPage' });
+        return;
+      }
+
       // 切换服务器：写入地址与类型后重载认证状态（baseURL + sourceType + 凭据）
       await kvStore.set('serverAddress', bestAddress);
       await kvStore.set('selectedSourceType', mappedType);
@@ -240,12 +270,132 @@ struct LoginPage {
 
       router.replaceUrl({ url: 'pages/RootShellPage' });
     } catch (e) {
-      const errMsg: string = e instanceof HttpError ? e.message : String(e);
+      // 极空间新设备安全验证：首次在该设备登录需短信验证
+      if (e instanceof ZspaceApiError && (e.kind === 'device-verify' || `${e.code}` === 'N001414')) {
+        Logger.i('LoginDiag', 'zspace device verify required, opening sms modal');
+        this.verifyCode = '';
+        this.verifyModalVisible = true;
+        this.sendVerifyCode();
+        return;
+      }
+      const errMsg: string = e instanceof HttpError || e instanceof Error ? e.message : String(e);
       Logger.e('LoginDiag', `submit failed err=${errMsg} type=${e instanceof HttpError ? `HttpError(${e.status})` : typeof e}`);
       promptAction.showToast({ message: errMsg });
     } finally {
       this.loading = false;
     }
+  }
+
+  private async sendVerifyCode(): Promise<void> {
+    if (this.verifySending) return;
+    this.verifySending = true;
+    try {
+      await sendZspaceVerifyCode();
+      promptAction.showToast({ message: '验证码已发送，请查收账号绑定的手机短信' });
+    } catch (e) {
+      promptAction.showToast({ message: e instanceof Error ? e.message : String(e) });
+    } finally {
+      this.verifySending = false;
+    }
+  }
+
+  private async handleVerifySubmit(): Promise<void> {
+    const code: string = this.verifyCode.trim();
+    if (code.length === 0) {
+      promptAction.showToast({ message: '请输入短信验证码' });
+      return;
+    }
+    this.verifyLoading = true;
+    try {
+      const outcome: ZspaceLoginOutcome = await verifyZspaceAndLogin(code);
+      await authStore.applyZspaceSession(outcome);
+      this.verifyModalVisible = false;
+      router.replaceUrl({ url: 'pages/RootShellPage' });
+    } catch (e) {
+      promptAction.showToast({ message: e instanceof Error ? e.message : String(e) });
+    } finally {
+      this.verifyLoading = false;
+    }
+  }
+
+  @Builder
+  VerifyModal() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('rgba(0,0,0,0.45)')
+
+      Column() {
+        Text('新设备安全验证')
+          .fontSize(20)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(this.theme.colors.text)
+          .textAlign(TextAlign.Center)
+          .width('100%')
+          .margin({ bottom: 8 })
+        Text('首次在此设备登录极空间，请输入发送到账号绑定手机的短信验证码')
+          .fontSize(13)
+          .fontColor(this.theme.colors.textSecondary)
+          .textAlign(TextAlign.Center)
+          .width('100%')
+          .lineHeight(20)
+          .margin({ bottom: 16 })
+        TextInput({ placeholder: '请输入短信验证码', text: this.verifyCode })
+          .onChange((v: string): void => { this.verifyCode = v; })
+          .type(InputType.Number)
+          .height(50)
+          .fontSize(16)
+          .fontColor(this.theme.colors.text)
+          .placeholderColor(this.theme.colors.textSecondary)
+          .backgroundColor(this.theme.colors.background)
+          .borderRadius(12)
+          .border({ width: 1, color: this.theme.colors.border })
+          .padding({ left: 15, right: 15 })
+          .margin({ bottom: 12 })
+
+        Button() {
+          if (this.verifyLoading) {
+            LoadingProgress()
+              .width(22)
+              .height(22)
+              .color(this.theme.colors.onPrimary)
+          } else {
+            Text('验证并登录')
+              .fontSize(16)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.theme.colors.onPrimary)
+          }
+        }
+        .width('100%')
+        .height(48)
+        .backgroundColor(this.theme.colors.primary)
+        .borderRadius(12)
+        .enabled(!this.verifyLoading)
+        .margin({ bottom: 8 })
+        .onClick((): void => { this.handleVerifySubmit(); })
+
+        Row() {
+          Text(this.verifySending ? '发送中...' : '重新发送验证码')
+            .fontSize(14)
+            .fontColor(this.theme.colors.primary)
+            .onClick((): void => { this.sendVerifyCode(); })
+          Blank()
+          Text('取消')
+            .fontSize(14)
+            .fontColor(this.theme.colors.textSecondary)
+            .onClick((): void => { this.verifyModalVisible = false; })
+        }
+        .width('100%')
+        .padding({ left: 4, right: 4 })
+      }
+      .width('86%')
+      .constraintSize({ maxWidth: 420 })
+      .backgroundColor(this.theme.colors.surface)
+      .borderRadius(16)
+      .padding(20)
+    }
+    .width('100%')
+    .height('100%')
   }
 
   @Builder
@@ -272,16 +422,23 @@ struct LoginPage {
     // t() 是普通函数无法被追踪），语言变化使 if 分支切换，旧子树销毁、新子树重建，
     // 所有 t() 文案（含局部 @Builder 和 @Prop 传串的子组件）都按新语言重新求值。
     // 沉浸式避让：全屏布局下页面从物理 y=0 排版，外层 Column padding 避开状态栏/小横条
-    Column() {
-      if (this.langAtBuild === 'zh-CN') {
-        this.LocalizedContent()
-      } else {
-        this.LocalizedContent()
+    Stack() {
+      Column() {
+        if (this.langAtBuild === 'zh-CN') {
+          this.LocalizedContent()
+        } else {
+          this.LocalizedContent()
+        }
+      }
+      .width('100%').height('100%')
+      .backgroundColor(this.theme.colors.background)
+      .padding({ top: this.statusBarHeightVp, bottom: this.navBarHeightVp })
+
+      if (this.verifyModalVisible) {
+        this.VerifyModal()
       }
     }
     .width('100%').height('100%')
-    .backgroundColor(this.theme.colors.background)
-    .padding({ top: this.statusBarHeightVp, bottom: this.navBarHeightVp })
   }
 
   @Builder
@@ -334,7 +491,7 @@ struct LoginPage {
           TextInput({
             placeholder: SOURCEMAP[this.sourceType] === 'fnos'
               ? 'FN Connect ID（如 mmdctjj）'
-              : 'http://music.example.com',
+              : (SOURCEMAP[this.sourceType] === 'zspace' ? 'https://www.zconnect.cn' : 'http://music.example.com'),
             text: this.externalAddress,
           })
             .onChange((v: string): void => { this.externalAddress = v; })
@@ -353,7 +510,7 @@ struct LoginPage {
           TextInput({
             placeholder: SOURCEMAP[this.sourceType] === 'fnos'
               ? 'FN Connect ID（如 mmdctjj）'
-              : 'http://192.168.x.x:3000',
+              : (SOURCEMAP[this.sourceType] === 'zspace' ? 'http://192.168.1.10:5055' : 'http://192.168.x.x:3000'),
             text: this.internalAddress,
           })
             .onChange((v: string): void => { this.internalAddress = v; })

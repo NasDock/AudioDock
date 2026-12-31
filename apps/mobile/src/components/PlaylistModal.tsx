@@ -4,7 +4,7 @@ import { usePlayer } from "@/src/context/PlayerContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import { TrackType } from "@/src/models";
 import { usePlayMode } from "@/src/utils/playMode";
-import { isFnosSource } from "@/src/utils/mvSupport";
+import { isFnosSource, isZspaceSource } from "@/src/utils/mvSupport";
 import { Ionicons } from "@expo/vector-icons";
 import { getAlbumHistory, getFavoriteAlbums, getFavoriteTracks, getTrackHistory } from "@soundx/services";
 import { useRouter } from "expo-router";
@@ -49,14 +49,16 @@ export const PlaylistModal = () => {
 
   const [activeTab, setActiveTab] = useState<TabType>("current");
   const [activeSubTab, setActiveSubTab] = useState<SubTabType>("track");
-  const effectiveSubTab: SubTabType = fnosSource ? "track" : activeSubTab;
+  // 极空间支持专辑收藏，但历史只有单曲维度：仅历史 tab 隐藏专辑子页
+  const trackOnlySubTab = fnosSource || (isZspaceSource(sourceType) && activeTab === "history");
+  const effectiveSubTab: SubTabType = trackOnlySubTab ? "track" : activeSubTab;
 
   // AUDIOBOOK 模式下强制使用专辑子标签
   useEffect(() => {
-    if (!fnosSource && mode === "AUDIOBOOK" && activeSubTab !== "album") {
+    if (!fnosSource && !isZspaceSource(sourceType) && mode === "AUDIOBOOK" && activeSubTab !== "album") {
       setActiveSubTab("album");
     }
-  }, [mode, fnosSource]);
+  }, [mode, fnosSource, sourceType]);
   const [listData, setListData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const flatListRef = React.useRef<FlatList>(null);
@@ -279,7 +281,7 @@ export const PlaylistModal = () => {
             {activeTab !== "current" && (
               <View style={styles.subTabContainer}>
                 {[
-                  ...(fnosSource ? [] : [{ id: "album", label: t('playlist.album') }]),
+                  ...(trackOnlySubTab ? [] : [{ id: "album", label: t('playlist.album') }]),
                   ...(fnosSource || mode !== "AUDIOBOOK"
                     ? [{ id: "track", label: t('playlist.single') }]
                     : []),

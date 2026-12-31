@@ -8,11 +8,13 @@ import {
   useNativeAdapter,
   useSubsonicAdapter,
   useUgreenAdapter,
+  useZspaceAdapter,
 } from "@soundx/services";
 import { useAudiobookshelfAdapter } from "@soundx/services";
 import { create } from "zustand";
 import { SOURCEMAP } from "../constants/sources";
 import type { User } from "../models";
+import { loadZspaceMeta } from "../services/zspaceTransport";
 import { syncPlatformConfig } from "../utils/platformServer";
 
 const resolveStoredUser = (raw: string | null): User | null => {
@@ -65,6 +67,17 @@ const initService = (address: string, type: string) => {
   else if (mappedType === "emby") useEmbyAdapter();
   else if (mappedType === "fnos") useFnosAdapter({ baseUrl: address, username, password });
   else if (mappedType === "ugreen") useUgreenAdapter({ baseUrl: address, username, password });
+  else if (mappedType === "zspace") {
+    const meta = loadZspaceMeta(address);
+    useZspaceAdapter({
+      baseUrl: address,
+      token: token || undefined,
+      username,
+      password,
+      nasId: meta.nasId,
+      deviceId: meta.deviceId,
+    });
+  }
   else useNativeAdapter();
 
   // 第三方音乐源下，设备列表/播放流转走 AudioDock 平台服务（最近一次 AudioDock 源登录态）

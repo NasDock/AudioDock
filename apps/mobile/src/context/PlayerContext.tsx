@@ -452,7 +452,14 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     // 飞牛列表不返回歌词；AudioDock 原生源切歌后队列快照也可能缺歌词，
     // 这两类源都按需拉单曲歌词（其它源歌词随列表一起下发）。
     const mappedSource = getMappedSourceType(getCurrentSourceType());
-    if (!isFnosSource(getCurrentSourceType()) && mappedSource !== "audiodock") return;
+    if (
+      !isFnosSource(getCurrentSourceType()) &&
+      mappedSource !== "audiodock" &&
+      mappedSource !== "ugreen" &&
+      mappedSource !== "zspace"
+    ) {
+      return;
+    }
 
     const cached = lyricsCacheRef.current.get(trackId);
     if (cached) {

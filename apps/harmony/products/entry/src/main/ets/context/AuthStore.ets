@@ -2,9 +2,13 @@ import { kvStore } from 'features_storage';
 import { httpClient } from 'features_network';
 import { authApi } from 'features_network';
 import {
-  enableFnos, disableFnos, isFnosSource, setPlatformConfig, clearPlatformConfig,
+  enableFnos, disableFnos, isFnosSource,
+  enableZspace, disableZspace, isZspaceSource,
+  setPlatformConfig, clearPlatformConfig,
 } from 'features_network';
-import type { FnosLoginOutcome, FnosSessionInfo } from 'features_network';
+import type {
+  FnosLoginOutcome, FnosSessionInfo, ZspaceLoginOutcome, ZspaceSessionInfo,
+} from 'features_network';
 import { socketService, SocketConnectOptions, SocketConnectQuery } from 'features_socket';
 import { Logger } from 'audiodock_common';
 import deviceInfo from '@ohos.deviceInfo';
@@ -16,6 +20,8 @@ type Listener = () => void;
 
 /** 飞牛音乐会话（origin/apiBase/token/用户）落盘 key —— 飞牛只保持一个当前会话 */
 const FNOS_SESSION_KEY = 'fnos_session';
+/** 极空间音乐会话（origin/token/nasId/deviceId/用户）落盘 key */
+const ZSPACE_SESSION_KEY = 'zspace_session';
 
 /**
  * AudioDock 平台服务（设备列表/播放流转依赖的服务端账号体系）落盘 key。
@@ -26,7 +32,7 @@ const PLATFORM_ADDRESS_KEY = 'platform_audiodock_address';
 const PLATFORM_TOKEN_KEY = 'platform_audiodock_token';
 const PLATFORM_USER_ID_KEY = 'platform_audiodock_user_id';
 
-export type SourceType = 'audiodock' | 'subsonic' | 'emby' | 'fnos';
+export type SourceType = 'audiodock' | 'subsonic' | 'emby' | 'fnos' | 'zspace';
 
 export interface AuthState {
   user: AuthMe | null;
@@ -69,9 +75,13 @@ export class AuthStore {
   async loadFromStorage(): Promise<void> {
     const url = await kvStore.get('serverAddress');
     const sourceType = (await kvStore.get('selectedSourceType')) as SourceType | null;
-    // 飞牛音乐：AudioDock 的 token/baseURL 都不适用，单独恢复一份会话
+    // 飞牛 / 极空间音乐：AudioDock 的 token/baseURL 都不适用，单独恢复一份会话
     if (sourceType === 'fnos') {
       await this.restoreFnosSession();
+      return;
+    }
+    if (sourceType === 'zspace') {
+      await this.restoreZspaceSession();
       return;
     }
     if (url) {
@@ -181,12 +191,15 @@ export class AuthStore {
   }
 
   /**
-   * 从飞牛音乐切回 AudioDock 系数据源（AudioDock / Subsonic / Emby）前调用：
-   * 关掉 fnos 分发开关并复位 sourceType，否则随后的 switchServer 会被 fnos 分支拦下。
+   * 从飞牛 / 极空间音乐切回 AudioDock 系数据源（AudioDock / Subsonic / Emby）前调用：
+   * 关掉第三方源分发开关并复位 sourceType，否则随后的 switchServer 会被第三方分支拦下。
    */
   async leaveFnosSource(): Promise<void> {
-    if (!isFnosSource() && this.state.sourceType !== 'fnos') return;
-    await this.clearFnosSession();
+    const isFnos = isFnosSource() || this.state.sourceType === 'fnos';
+    const isZspace = isZspaceSource() || this.state.sourceType === 'zspace';
+    if (!isFnos && !isZspace) return;
+    if (isFnos) await this.clearFnosSession();
+    if (isZspace) await this.clearZspaceSession();
     this.state = {
       user: null,
       token: null,
@@ -195,6 +208,68 @@ export class AuthStore {
       deviceName: this.state.deviceName,
     };
     this.notify();
+  }
+
+  // ────────────────────────────────────────────────────────────
+  // 极空间音乐（zspace）会话
+  // ────────────────────────────────────────────────────────────
+
+  /**
+   * 登录成功后应用极空间会话：
+   * 1. 打开 features_network 的 zspace 分发开关
+   * 2. 内存 state 对齐 page 层的 sourceType/user 判定
+   * 3. 会话落盘，供冷启动恢复（serverAddress 存 origin，用于缓存隔离 sourceKey）
+   */
+  async applyZspaceSession(outcome: ZspaceLoginOutcome): Promise<void> {
+    const info: ZspaceSessionInfo = outcome.session;
+    enableZspace(info);
+    const user: AuthMe = { id: outcome.userId, username: outcome.username };
+    if (outcome.nickname.length > 0) user.nickname = outcome.nickname;
+    if (outcome.avatar.length > 0) user.avatar = outcome.avatar;
+    this.state = {
+      serverAddress: info.origin,
+      sourceType: 'zspace',
+      token: info.token,
+      user: user,
+      deviceName: this.state.deviceName,
+    };
+    await kvStore.set('serverAddress', info.origin);
+    await kvStore.set('selectedSourceType', 'zspace');
+    await kvStore.set(ZSPACE_SESSION_KEY, JSON.stringify(info));
+    // 极空间源下设备列表/流转/WS 注册走 AudioDock 平台服务
+    await this.restorePlatformConfig();
+    this.notify();
+  }
+
+  /** 冷启动恢复极空间会话；没有落盘会话时什么也不做（页面兜底回登录页） */
+  async restoreZspaceSession(): Promise<void> {
+    try {
+      const raw = await kvStore.get(ZSPACE_SESSION_KEY);
+      if (raw === null || raw.length === 0) return;
+      const info: ZspaceSessionInfo = JSON.parse(raw) as ZspaceSessionInfo;
+      if (info.origin === undefined || info.origin.length === 0) return;
+      enableZspace(info);
+      const user: AuthMe = { id: info.userId, username: info.username };
+      this.state = {
+        serverAddress: info.origin,
+        sourceType: 'zspace',
+        token: info.token,
+        user: user,
+        deviceName: this.state.deviceName,
+      };
+      Logger.i('AuthStore', `restoreZspaceSession origin=${info.origin} user=${info.username}`);
+      this.notify();
+    } catch (e) {
+      Logger.w('AuthStore', `restoreZspaceSession failed: ${String(e)}`);
+    }
+    // 极空间源下设备列表/流转/WS 注册走 AudioDock 平台服务
+    await this.restorePlatformConfig();
+  }
+
+  /** 清除极空间会话（退出登录 / 切回 AudioDock 源时调用） */
+  async clearZspaceSession(): Promise<void> {
+    disableZspace();
+    await kvStore.delete(ZSPACE_SESSION_KEY).catch((): void => undefined);
   }
 
   async register(dto: RegisterDto): Promise<void> {
@@ -212,9 +287,11 @@ export class AuthStore {
 
   async logout(): Promise<void> {
     const url = this.state.serverAddress;
-    // 飞牛音乐没有 AudioDock 的 token/user 存储，走自己的清理
-    if (isFnosSource() || this.state.sourceType === 'fnos') {
+    // 飞牛 / 极空间音乐没有 AudioDock 的 token/user 存储，走自己的清理
+    if (isFnosSource() || this.state.sourceType === 'fnos'
+      || isZspaceSource() || this.state.sourceType === 'zspace') {
       await this.clearFnosSession();
+      await this.clearZspaceSession();
       // 选源状态一并清掉：退出后应回到默认的 AudioDock 登录页
       await kvStore.delete('selectedSourceType').catch((): void => undefined);
       await kvStore.delete('serverAddress').catch((): void => undefined);
@@ -234,10 +311,11 @@ export class AuthStore {
   }
 
   async switchServer(url: string): Promise<void> {
-    // 飞牛音乐：没有 AudioDock 的登录态概念，切地址等同于重新登录，
-    // 这里清掉旧的 fnos 会话并打开开关交给 SourceManagePage 引导去登录页。
-    if (this.state.sourceType === 'fnos') {
+    // 飞牛 / 极空间音乐：没有 AudioDock 的登录态概念，切地址等同于重新登录，
+    // 这里清掉旧的第三方会话并打开开关交给 SourceManagePage 引导去登录页。
+    if (this.state.sourceType === 'fnos' || this.state.sourceType === 'zspace') {
       await this.clearFnosSession();
+      await this.clearZspaceSession();
       this.state = this.defaultState();
       this.notify();
       return;
@@ -279,7 +357,7 @@ export class AuthStore {
     await kvStore.set(`user_${url}`, JSON.stringify(user));
     if (res.device) await kvStore.set(`device_${url}`, String(res.device.id));
     httpClient.setAuthToken(res.token);
-    // AudioDock 源登录成功：快照为平台服务配置，供飞牛源下设备列表/流转复用
+    // AudioDock 源登录成功：快照为平台服务配置，供第三方源（飞牛/极空间）下设备列表/流转复用
     if (this.state.sourceType === 'audiodock' && url.length > 0) {
       await kvStore.set(PLATFORM_ADDRESS_KEY, url);
       await kvStore.set(PLATFORM_TOKEN_KEY, res.token);
@@ -337,15 +415,15 @@ export class AuthStore {
     let url = this.state.serverAddress;
     let token = this.state.token;
     let userId = this.state.user?.id ?? '';
-    // 飞牛音乐不是 AudioDock 服务端，没有 sync socket 网关；
+    // 飞牛 / 极空间音乐不是 AudioDock 服务端，没有 sync socket 网关；
     // 但设备注册/播放流转挂在 AudioDock 平台服务上，有平台登录态时改连平台服务。
-    if (this.state.sourceType === 'fnos') {
+    if (this.state.sourceType === 'fnos' || this.state.sourceType === 'zspace') {
       await this.restorePlatformConfig();
       const pAddress = await kvStore.get(PLATFORM_ADDRESS_KEY);
       const pToken = await kvStore.get(PLATFORM_TOKEN_KEY);
       const pUserId = await kvStore.get(PLATFORM_USER_ID_KEY);
       if (!pAddress || !pToken || !pUserId) {
-        Logger.w('AuthStore', 'connectSyncSocket skipped: fnos 源且无 AudioDock 平台登录态');
+        Logger.w('AuthStore', 'connectSyncSocket skipped: 第三方源且无 AudioDock 平台登录态');
         return;
       }
       url = pAddress;

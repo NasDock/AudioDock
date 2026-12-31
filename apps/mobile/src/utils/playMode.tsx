@@ -29,8 +29,13 @@ export const PlayModeProvider: React.FC<{ children: React.ReactNode }> = ({
   const { sourceType } = useAuth();
 
   useEffect(() => {
-    // Subsonic / 飞牛 都只有音乐：残留的「有声书」模式会让列表空掉
-    if (sourceType === "Subsonic" || sourceType === "Feiniu") {
+    // Subsonic / 飞牛 / 绿联 / 极空间 都只有音乐：残留的「有声书」模式会让列表空掉
+    if (
+      sourceType === "Subsonic" ||
+      sourceType === "Feiniu" ||
+      sourceType === "UGreen" ||
+      sourceType === "ZSpace"
+    ) {
       setModeState("MUSIC");
       setModeLoaded(true);
     } else if (sourceType === "Audiobookshelf") {

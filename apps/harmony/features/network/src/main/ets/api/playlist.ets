@@ -1,5 +1,6 @@
 import { httpClient } from '../HarmonyHttpClient';
 import { fnosAdapter, isFnosSource } from '../fnos';
+import { zspaceAdapter, isZspaceSource } from '../zspace';
 import type { TrackDto } from './track';
 
 /**
@@ -42,6 +43,7 @@ export interface PlaylistApi {
 class PlaylistApiImpl implements PlaylistApi {
   async list(type?: string): Promise<PlaylistDto[]> {
     if (isFnosSource()) return fnosAdapter.playlists();
+    if (isZspaceSource()) return zspaceAdapter.playlists();
     const q: Record<string, string | number | boolean> = {};
     if (type !== undefined && type.length > 0) q['type'] = type;
     return httpClient.get<PlaylistDto[]>('/playlists', q);
@@ -70,40 +72,69 @@ class PlaylistApiImpl implements PlaylistApi {
       }
       return resp;
     }
+    if (isZspaceSource()) {
+      // 极空间 /playlist/info 只有元信息，曲目从 /playlist/record/list 拉一页
+      const meta: PlaylistDto = await zspaceAdapter.playlistById(id);
+      const resp: PlaylistDetailResp = {
+        id: meta.id,
+        name: meta.name,
+        type: meta.type,
+        createdAt: meta.createdAt,
+        description: meta.description,
+        trackCount: meta.trackCount,
+        _count: meta._count,
+        cover: meta.cover,
+        tracks: [],
+      };
+      try {
+        const page = await zspaceAdapter.playlistTracks(id, 0, 200);
+        resp.tracks = page.list;
+      } catch (e) {
+        // 曲目拉取失败不影响歌单头部展示
+        resp.tracks = [];
+      }
+      return resp;
+    }
     return httpClient.get<PlaylistDetailResp>(`/playlists/${id}`);
   }
 
   async create(name: string, type?: string): Promise<PlaylistDto> {
     if (isFnosSource()) return fnosAdapter.createPlaylist(name);
+    if (isZspaceSource()) return zspaceAdapter.createPlaylist(name);
     const payload: PlaylistCreatePayload = { name: name, type: type };
     return httpClient.post<PlaylistDto>('/playlists', payload);
   }
 
   async rename(id: string, name: string): Promise<PlaylistDto> {
     if (isFnosSource()) return fnosAdapter.renamePlaylist(id, name);
+    if (isZspaceSource()) return zspaceAdapter.renamePlaylist(id, name);
     const payload: PlaylistCreatePayload = { name: name };
     return httpClient.put<PlaylistDto>(`/playlists/${id}`, payload);
   }
 
   async remove(id: string): Promise<void> {
     if (isFnosSource()) return fnosAdapter.removePlaylist(id);
+    if (isZspaceSource()) return zspaceAdapter.removePlaylist(id);
     return httpClient.del<void>(`/playlists/${id}`);
   }
 
   async addTrack(id: string, trackId: string): Promise<void> {
     if (isFnosSource()) return fnosAdapter.addTracks(id, [trackId]);
+    if (isZspaceSource()) return zspaceAdapter.addTracks(id, [trackId]);
     const payload: PlaylistAddTrackPayload = { trackId: trackId };
     return httpClient.post<void>(`/playlists/${id}/tracks`, payload);
   }
 
   async addTracks(id: string, trackIds: string[]): Promise<void> {
     if (isFnosSource()) return fnosAdapter.addTracks(id, trackIds);
+    if (isZspaceSource()) return zspaceAdapter.addTracks(id, trackIds);
     const payload: PlaylistAddTracksPayload = { trackIds: trackIds };
     return httpClient.post<void>(`/playlists/${id}/tracks/batch`, payload);
   }
 
   async removeTrack(id: string, trackId: string): Promise<void> {
     if (isFnosSource()) return fnosAdapter.removeTrack(id, trackId);
+    if (isZspaceSource()) return zspaceAdapter.removeTrack(id, trackId);
     return httpClient.del<void>(`/playlists/${id}/tracks/${trackId}`);
   }
 }

@@ -16,6 +16,14 @@ export const isFnosSource = (sourceType?: string | null): boolean =>
 export const isAudiobookshelfSource = (sourceType?: string | null): boolean =>
   sourceType === "Audiobookshelf";
 
+/** 极空间音乐同样没有 MV 接口 */
+export const ZSPACE_SOURCE_TYPE = "ZSpace";
+
+export const isZspaceSource = (sourceType?: string | null): boolean =>
+  sourceType === ZSPACE_SOURCE_TYPE;
+
 /** 当前数据源是否支持 MV（其它端同名同语义） */
 export const isMvSupported = (sourceType?: string | null): boolean =>
-  !isFnosSource(sourceType) && !isAudiobookshelfSource(sourceType);
+  !isFnosSource(sourceType) &&
+  !isAudiobookshelfSource(sourceType) &&
+  !isZspaceSource(sourceType);

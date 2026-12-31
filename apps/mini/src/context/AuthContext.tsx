@@ -1,11 +1,20 @@
-import { login as loginApi, register as registerApi, setPlusToken, setServiceConfig, SOURCEMAP, useAudiobookshelfAdapter, useEmbyAdapter, useNativeAdapter, useSubsonicAdapter } from '@soundx/services'
+import { login as loginApi, register as registerApi, resolveZspaceServer, setPlusToken, setServiceConfig, SOURCEMAP, useAudiobookshelfAdapter, useEmbyAdapter, useNativeAdapter, useSubsonicAdapter, useZspaceAdapter } from '@soundx/services'
+import type { ZspaceMusicAdapter } from '@soundx/services'
 import Taro from '@tarojs/taro'
-import React, { createContext, useContext, useEffect, useState } from 'react'
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { User } from '../models'
 import { setBaseURL, getBaseURL } from '../utils/request'
 import { capturePlatformSession, syncPlatformConfig } from '../utils/platformServer'
 import { selectBestServer } from '../utils/sourceUtils'
+import {
+  getZspaceStableDeviceId,
+  loadZspaceMeta,
+  registerZspaceTransport,
+  saveZspaceMeta,
+} from '../services/zspaceTransport'
+
+registerZspaceTransport();
 
 // ── 设备信息（在线设备列表 / 播放流转） ──
 const DEVICE_ID_KEY = 'audiodock_device_id';
@@ -37,6 +46,8 @@ interface AuthContextType {
   logout: () => Promise<void>
   device: any | null
   switchServer: (address: string, sourceType: string) => Promise<void>
+  sendZspaceVerifyCode: () => Promise<void>
+  verifyZspaceAndLogin: (smsCode: string) => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -48,6 +59,8 @@ const AuthContext = createContext<AuthContextType>({
   logout: async () => {},
   device: null,
   switchServer: async () => {},
+  sendZspaceVerifyCode: async () => {},
+  verifyZspaceAndLogin: async () => {},
 })
 
 export const useAuth = () => useContext(AuthContext)
@@ -60,6 +73,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const [token, setToken] = useState<string | null>(null)
   const [device, setDevice] = useState<any | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const zspaceAdapterRef = useRef<ZspaceMusicAdapter | null>(null)
 
   useEffect(() => {
     loadAuthData()
@@ -127,6 +141,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         useAudiobookshelfAdapter({ baseUrl: serverAddress || undefined, token: Taro.getStorageSync('token') || undefined })
       } else if (mappedType === 'emby') {
         useEmbyAdapter()
+      } else if (mappedType === 'zspace') {
+        const origin = resolveZspaceServer(serverAddress || 'zconnect.cn').origin
+        const meta = loadZspaceMeta(origin)
+        setBaseURL(origin)
+        if (origin !== serverAddress) {
+          serverAddress = origin
+          Taro.setStorageSync('serverAddress', origin)
+        }
+        setServiceConfig({ username, password, baseUrl: origin, token: Taro.getStorageSync('token') || undefined, clientName: 'SoundX Mini' })
+        zspaceAdapterRef.current = useZspaceAdapter({
+          baseUrl: origin,
+          username,
+          password,
+          token: Taro.getStorageSync('token') || undefined,
+          nasId: meta?.nasId,
+          deviceId: getZspaceStableDeviceId(),
+        })
       } else {
         useNativeAdapter()
       }
@@ -158,8 +189,51 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }
 
+  const persistZspaceLogin = (adapter: ZspaceMusicAdapter, data: any, fallbackUsername: string, origin: string) => {
+    const session = adapter.auth.getSession()
+    const newToken = session.token || data?.token || ''
+    const nasId = session.nasId || data?.nasId || ''
+    saveZspaceMeta(origin, { nasId, deviceId: session.deviceId })
+    const userData = {
+      ...data,
+      id: data?.id || data?.user?.id || fallbackUsername,
+      username: data?.username || fallbackUsername,
+    }
+    setToken(newToken)
+    setUser(userData)
+    Taro.setStorageSync('token', newToken)
+    Taro.setStorageSync('user', JSON.stringify(userData))
+    syncPlatformConfig()
+  }
+
   const login = async (credentials: Partial<User>) => {
     try {
+      const currentSourceType = Taro.getStorageSync('currentSourceType') || 'AudioDock'
+      const currentMapped = SOURCEMAP[currentSourceType as keyof typeof SOURCEMAP] || 'audiodock'
+      if (currentMapped === 'zspace') {
+        const username = String(credentials.username || '').trim()
+        const password = String(credentials.password || '')
+        const origin = resolveZspaceServer(getBaseURL() || Taro.getStorageSync('serverAddress')).origin
+        setBaseURL(origin)
+        setServiceConfig({ username, password, baseUrl: origin, clientName: 'SoundX Mini' })
+        const deviceId = getZspaceStableDeviceId()
+        setBaseURL(origin)
+        Taro.setStorageSync('serverAddress', origin)
+        const adapter = useZspaceAdapter({
+          baseUrl: origin,
+          username,
+          password,
+          nasId: loadZspaceMeta(origin)?.nasId,
+          deviceId,
+        })
+        zspaceAdapterRef.current = adapter
+        // 注意：绝不能传 AudioDock 的 deviceId，auth.login 只收 username/password，由 ZspaceConfig.deviceId 固定 32hex
+        const res = await adapter.auth.login({ username, password })
+        if (res.code !== 200 || !res.data) throw new Error(res.message || 'Login failed')
+        persistZspaceLogin(adapter, res.data, username, origin)
+        return
+      }
+
       const res = await loginApi({
         ...credentials,
         deviceName: getMiniDeviceName(),
@@ -190,6 +264,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (error) {
       throw error
     }
+  }
+
+  const sendZspaceVerifyCode = async () => {
+    const adapter = zspaceAdapterRef.current
+    if (!adapter) throw new Error('请先发起极空间登录')
+    await adapter.auth.sendVerifyCode()
+  }
+
+  const verifyZspaceAndLogin = async (smsCode: string) => {
+    const adapter = zspaceAdapterRef.current
+    if (!adapter) throw new Error('请先发起极空间登录')
+    const res = await adapter.auth.verifyAndLogin(smsCode.trim())
+    if (res.code !== 200 || !res.data) throw new Error(res.message || '验证登录失败')
+    persistZspaceLogin(adapter, res.data, adapter.client.getUsername(), adapter.client.getOrigin())
   }
 
   const register = async (credentials: Partial<User>) => {
@@ -233,6 +321,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       Taro.removeStorageSync('token')
       Taro.removeStorageSync('user')
       Taro.removeStorageSync('device')
+      zspaceAdapterRef.current?.client.setSessionToken('')
     } catch (error) {
       console.error('Failed to logout:', error)
     }
@@ -271,6 +360,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         useAudiobookshelfAdapter({ baseUrl: address })
       } else if (mappedType === 'emby') {
         useEmbyAdapter()
+      } else if (mappedType === 'zspace') {
+        const origin = resolveZspaceServer(address || 'zconnect.cn').origin
+        Taro.setStorageSync('serverAddress', origin)
+        setBaseURL(origin)
+        setServiceConfig({ username, password, baseUrl: origin, clientName: 'SoundX Mini' })
+        zspaceAdapterRef.current = useZspaceAdapter({
+          baseUrl: origin,
+          username,
+          password,
+          nasId: loadZspaceMeta(origin)?.nasId,
+          deviceId: getZspaceStableDeviceId(),
+        })
       } else {
         useNativeAdapter()
       }
@@ -302,7 +403,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   return (
     <AuthContext.Provider
-      value={{ user, token, isLoading, login, register, logout, device, switchServer }}
+      value={{ user, token, isLoading, login, register, logout, device, switchServer, sendZspaceVerifyCode, verifyZspaceAndLogin }}
     >
       {children}
     </AuthContext.Provider>

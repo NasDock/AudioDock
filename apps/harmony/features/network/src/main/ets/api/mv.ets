@@ -1,6 +1,7 @@
 import { httpClient } from '../HarmonyHttpClient';
 import type { TableResp } from '../types';
 import { isFnosSource } from '../fnos';
+import { isZspaceSource } from '../zspace';
 
 /**
  * 字段名对齐后端 Prisma model Mv（packages/db/prisma/schema.prisma）:
@@ -41,7 +42,7 @@ class MVApiImpl implements MVApi {
   }
 
   async list(params: MVListParams): Promise<TableResp<MVDto>> {
-    if (isFnosSource()) return this.emptyTable(params.pageSize);
+    if (isFnosSource() || isZspaceSource()) return this.emptyTable(params.pageSize);
     const q: Record<string, string | number | boolean> = {};
     q['pageSize'] = params.pageSize;
     if (params.skip !== undefined) q['skip'] = params.skip;
@@ -50,17 +51,17 @@ class MVApiImpl implements MVApi {
   }
 
   async getById(id: string): Promise<MVDto | null> {
-    if (isFnosSource()) return null;
+    if (isFnosSource() || isZspaceSource()) return null;
     return httpClient.get<MVDto | null>(`/mv/${id}`);
   }
 
   async byArtist(artist: string): Promise<MVDto[]> {
-    if (isFnosSource()) return [];
+    if (isFnosSource() || isZspaceSource()) return [];
     return httpClient.get<MVDto[]>(`/mv/artist/${encodeURIComponent(artist)}`);
   }
 
   async byAlbum(album: string, artist: string): Promise<MVDto[]> {
-    if (isFnosSource()) return [];
+    if (isFnosSource() || isZspaceSource()) return [];
     const q: Record<string, string | number | boolean> = {};
     q['album'] = album;
     q['artist'] = artist;
@@ -68,12 +69,12 @@ class MVApiImpl implements MVApi {
   }
 
   async byTrack(trackId: string): Promise<MVDto | null> {
-    if (isFnosSource()) return null;
+    if (isFnosSource() || isZspaceSource()) return null;
     return httpClient.get<MVDto | null>(`/mv/track/${trackId}`);
   }
 
   async random(limit: number): Promise<MVDto[]> {
-    if (isFnosSource()) return [];
+    if (isFnosSource() || isZspaceSource()) return [];
     const q: Record<string, string | number | boolean> = {};
     q['limit'] = limit;
     return httpClient.get<MVDto[]>('/mv/random', q);

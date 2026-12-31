@@ -147,3 +147,30 @@ export async function getOrCreateDeviceId(): Promise<string> {
     return fallback;
   }
 }
+
+const ZSPACE_DEVICE_ID_KEY = 'zspace_device_id_v1';
+const HEX32_PATTERN: RegExp = /^[0-9a-f]{32}$/;
+
+/**
+ * 极空间登录用的 32 位 hex 设备标识（持久化复用，避免同一台设备反复触发新设备短信验证）。
+ * 与 @soundx/ws 的 deviceId 是两套东西：极空间只要求 32 位十六进制。
+ */
+export async function getOrCreateZspaceDeviceId(): Promise<string> {
+  try {
+    const existing: string | null = await kvStore.get(ZSPACE_DEVICE_ID_KEY);
+    if (existing !== null && HEX32_PATTERN.test(existing)) return existing;
+  } catch (e) {
+    // 读取失败直接生成新的
+  }
+  const HEX: string = '0123456789abcdef';
+  let generated: string = '';
+  for (let i = 0; i < 32; i++) {
+    generated += HEX.charAt(Math.floor(Math.random() * 16));
+  }
+  try {
+    await kvStore.set(ZSPACE_DEVICE_ID_KEY, generated);
+  } catch (e) {
+    // 忽略持久化失败（下次再生成，只是可能重新触发短信验证）
+  }
+  return generated;
+}

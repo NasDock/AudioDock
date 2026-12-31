@@ -17,7 +17,7 @@ const TAG = 'NetworkMode';
 export const IS_INTERNAL_KEY: string = 'isInternalNetwork';
 
 /** 与 SourceManagePage 的 SOURCE_TYPES 保持一致 */
-const SOURCE_TYPES: string[] = ['AudioDock', 'Subsonic', 'Emby'];
+const SOURCE_TYPES: string[] = ['AudioDock', 'Subsonic', 'Emby', 'Feiniu', 'ZSpace'];
 
 class SourceConfigItem {
   id: string = '';

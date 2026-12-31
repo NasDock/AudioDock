@@ -1,5 +1,6 @@
 import { httpClient } from '../HarmonyHttpClient';
 import { fnosAdapter, isFnosSource } from '../fnos';
+import { zspaceAdapter, isZspaceSource } from '../zspace';
 import type { LoadMoreResp } from '../types';
 
 /**
@@ -63,12 +64,16 @@ export interface TrackApi {
 class TrackApiImpl implements TrackApi {
   async list(): Promise<TrackDto[]> {
     if (isFnosSource()) return fnosAdapter.trackList();
+    if (isZspaceSource()) return zspaceAdapter.trackList();
     return httpClient.get<TrackDto[]>('/track/list');
   }
 
   async loadMore(params: TrackLoadMoreParams): Promise<LoadMoreResp<TrackDto>> {
     if (isFnosSource()) {
       return fnosAdapter.trackLoadMore(params.pageSize, params.loadCount, params.sortBy ?? '');
+    }
+    if (isZspaceSource()) {
+      return zspaceAdapter.trackLoadMore(params.pageSize, params.loadCount, params.sortBy ?? '');
     }
     const q: Record<string, string | number | boolean> = {};
     q['pageSize'] = params.pageSize;
@@ -80,12 +85,17 @@ class TrackApiImpl implements TrackApi {
 
   async getById(id: string): Promise<TrackDto> {
     if (isFnosSource()) return fnosAdapter.trackById(id);
+    if (isZspaceSource()) return zspaceAdapter.trackById(id);
     return httpClient.get<TrackDto>(`/track/${id}`);
   }
 
   async byArtist(artist: string): Promise<TrackDto[]> {
     if (isFnosSource()) {
       const resp: LoadMoreResp<TrackDto> = await fnosAdapter.tracksByArtist(artist, 0, 100);
+      return resp.list;
+    }
+    if (isZspaceSource()) {
+      const resp: LoadMoreResp<TrackDto> = await zspaceAdapter.tracksByArtist(artist, 0, 100);
       return resp.list;
     }
     const q: Record<string, string | number | boolean> = {};
@@ -97,6 +107,9 @@ class TrackApiImpl implements TrackApi {
     if (isFnosSource()) {
       return fnosAdapter.trackSearch(params.keyword, params.limit ?? 24);
     }
+    if (isZspaceSource()) {
+      return zspaceAdapter.trackSearch(params.keyword, params.limit ?? 24);
+    }
     const q: Record<string, string | number | boolean> = {};
     q['keyword'] = params.keyword;
     if (params.type !== undefined) q['type'] = params.type;
@@ -107,6 +120,9 @@ class TrackApiImpl implements TrackApi {
   async latest(params: TrackLatestParams): Promise<TrackDto[]> {
     if (isFnosSource()) {
       return fnosAdapter.trackLatest(params.pageSize ?? 20);
+    }
+    if (isZspaceSource()) {
+      return zspaceAdapter.trackLatest(params.pageSize ?? 20, params.random === true);
     }
     const q: Record<string, string | number | boolean> = {};
     if (params.type !== undefined) q['type'] = params.type;
@@ -120,6 +136,10 @@ class TrackApiImpl implements TrackApi {
       // 飞牛没有推荐接口，「最近添加」是最接近的口径
       return fnosAdapter.trackLatest(params.pageSize ?? 20);
     }
+    if (isZspaceSource()) {
+      // 极空间没有独立推荐接口，同样用最近添加兜底
+      return zspaceAdapter.trackLatest(params.pageSize ?? 20, false);
+    }
     const q: Record<string, string | number | boolean> = {};
     if (params.type !== undefined) q['type'] = params.type;
     if (params.pageSize !== undefined) q['pageSize'] = params.pageSize;
@@ -128,11 +148,13 @@ class TrackApiImpl implements TrackApi {
 
   async playbackQualities(id: string): Promise<PlaybackQualityProfile> {
     if (isFnosSource()) return fnosAdapter.playbackQualities();
+    if (isZspaceSource()) return zspaceAdapter.playbackQualities();
     return httpClient.get<PlaybackQualityProfile>(`/track/${id}/playback-qualities`);
   }
 
   streamUrl(id: string, quality: string): string {
     if (isFnosSource()) return fnosAdapter.streamUrl(id);
+    if (isZspaceSource()) return zspaceAdapter.streamUrl(id);
     const base = httpClient.getBaseURL();
     return `${base}/track/stream/${id}?quality=${encodeURIComponent(quality)}`;
   }

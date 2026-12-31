@@ -1,6 +1,7 @@
 import http from '@ohos.net.http';
 import { Logger } from 'audiodock_common';
-import { probeFnos, resolveFnosAddress } from 'features_network';
+import { probeFnos, resolveFnosAddress, probeZspace, resolveZspaceAddress } from 'features_network';
+import { kvStore } from 'features_storage';
 
 const TAG = 'LoginDiag';
 
@@ -11,6 +12,7 @@ export const SOURCEMAP: Record<string, string> = {
   'Subsonic': 'subsonic',
   'Emby': 'emby',
   'Feiniu': 'fnos',
+  'ZSpace': 'zspace',
 };
 
 export const SOURCETIPSMAP: Record<string, string> = {
@@ -18,6 +20,7 @@ export const SOURCETIPSMAP: Record<string, string> = {
   'Subsonic': '所有支持 Subsonic 协议的服务端，例如：Navidrome、Gonic 等',
   'Emby': '所有支持 Emby 协议的服务端',
   'Feiniu': '飞牛 fnOS 自带的音乐应用（trim.music），填 FN Connect ID（如 mmdctjj）即可',
+  'ZSpace': '极空间 NAS 音乐（支持 zconnect.cn 或内网 http://IP:5055），新设备首次登录需短信验证',
 };
 
 /** 数据源展示名（SOURCEMAP 的 key 是技术标识，这里负责本地化） */
@@ -26,7 +29,19 @@ export const SOURCE_LABELS: Record<string, string> = {
   'Subsonic': 'Subsonic',
   'Emby': 'Emby',
   'Feiniu': '飞牛',
+  'ZSpace': '极空间',
 };
+
+async function getSavedZspaceNasId(): Promise<string> {
+  try {
+    const raw: string | null = await kvStore.get('zspace_session');
+    if (raw === null || raw.length === 0) return '';
+    const parsed: Record<string, string> = JSON.parse(raw) as Record<string, string>;
+    return parsed['nasId'] ?? '';
+  } catch (e) {
+    return '';
+  }
+}
 
 // ============ 服务器连通性探测（对齐 mobile networkUtils.checkServerConnectivity） ============
 export async function checkServerConnectivity(address: string, sourceType: string): Promise<boolean> {
@@ -49,6 +64,21 @@ export async function checkServerConnectivity(address: string, sourceType: strin
     }
     const alive: boolean = await probeFnos(normalized);
     Logger.i(TAG, `fnos probe url=${normalized} alive=${alive}`);
+    return alive;
+  }
+
+  // 极空间音乐：GET {origin}/key/pub?signme=1，能拿到公钥（或提示缺 nas_id）即视为网关存活。
+  if (mappedType === 'zspace') {
+    let normalized: string = address;
+    try {
+      normalized = resolveZspaceAddress(address).origin;
+    } catch (e) {
+      Logger.w(TAG, `zspace normalize failed: ${String(e)}`);
+      return false;
+    }
+    const nasId: string = await getSavedZspaceNasId();
+    const alive: boolean = await probeZspace(normalized, nasId);
+    Logger.i(TAG, `zspace probe url=${normalized} alive=${alive}`);
     return alive;
   }
 
@@ -101,14 +131,18 @@ export async function selectBestServer(
   if (internalAddress) {
     const internalAlive: boolean = await checkServerConnectivity(internalAddress, sourceType);
     if (internalAlive) {
-      // 飞牛返回归一化后的地址（纯 ID → https://<id>.fnos.net），保证存储口径一致
-      return mapped === 'fnos' ? resolveFnosAddress(internalAddress).origin : internalAddress;
+      // 飞牛/极空间返回归一化后的地址（纯 ID → https://<id>.fnos.net、裸 IP → http://ip:5055），保证存储口径一致
+      if (mapped === 'fnos') return resolveFnosAddress(internalAddress).origin;
+      if (mapped === 'zspace') return resolveZspaceAddress(internalAddress).origin;
+      return internalAddress;
     }
   }
   if (externalAddress) {
     const externalAlive: boolean = await checkServerConnectivity(externalAddress, sourceType);
     if (externalAlive) {
-      return mapped === 'fnos' ? resolveFnosAddress(externalAddress).origin : externalAddress;
+      if (mapped === 'fnos') return resolveFnosAddress(externalAddress).origin;
+      if (mapped === 'zspace') return resolveZspaceAddress(externalAddress).origin;
+      return externalAddress;
     }
   }
   return null;

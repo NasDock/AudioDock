@@ -1,13 +1,16 @@
-import { setRequestInstance, setServiceConfig, useAudiobookshelfAdapter, useEmbyAdapter, useFnosAdapter, useNativeAdapter, useSubsonicAdapter, useUgreenAdapter } from "@soundx/services";
+import { setRequestInstance, setServiceConfig, useAudiobookshelfAdapter, useEmbyAdapter, useFnosAdapter, useNativeAdapter, useSubsonicAdapter, useUgreenAdapter, useZspaceAdapter } from "@soundx/services";
 import axios, { AxiosError, type AxiosResponse } from "axios";
 import { SOURCEMAP } from "../constants/sources";
 import { registerFnosTransport } from "../services/fnosTransport";
+import { loadZspaceMeta, registerZspaceTransport } from "../services/zspaceTransport";
 import { useAuthStore } from "../store/auth";
 import { enforceSourcePlayMode } from "../utils/playMode";
 import { syncPlatformConfig } from "../utils/platformServer";
 
 // 飞牛网关没有 CORS 头，必须先把请求切到 Tauri 的 Rust 侧再发（web 环境下自动跳过）
 registerFnosTransport();
+// 极空间 NAS 接口需要 Cookie 头（Rust 命令透传；web dev 走 /__zspace 代理）
+registerZspaceTransport();
 
 // Get base URL based on environment
 export function getBaseURL(): string {
@@ -145,6 +148,16 @@ const initAdapter = () => {
       useFnosAdapter();
     } else if (mappedType === "ugreen") {
       useUgreenAdapter();
+    } else if (mappedType === "zspace") {
+      const meta = loadZspaceMeta(baseURL);
+      useZspaceAdapter({
+        baseUrl: baseURL,
+        token: token || undefined,
+        username,
+        password,
+        nasId: meta.nasId,
+        deviceId: meta.deviceId,
+      });
     } else {
       useNativeAdapter();
     }
@@ -153,9 +166,11 @@ const initAdapter = () => {
     enforceSourcePlayMode(
       mappedType === "fnos"
         ? "Feiniu"
-        : mappedType === "ugreen"
-          ? "UGreen"
-          : mappedType === "audiobookshelf"
+          : mappedType === "ugreen"
+            ? "UGreen"
+            : mappedType === "zspace"
+              ? "ZSpace"
+              : mappedType === "audiobookshelf"
             ? "Audiobookshelf"
             : sourceType,
     );

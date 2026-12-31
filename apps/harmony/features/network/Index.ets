@@ -8,6 +8,15 @@ export {
   isFnosMediaUrl, fetchFnosMediaBytes, fetchFnosLyrics, getFnosPlaybackHeaders,
 } from './src/main/ets/fnos';
 export type { FnosSessionInfo, FnosLoginOutcome, FnosResolvedServer } from './src/main/ets/fnos';
+export {
+  zspaceClient, zspaceAdapter, ZspaceApiError, ZSPACE_CODES, resolveZspaceServer,
+  probeZspaceAddress, isZspaceSource, enableZspace, disableZspace, resolveZspaceAddress,
+  probeZspace, loginZspace, sendZspaceVerifyCode, verifyZspaceAndLogin, fetchZspaceLyrics,
+  getZspaceSession,
+} from './src/main/ets/zspace';
+export type {
+  ZspaceSessionInfo, ZspaceLoginOutcome, ZspaceResolvedServer,
+} from './src/main/ets/zspace';
 export { authApi, userApi, trackApi, albumApi, artistApi, playlistApi, collectionApi, mvApi, userDataApi,
   plusApi, setPlusAuthToken, getPlusAuthToken, miApi, ttsApi, ttsConfigApi, taskApi, deviceApi,
   playEventApi, annualReportApi,

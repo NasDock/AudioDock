@@ -13,6 +13,7 @@ mod cache;
 mod protocol;
 mod media_server;
 mod fnos_http;
+mod zspace_http;
 mod fnos_media;
 #[cfg(target_os = "windows")]
 mod taskbar_thumb;
@@ -160,6 +161,7 @@ pub fn run() {
             commands::set_minimize_to_tray,
             commands::fnos_set_media_session,
             fnos_http::fnos_request,
+            zspace_http::zspace_request,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

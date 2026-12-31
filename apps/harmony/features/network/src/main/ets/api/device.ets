@@ -1,5 +1,6 @@
 import { httpClient } from '../HarmonyHttpClient';
 import { isFnosSource } from '../fnos';
+import { isZspaceSource } from '../zspace';
 import { hasPlatformConfig, platformClient } from '../platform';
 
 /**
@@ -39,7 +40,7 @@ class DeviceApiImpl implements DeviceApi {
   async listMyDevices(): Promise<OnlineDevice[]> {
     // 飞牛音乐源下，设备列表挂在 AudioDock 服务端 → 走平台服务通道；
     // 未配置平台服务（从未登录过 AudioDock 源）时返回空列表，与修复前表现一致
-    if (isFnosSource()) {
+    if (isFnosSource() || isZspaceSource()) {
       if (!hasPlatformConfig()) return [];
       return platformClient.get<OnlineDevice[]>('/user/devices');
     }
@@ -48,7 +49,7 @@ class DeviceApiImpl implements DeviceApi {
 
   async transferSession(payload: object): Promise<boolean> {
     // 飞牛音乐源下同样走平台服务通道（设备体系在 AudioDock 服务端）
-    if (isFnosSource()) {
+    if (isFnosSource() || isZspaceSource()) {
       if (!hasPlatformConfig()) return false;
       const resp = await platformClient.post<TransferDeliveredResp>('/user/devices/transfer', payload);
       return resp !== null && resp !== undefined && resp.delivered === true;

@@ -966,8 +966,8 @@ struct SettingsPage {
           .borderWidth({ bottom: 0.5 })
           .borderColor(this.theme.colors.border)
 
-          // 有声书模式 (仅非 Subsonic 源显示)
-          if (this.sourceType !== 'Subsonic') {
+          // 有声书模式 (仅非 Subsonic / 极空间 / 飞牛源显示)
+          if (this.sourceType !== 'Subsonic' && this.sourceType !== 'zspace' && this.sourceType !== 'fnos') {
             SettingSwitchRow({
               label: t('settings.audiobookMode'),
               description: t('settings.audiobookModeDescription'),

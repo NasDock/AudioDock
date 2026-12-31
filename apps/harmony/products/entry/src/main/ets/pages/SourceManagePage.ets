@@ -15,12 +15,13 @@ import { SOURCE_LABELS } from '../utils/networkUtils';
  * 每条配置有内网/外网地址，支持展开编辑、连接、删除，底部添加新数据源。
  */
 
-const SOURCE_TYPES: string[] = ['AudioDock', 'Subsonic', 'Emby', 'Feiniu'];
+const SOURCE_TYPES: string[] = ['AudioDock', 'Subsonic', 'Emby', 'Feiniu', 'ZSpace'];
 const SOURCE_TIPS: Record<string, string> = {
   'AudioDock': '所有支持 AudioDock 官方服务端',
   'Subsonic': '所有支持 Subsonic 协议的服务端，例如：Navidrome、Gonic 等',
   'Emby': '所有支持 Emby 协议的服务端',
   'Feiniu': '飞牛 fnOS 自带的音乐应用（trim.music），地址填 NAS，如 http://192.168.1.10:5666',
+  'ZSpace': '极空间 NAS 音乐，地址填 https://www.zconnect.cn 或内网 http://192.168.1.10:5055',
 };
 
 class SourceConfig {
@@ -215,17 +216,17 @@ struct SourceManagePage {
     this.loadingId = cfg.id;
     try {
       await this.saveConfig(key);
-      // 飞牛音乐切换服务器必须重新登录（会话 token 绑在具体 NAS 上）：
-      // 先落地址，再带去登录页，成功后由 LoginPage 写会话并打开 fnos 分发开关。
-      if (key === 'Feiniu') {
+      // 飞牛 / 极空间音乐切换服务器必须重新登录（会话 token 绑在具体 NAS 上）：
+      // 先落地址，再带去登录页，成功后由 LoginPage 写会话并打开对应的分发开关。
+      if (key === 'Feiniu' || key === 'ZSpace') {
         router.pushUrl({
           url: 'pages/LoginPage',
-          params: { sourceType: 'Feiniu', address: cfg.external.length > 0 ? cfg.external : cfg.internal },
+          params: { sourceType: key, address: cfg.external.length > 0 ? cfg.external : cfg.internal },
         });
         return;
       }
-      // 从飞牛切回 AudioDock 系数据源：先关掉 fnos 分发并复位 sourceType，
-      // 否则下面的 switchServer 会被 fnos 分支拦下（baseURL 不会被更新）
+      // 从第三方源切回 AudioDock 系数据源：先关掉第三方分发并复位 sourceType，
+      // 否则下面的 switchServer 会被第三方分支拦下（baseURL 不会被更新）
       await authStore.leaveFnosSource();
       // 优先内网，失败则尝试外网
       let address = '';      if (cfg.internal.length > 0) {

@@ -6,6 +6,7 @@ const subsonicLogo = require("../../assets/images/subsonic.webp");
 const embyLogo = require("../../assets/images/emby.webp");
 const fnosLogo = require("../../assets/images/fnos.png");
 const ugreenLogo = require("../../assets/images/ugreen.png");
+const zspaceLogo = require("../../assets/images/zspace.png");
 
 /**
  * 数据源展示名。
@@ -18,6 +19,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   Emby: "Emby",
   Feiniu: "飞牛",
   UGreen: "绿联",
+  ZSpace: "极空间",
   Audiobookshelf: "Audiobookshelf",
 };
 
@@ -26,6 +28,9 @@ export const FNOS_LOGO = fnosLogo;
 
 /** 绿联音乐 logo（UGOS 音乐应用官方图标） */
 export const UGREEN_LOGO = ugreenLogo;
+
+/** 极空间 logo */
+export const ZSPACE_LOGO = zspaceLogo;
 
 /** 按数据源 key 取 logo（找不到时回落到 AudioDock logo） */
 export const getSourceLogo = (key: string) => {
@@ -38,6 +43,8 @@ export const getSourceLogo = (key: string) => {
       return fnosLogo;
     case "UGreen":
       return ugreenLogo;
+    case "ZSpace":
+      return zspaceLogo;
     case "Audiobookshelf":
       return audiobookshelfLogo;
     default:
@@ -52,6 +59,10 @@ export const getMappedSourceType = (sourceType: string): string =>
 /** 是否飞牛数据源（媒体接口只认 Authorization 头，播放/封面都要单独带） */
 export const isFnosSource = (sourceType: string): boolean =>
   getMappedSourceType(sourceType) === "fnos";
+
+/** 是否极空间数据源 */
+export const isZspaceSource = (sourceType: string): boolean =>
+  getMappedSourceType(sourceType) === "zspace";
 
 /** Audiobookshelf：内容固定为有声书 */
 export const isAudiobookshelfSource = (sourceType: string): boolean =>
