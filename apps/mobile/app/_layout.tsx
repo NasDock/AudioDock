@@ -701,6 +701,17 @@ function RootLayoutNav() {
             tintColor="#D4AF37"
             contentFit="contain"
           />
+          {/* 羊年元素：吉羊与祥云水印，与福字一同呼吸 */}
+          <ExpoImage
+            source={require('../assets/dexopt/yang.svg')}
+            style={styles.festiveYang}
+            contentFit="contain"
+          />
+          <ExpoImage
+            source={require('../assets/dexopt/xiangyun.svg')}
+            style={styles.festiveXiangyun}
+            contentFit="contain"
+          />
         </Animated.View>
       )}
       <PrivacyAgreementDialog />
@@ -832,5 +843,19 @@ const styles = StyleSheet.create({
   festiveFu: {
     width: 350,
     height: 350,
-  }
+  },
+  festiveYang: {
+    position: 'absolute',
+    right: -30,
+    bottom: 30,
+    width: 220,
+    height: 220,
+  },
+  festiveXiangyun: {
+    position: 'absolute',
+    left: -20,
+    top: 80,
+    width: 200,
+    height: 100,
+  },
 });

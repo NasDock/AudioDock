@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120" width="240" height="120">
+  <!-- 祥云纹：卷曲线条呼应羊角与羊毛 -->
+  <path d="M28 82C12 82 8 58 24 50C30 28 60 24 74 40C86 18 122 18 134 40C152 26 182 34 184 56C208 50 224 66 214 82C206 94 186 94 176 86H60C46 94 32 90 28 82Z" fill="#F5D98B" fill-opacity="0.85" stroke="#D4AF37" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M40 72C34 72 34 60 44 58C50 46 66 46 72 56" fill="none" stroke="#D4AF37" stroke-width="3" stroke-linecap="round"/>
+  <path d="M94 66C90 54 102 44 114 50C124 55 122 70 110 72C102 73 98 68 101 62" fill="none" stroke="#D4AF37" stroke-width="3" stroke-linecap="round"/>
+  <path d="M154 66C158 54 174 54 180 64C184 72 178 80 168 78" fill="none" stroke="#D4AF37" stroke-width="3" stroke-linecap="round"/>
+</svg>

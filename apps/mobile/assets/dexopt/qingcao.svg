@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <!-- 春日青草嫩芽：吉羊食春草，呼应春日主题 -->
+  <path d="M60 108C54 84 44 66 22 54C20 78 34 100 60 108Z" fill="#8BBF61"/>
+  <path d="M60 108C66 82 78 64 100 52C102 78 86 100 60 108Z" fill="#A8D47A"/>
+  <path d="M60 108C58 78 58 50 60 22C70 44 70 78 60 108Z" fill="#9AD06B"/>
+  <path d="M28 106C36 94 48 90 60 90C72 90 84 94 92 106Z" fill="#D4AF37" fill-opacity="0.55"/>
+  <circle cx="60" cy="20" r="7" fill="#F5D98B"/>
+  <circle cx="60" cy="20" r="3" fill="#D4AF37"/>
+</svg>
