@@ -3,6 +3,7 @@ import type { Device, ILoadMoreData, ISuccessResponse, User } from "../../models
 import { getPlatformUserDevices, platformTransferSession } from "../../platform";
 import type { DeviceLoginInfo, IAuthAdapter, IUserAdapter, TransferSessionPayload } from "../interface-user-auth";
 import type { ZspaceClient } from "./client";
+import { ZspaceApiError } from "./client";
 import { mapZspaceTracksWithPath, mapZspaceUser, zspaceTimeToIso } from "./mapper";
 import { fetchPageSlice } from "./query";
 import type { ZspaceListPage, ZspaceTrack } from "./types";
@@ -216,11 +217,24 @@ export class ZspaceAuthAdapter implements IAuthAdapter {
 
   async check(): Promise<ISuccessResponse<boolean>> {
     try {
-      if (this.client.getSessionToken()) {
+      const token = this.client.getSessionToken();
+      const username = this.client.getUsername();
+      if (token) {
+        // /song/overview 必须带 nas_id；会话恢复时 nas_id 可能丢失，
+        // 先按账号自动发现补齐，避免发一个必然 400「nas_id not found」的请求
+        if (!this.client.getNasId()) {
+          if (!username) {
+            throw new ZspaceApiError(
+              401,
+              "极空间登录信息不完整，请重新登录",
+              "unauthorized",
+            );
+          }
+          await this.client.ensureNasId(username);
+        }
         await this.client.musicGet("/song/overview");
         return this.response(true);
       }
-      const username = this.client.getUsername();
       if (username) {
         await this.client.ensureNasId(username);
         await this.client.fetchNasPublicKey(true);
@@ -231,8 +245,10 @@ export class ZspaceAuthAdapter implements IAuthAdapter {
       return this.response(true);
     } catch (error) {
       console.warn("[Zspace] 连通性探测失败", error);
+      const unauthorized =
+        error instanceof ZspaceApiError && error.kind === "unauthorized";
       return {
-        code: 500,
+        code: unauthorized ? 401 : 500,
         message: error instanceof Error ? error.message : "极空间音乐连接失败",
         data: false,
       };

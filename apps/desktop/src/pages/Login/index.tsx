@@ -417,6 +417,8 @@ const Login: React.FC = () => {
     setServiceConfig({
       username,
       password,
+      // 登录页切换数据源时清掉上一个源残留的 token，避免被新适配器当作本会话 token
+      token: undefined,
       clientName: "SoundX Desktop",
       baseUrl: address,
     });

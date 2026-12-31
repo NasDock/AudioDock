@@ -1,4 +1,3 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { normalizeMusicSourceAddress, SOURCEMAP } from "@soundx/services";
 import * as Network from 'expo-network';
 import {
@@ -46,16 +45,15 @@ export async function checkServerConnectivity(address: string, sourceType: strin
     }
   }
 
-  // 极空间 ZSpace：/key/pub 是免登录公钥接口。
-  // 注意裸调 /key/pub 在部分固件上会返回「nas_id not found」的 JSON 错误信封（也是极空间）；
-  // 若本地已缓存 nas_id 则一并带上以拿到完整公钥。SPA fallback 返回 HTML，据此排除误判。
+  // 极空间 ZSpace：/key/pub 是免登录探测点。
+  // 必须不带 nas_id：带 nas_id 时网关会把请求转发到 NAS 设备，NAS 离线/未穿透会返回
+  // 504 HTML；裸调 /key/pub 时，云端网关直接返回纯文本「nas_id not found」（HTTP 400），
+  // 本地/已登录网关则返回 JSON 公钥信封——两者都说明极空间网关可达（不能只看 response.ok）。
+  // SPA fallback / 非极空间服务返回 HTML，据此排除误判。
   if (mappedType === "zspace") {
     const clean = target.replace(/\/+$/, "");
     try {
-      const lastNasId = await AsyncStorage.getItem("zspace_last_nas_id");
-      const query =
-        `signme=1&webagent=v2&rnd=${Date.now()}_${Math.floor(Math.random() * 10000)}` +
-        (lastNasId ? `&nas_id=${encodeURIComponent(lastNasId)}` : "");
+      const query = `signme=1&webagent=v2&rnd=${Date.now()}_${Math.floor(Math.random() * 10000)}`;
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3000);
       const response = await fetch(`${clean}/key/pub?${query}`, {
@@ -63,11 +61,11 @@ export async function checkServerConnectivity(address: string, sourceType: strin
         credentials: "omit",
       });
       clearTimeout(timeoutId);
-      if (!response.ok) return false;
       const finalUrl = response.url || "";
       if (finalUrl && /login|signin/i.test(finalUrl)) return false;
-      const text = await response.text();
-      if (!text.trim().startsWith("{")) return false;
+      const text = (await response.text()).trim();
+      if (/nas_id not found/i.test(text)) return true;
+      if (!text.startsWith("{")) return false;
       const payload = JSON.parse(text) as { code?: unknown; msg?: string; data?: { key?: string } };
       if (payload?.code === undefined || payload?.code === null) return false;
       if (payload.data?.key) return true;

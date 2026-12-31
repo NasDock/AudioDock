@@ -269,7 +269,11 @@ export class ZspaceClient {
   }
 
   public getSessionToken(): string {
-    return this.sessionToken || this.config.token || getServiceConfig().token || "";
+    // 只认本客户端自己的会话：config.token 由构造 / 登录流程注入。
+    // 不能回退到全局 getServiceConfig().token —— 切换数据源或登录页复用全局配置时，
+    // 这里会拿到别的源（或上一次）残留的 token，发送不带 nas_id 的请求被网关 400
+    // 「nas_id not found」拒绝，表现为极空间无法登录。
+    return this.sessionToken || "";
   }
 
   public setNasId(nasId?: string) {
@@ -413,7 +417,11 @@ export class ZspaceClient {
     fullUrlWithoutCommonQuery: string,
     params: Record<string, unknown> | undefined,
     body: Record<string, unknown> | undefined,
-    options?: ZspaceRequestOptions & { absoluteBaseUrl?: string; skipCommonBody?: boolean },
+    options?: ZspaceRequestOptions & {
+      absoluteBaseUrl?: string;
+      skipCommonBody?: boolean;
+      nasRetried?: boolean;
+    },
   ): Promise<T> {
     const query: Record<string, unknown> = {
       webagent: "v2",
@@ -453,10 +461,45 @@ export class ZspaceClient {
     const response = await this.rawSend(method, url, headers, bodyText);
     if (response.status >= 400 && response.status !== 401 && response.status !== 403) {
       const text = String(response.data || "").trim();
-      if (options?.loginFlow || /nas_id not found/i.test(text)) {
+      const nasMissing = /nas_id not found/i.test(text);
+      const nasRetried = Boolean(options?.nasRetried);
+      // nas_id 缺失/失效（常见于旧会话恢复时本地未存下 nas_id）：有账号就云端重新发现并重试一次
+      if (
+        nasMissing &&
+        !nasRetried &&
+        !options?.absoluteBaseUrl &&
+        !options?.skipAuth &&
+        !options?.loginFlow
+      ) {
+        const username = this.getUsername();
+        if (username) {
+          this.nasIdValue = undefined;
+          try {
+            await this.discoverNasId(username);
+          } catch {
+            // 发现失败则按原错误抛出
+          }
+          if (this.nasIdValue) {
+            return this.request(method, fullUrlWithoutCommonQuery, params, body, {
+              ...options,
+              nasRetried: true,
+            });
+          }
+        }
+      }
+      if (options?.loginFlow || nasMissing) {
         throw new ZspaceApiError(
           response.status,
-          /nas_id not found/i.test(text) ? "nas_id not found" : text.slice(0, 200) || `HTTP ${response.status}`,
+          nasMissing
+            ? "nas_id not found（极空间未识别设备，请检查账号或重新登录）"
+            : text.slice(0, 200) || `HTTP ${response.status}`,
+          "http",
+        );
+      }
+      if (response.status === 502 || response.status === 503 || response.status === 504) {
+        throw new ZspaceApiError(
+          response.status,
+          `极空间网关超时（HTTP ${response.status}）：NAS 可能离线或远程访问未就绪`,
           "http",
         );
       }
